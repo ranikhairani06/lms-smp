@@ -4,6 +4,7 @@ import { apiRequest } from "@/lib/api";
 export type TeacherSection = {
   id: number;
   title: string;
+  position?: number;
   materials?: TeacherMaterial[];
   assessments?: TeacherAssessment[];
 };
@@ -17,6 +18,8 @@ export type TeacherAssessment = {
   target_classes?: string[] | null;
   is_exam?: boolean;
   is_published: boolean;
+  require_fullscreen?: boolean;
+  anti_copy_paste?: boolean;
   duration_minutes: number;
   end_at: string;
   passing_score?: number | null;
@@ -70,6 +73,7 @@ export type TeacherCourse = {
   teaching_assignment?: { id?: number; subject?: { id: number; code?: string; name?: string } | null } | null;
   academic_year?: TeacherAcademicYear | null;
   target_grade?: number | null;
+  is_active?: boolean;
   students_count?: number;
   sections?: TeacherSection[];
 };
@@ -109,6 +113,16 @@ export type TeacherDashboardData = {
   academic_year?: TeacherAcademicYear | null;
   semester?: TeacherSemester | null;
 };
+export type TeacherSubmissionAnswer = {
+  id: number;
+  submission_id?: number;
+  question_id: number;
+  answer_text?: string | null;
+  file_path?: string | null;
+  is_correct?: boolean | null;
+  points_awarded?: number | null;
+  question?: TeacherQuestion | null;
+};
 export type TeacherSubmission = {
   id: number;
   status?: "in_progress" | "submitted" | "graded" | "auto_submitted" | string;
@@ -120,7 +134,7 @@ export type TeacherSubmission = {
   student?: { id: number; nisn?: string; user?: { name?: string }; class_room?: { id?: number; name?: string } | null };
   assessment?: TeacherAssessment & { section?: { course?: TeacherCourse } };
   course?: TeacherCourse;
-  answers?: unknown[];
+  answers?: TeacherSubmissionAnswer[];
 };
 export type TeacherCourseProgressStudent = {
   student_id: number;
@@ -392,8 +406,7 @@ const courseSectionIds = new Map<number, number>();
 const courseSectionRequests = new Map<number, Promise<number>>();
 
 export async function ensureTeacherCourseSection(courseId: number, courseName: string, sections: TeacherSection[]) {
-  if (sections.length > 1) throw new Error("Aksi tidak dapat dilakukan karena course memiliki lebih dari satu section.");
-  if (sections.length === 1) {
+  if (sections.length >= 1) {
     courseSectionIds.set(courseId, sections[0].id);
     return sections[0].id;
   }

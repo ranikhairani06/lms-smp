@@ -9,13 +9,17 @@ import { useTeacherResource, useTeacherMutation } from "./useTeacherApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { displayDate, fieldErrorMessage, submissionClassName, submissionStudentName, submissionStudentNumber, type TeacherSubmission } from "./teacher-api";
 
-function submissionAttachment(): string | undefined { return undefined; }
+function submissionAttachment(submission?: TeacherSubmission): string | undefined {
+  const filePath = submission?.answers?.find(answer => Boolean(answer.file_path))?.file_path;
+  if (!filePath) return undefined;
+  return filePath.split(/[\\/]/).pop()?.split("?")[0] || filePath;
+}
 
 export function Submissions({ subject, assessment }: { subject: Subject; assessment: string }) {
   const base = `${subjectUrl(subject.id)}/asesmen/${assessment}`; const resource = useTeacherResource<TeacherSubmission[]>("submissions"); const [search, setSearch] = useState(""); const [group, setGroup] = useState(""); const [remind, setRemind] = useState("");
   const submissions = (resource.data || []).filter(item => String(item.assessment?.id) === assessment);
   const availableGroups = [...new Set(submissions.map(submissionClassName).filter(Boolean))];
-  const rows = submissions.map(item => ({ submission: item, id: submissionStudentNumber(item), name: submissionStudentName(item), group: submissionClassName(item) || "—", tasks: 1, scores: [], progress: 0, activity: "—" })).filter(student => `${student.name} ${student.id}`.toLowerCase().includes(search.toLowerCase()) && (!group || student.group === group));
+  const rows = submissions.map(item => ({ submission: item, id: submissionStudentNumber(item), name: submissionStudentName(item), group: submissionClassName(item) || "—", attachment: submissionAttachment(item), tasks: 1, scores: [], progress: 0, activity: "—" })).filter(student => `${student.name} ${student.id}`.toLowerCase().includes(search.toLowerCase()) && (!group || student.group === group));
   const gradedCount = submissions.filter(item => typeof item.score === "number").length;
   const waitingCount = submissions.length - gradedCount;
   // TODO-DATA: nomor absen hanya contoh tampilan dari desain.
@@ -25,55 +29,85 @@ export function Submissions({ subject, assessment }: { subject: Subject; assessm
     { label: "Menunggu Koreksi", value: `${waitingCount} Berkas`, note: "", icon: "clipboard-list", tone: "warning" },
     { label: "Selesai Dinilai", value: `${gradedCount} Siswa`, note: "", icon: "check-circle", tone: "success" },
     { label: "Belum Mengumpulkan", value: "—", note: "", icon: "info-circle", tone: "error" },
-  ]} /><Card><div className="tg-toolbar"><Search value={search} onChange={setSearch} /><select aria-label="Filter rombel pengumpulan" value={group} onChange={event => setGroup(event.target.value)}><option value="">Semua Rombel</option>{availableGroups.map(value => <option key={value}>{value}</option>)}</select></div></Card><Card className="tg-submission-table"><Table headers={["No", "NISN", "Nama Lengkap Siswa", "Rombel", "Waktu Pengumpulan", "Berkas Lampiran", "Nilai", "Aksi"]}>{rows.map((student, index) => <tr key={student.submission.id} className={student.tasks === 0 ? "tg-submission-row-missing" : undefined}><td>{String(index + 1).padStart(2, "0")}</td><td>{student.id}</td><td><div className="tg-row"><span className="tg-avatar">{initials(student.name)}</span><div><strong>{student.name}</strong><small>Absen —</small></div></div></td><td><Badge>{student.group}</Badge></td><td><><small>{displayDate(student.submission.created_at)}</small><br /><Badge tone="success">Terkumpul</Badge></></td><td>—</td><td className="tg-score">{typeof score(student) !== "number" ? <span className="tg-submission-score-empty">—</span> : <span className="tg-submission-score-value">{score(student)}</span>}</td><td><Action href={`${base}/nilai/${student.submission.id}`} secondary={typeof score(student) === "number"}><Solar name={typeof score(student) !== "number" ? "pen-new-square" : "eye"} />{typeof score(student) !== "number" ? "Nilai" : "Ubah Nilai"}</Action></td></tr>)}</Table>{!rows.length && <Empty text={resource.error || (resource.loading ? "Memuat pengumpulan..." : "Tidak ada pengumpulan yang sesuai.")} reset={() => { setSearch(""); setGroup(""); void resource.reload(); }} />}<div className="tg-submission-footer"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>—</strong> Siswa</span><div className="tg-submission-pages" aria-label="Pagination pratinjau"><span aria-disabled="true">&larr;</span><span aria-current="page">1</span><span aria-hidden="true">&rarr;</span></div></div></Card><div className="tg-submission-back"><Action href={`${subjectUrl(subject.id)}/asesmen`} secondary>&larr; Kembali ke Asesmen</Action></div>{remind && <Dialog title={`Pengingat untuk ${remind}`} onClose={() => setRemind("")}><div className="tg-stack tg-divider"><p>Halo {remind}, tugas belum dikumpulkan. Silakan lengkapi tugas atau hubungi guru jika ada kendala.</p><Notice>Ini adalah pratinjau pesan. Belum ada pesan yang dikirim.</Notice><Button tone="outline" onClick={() => setRemind("")}>Tutup Pratinjau</Button></div></Dialog>}</>;
+  ]} /><Card><div className="tg-toolbar"><Search value={search} onChange={setSearch} /><select aria-label="Filter rombel pengumpulan" value={group} onChange={event => setGroup(event.target.value)}><option value="">Semua Rombel</option>{availableGroups.map(value => <option key={value}>{value}</option>)}</select></div></Card><Card className="tg-submission-table"><Table headers={["No", "NISN", "Nama Lengkap Siswa", "Rombel", "Waktu Pengumpulan", "Berkas Lampiran", "Nilai", "Aksi"]}>{rows.map((student, index) => <tr key={student.submission.id} className={student.tasks === 0 ? "tg-submission-row-missing" : undefined}><td>{String(index + 1).padStart(2, "0")}</td><td>{student.id}</td><td><div className="tg-row"><span className="tg-avatar">{initials(student.name)}</span><div><strong>{student.name}</strong><small>Absen —</small></div></div></td><td><Badge>{student.group}</Badge></td><td><><small>{displayDate(student.submission.created_at)}</small><br /><Badge tone="success">Terkumpul</Badge></></td><td>{student.attachment || "—"}</td><td className="tg-score">{typeof score(student) !== "number" ? <span className="tg-submission-score-empty">—</span> : <span className="tg-submission-score-value">{score(student)}</span>}</td><td><Action href={`${base}/nilai/${student.submission.id}`} secondary={typeof score(student) === "number"}><Solar name={typeof score(student) !== "number" ? "pen-new-square" : "eye"} />{typeof score(student) !== "number" ? "Nilai" : "Ubah Nilai"}</Action></td></tr>)}</Table>{!rows.length && <Empty text={resource.error || (resource.loading ? "Memuat pengumpulan..." : "Tidak ada pengumpulan yang sesuai.")} reset={() => { setSearch(""); setGroup(""); void resource.reload(); }} />}<div className="tg-submission-footer"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>—</strong> Siswa</span><div className="tg-submission-pages" aria-label="Pagination pratinjau"><span aria-disabled="true">&larr;</span><span aria-current="page">1</span><span aria-hidden="true">&rarr;</span></div></div></Card><div className="tg-submission-back"><Action href={`${subjectUrl(subject.id)}/asesmen`} secondary>&larr; Kembali ke Asesmen</Action></div>{remind && <Dialog title={`Pengingat untuk ${remind}`} onClose={() => setRemind("")}><div className="tg-stack tg-divider"><p>Halo {remind}, tugas belum dikumpulkan. Silakan lengkapi tugas atau hubungi guru jika ada kendala.</p><Notice>Ini adalah pratinjau pesan. Belum ada pesan yang dikirim.</Notice><Button tone="outline" onClick={() => setRemind("")}>Tutup Pratinjau</Button></div></Dialog>}</>;
 }
 export function Grading({ subject, assessment, studentId }: { subject: Subject; assessment: string; studentId: string }) {
-  const router = useRouter(); const resource = useTeacherResource<TeacherSubmission[]>("submissions"); const submission = resource.data?.find(item => String(item.id) === studentId && String(item.assessment?.id) === assessment);
+  const router = useRouter(); const resource = useTeacherResource<TeacherSubmission[]>("submissions");
+  const assessmentSubmissions = (resource.data || []).filter(item => String(item.assessment?.id) === assessment);
+  const currentIndex = assessmentSubmissions.findIndex(item => String(item.id) === studentId);
+  const submission = currentIndex >= 0 ? assessmentSubmissions[currentIndex] : undefined;
+  const prevSubmission = currentIndex > 0 ? assessmentSubmissions[currentIndex - 1] : undefined;
+  const nextSiblingSubmission = currentIndex >= 0 && currentIndex < assessmentSubmissions.length - 1 ? assessmentSubmissions[currentIndex + 1] : undefined;
   const gradeMutation = useTeacherMutation("POST", `submissions/${studentId}/grade`, async () => { await resource.reload(); }, async () => { await resource.reload(); });
   const student = { id: submission ? submissionStudentNumber(submission) : "—", name: submission ? submissionStudentName(submission) : "—", group: submission ? submissionClassName(submission) || "—" : "—", scores: [], progress: 0, tasks: 0, activity: "—" };
-  const scoreItems = (submission?.assessment?.questions || []).map(question => ({ title: question.prompt, max: question.points, criteria: [] as string[], type: question.type }));
-  const [modified, setModified] = useState<{ scores: number[]; feedback: string } | null>(null); const form = modified || { scores: [], feedback: submission?.feedback || "" };
+  const answersByQuestionId = new Map((submission?.answers || []).map(answer => [answer.question_id, answer]));
+  const scoreItems = (submission?.assessment?.questions || []).map(question => {
+    const answer = answersByQuestionId.get(question.id);
+    const isAutoGraded = ["multiple_choice", "true_false"].includes(question.type) && answer !== undefined && (typeof answer.points_awarded === "number" || typeof answer.is_correct === "boolean");
+    return {
+      id: question.id,
+      title: question.prompt,
+      max: Number(question.points),
+      criteria: [] as string[],
+      type: question.type,
+      answer,
+      isAutoGraded,
+    };
+  });
+  const initialScores = scoreItems.map(item => typeof item.answer?.points_awarded === "number" ? Number(item.answer.points_awarded) : undefined);
+  const hasAllInitialScores = scoreItems.length > 0 && initialScores.every((val): val is number => typeof val === "number");
+  const [modified, setModified] = useState<{ scores: (number | undefined)[]; feedback: string } | null>(null);
+  const form = modified || { scores: initialScores, feedback: submission?.feedback || "" };
   const [message, setMessage] = useState(""); const [documentPage, setDocumentPage] = useState(1); const [zoom, setZoom] = useState(100); const [highlight, setHighlight] = useState(false);
   useAutoDismiss(message, () => setMessage(""));
-  const total = modified ? form.scores.reduce((sum, value) => sum + value, 0) : submission?.score ?? 0; const totalPoints = scoreItems.reduce((sum, question) => sum + question.max, 0); const base = `${subjectUrl(subject.id)}/asesmen/${assessment}`;
+  const computedSum = form.scores.reduce<number>((sum, value) => sum + (typeof value === "number" ? value : 0), 0);
+  const total = modified ? computedSum : submission?.score ?? (hasAllInitialScores ? computedSum : 0);
+  const totalPoints = scoreItems.reduce((sum, question) => sum + question.max, 0); const base = `${subjectUrl(subject.id)}/asesmen/${assessment}`;
   const changeScore = (index: number, score: number) => { const scores = [...form.scores]; scores[index] = Math.min(scoreItems[index]?.max ?? 100, Math.max(0, score)); setModified({ ...form, scores }); setMessage(""); };
   const saveGrade = async (next: boolean) => {
     if (!submission) { setMessage(resource.error || "Pengumpulan tidak ditemukan."); return; }
-    const score = modified ? total : submission.score;
-    if (modified && form.scores.length !== scoreItems.length) { setMessage("Lengkapi skor untuk setiap soal sebelum menyimpan."); return; }
+    const hasMissingScore = scoreItems.length > 0 && form.scores.slice(0, scoreItems.length).some(value => typeof value !== "number" || Number.isNaN(value));
+    const score = modified ? computedSum : (submission.score ?? (hasAllInitialScores ? computedSum : undefined));
+    if (modified && hasMissingScore) { setMessage("Lengkapi skor untuk setiap soal sebelum menyimpan."); return; }
     if (!totalPoints) { setMessage("Total poin soal tidak tersedia. Nilai belum dapat disimpan."); return; }
     if (typeof score !== "number" || score < 0 || score > 100 || score > totalPoints) { setMessage("Nilai harus antara 0–100 dan tidak boleh melebihi total poin soal."); return; }
     const result = await gradeMutation.run({ score, ...(form.feedback ? { feedback: form.feedback } : {}) });
     if (!result) { setMessage(fieldErrorMessage(gradeMutation.fieldErrors) || gradeMutation.error || "Nilai belum dapat disimpan."); return; }
     setMessage("Nilai berhasil disimpan.");
     if (next) {
-      const nextSubmission = (resource.data || []).find(item => String(item.assessment?.id) === assessment && item.id !== submission.id && typeof item.score !== "number");
+      const nextSubmission = assessmentSubmissions.find(item => item.id !== submission.id && typeof item.score !== "number");
       router.push(nextSubmission ? `${base}/nilai/${nextSubmission.id}` : `${base}/pengumpulan`);
     }
   };
   const groupRoman = student.group.startsWith("8") ? "VIII" : student.group.startsWith("7") ? "VII" : student.group.startsWith("9") ? "IX" : "—";
-  const groupSize = "—";
-  const groupPosition = "—";
+  const groupSize = assessmentSubmissions.length ? String(assessmentSubmissions.length) : "—";
+  const groupPosition = currentIndex >= 0 ? String(currentIndex + 1) : "—";
   const pageTitles = scoreItems.map(item => item.title);
-  const pageText: string[] = [];
+  const pageText = scoreItems.map(item => {
+    const answer = item.answer;
+    if (!answer) return "Siswa belum mengisi jawaban pada soal ini.";
+    const parts: string[] = [];
+    if (answer.answer_text && answer.answer_text.trim()) parts.push(answer.answer_text.trim());
+    if (answer.file_path) parts.push(`Lampiran berkas: ${answer.file_path.split(/[\\/]/).pop()?.split("?")[0] || answer.file_path}`);
+    return parts.length ? parts.join("\n\n") : "Siswa belum mengisi jawaban pada soal ini.";
+  });
   const pageCount = Math.max(1, pageText.length);
+  const safeDocumentPage = Math.min(documentPage, pageCount);
   const passingScore = submission?.assessment?.passing_score;
-  const attachedFile = submissionAttachment();
+  const attachedFile = submissionAttachment(submission);
   const manualCriteria = scoreItems.map(() => [] as { label: string; points: number }[]);
   return <div className="tg-grading-page">
     <div className="tg-grading-heading">
-      <Heading hero title={submission?.assessment?.title || "Penilaian Jawaban Siswa"} description="Penilaian Jawaban Siswa secara Manual Grading" action={<Badge><Solar name="users-group-rounded" />Rombel {student.group}<small>{groupSize} Siswa</small></Badge>} />
+      <Heading hero title={submission?.assessment?.title || "Penilaian Jawaban Siswa"} description="Penilaian Jawaban Siswa secara Manual Grading" action={<Badge><Solar name="users-group-rounded" />Rombel {student.group}<small>{groupSize} Pengumpulan</small></Badge>} />
     </div>
     <div className="tg-grading-layout">
       <main className="tg-grading-left">
         <Card className="tg-grading-file">
-          {/* TODO-DATA: metadata dan status berkas meniru contoh Figma; belum berasal dari unggahan siswa. */}
           <div className="tg-grading-file-info">
             <span className="tg-grading-file-icon">{attachedFile?.split(".").at(-1)?.toUpperCase() || "—"}</span>
-            <div><strong>{attachedFile || "—"}</strong><Badge tone="success">{submission ? "Terkumpul" : "—"}</Badge><small>{displayDate(submission?.created_at)}</small></div>
+            <div><strong>{attachedFile || "Tidak ada berkas lampiran"}</strong><Badge tone="success">{submission ? "Terkumpul" : "—"}</Badge><small>{displayDate(submission?.submitted_at || submission?.created_at)}</small></div>
           </div>
           <div className="tg-grading-file-actions">
-            {/* TODO-DATA: file pada pratinjau belum memiliki URL unduhan atau kontrol layar penuh. */}
             <Button tone="outline" aria-label="Unduh berkas" disabled><Solar name="download-minimalistic" /></Button>
             <Button tone="outline" aria-label="Buka layar penuh" disabled><Solar name="maximize" /></Button>
           </div>
@@ -91,19 +125,18 @@ export function Grading({ subject, assessment, studentId }: { subject: Subject; 
             <Badge>Lembar Kerja Peserta Didik</Badge>
             <h2>{submission?.assessment?.title || "—"}</h2>
             <p className="tg-small">Nama: {student.name} · NISN: {student.id} · Kelas: {groupRoman}-{student.group.slice(-1)}</p>
-            <h3>{documentPage}. {pageTitles[documentPage - 1] || "—"}</h3>
+            <h3>{safeDocumentPage}. {pageTitles[safeDocumentPage - 1] || "—"}</h3>
             <div className="tg-grading-answer">
-              <p style={{ fontSize: `calc(var(--text-p12-size) * ${zoom / 100})`, lineHeight: `calc(var(--text-p12-line) * ${zoom / 100})`, background: highlight ? "var(--lms-secondary-soft)" : undefined }}>
-                {pageText[documentPage - 1] || "—"}
+              <p style={{ whiteSpace: "pre-wrap", fontSize: `calc(var(--text-p12-size) * ${zoom / 100})`, lineHeight: `calc(var(--text-p12-line) * ${zoom / 100})`, background: highlight ? "var(--lms-secondary-soft)" : undefined }}>
+                {pageText[safeDocumentPage - 1] || "—"}
               </p>
             </div>
-            {/* TODO-DATA: garis jawaban adalah placeholder visual dokumen contoh. */}
             <div className="tg-grading-answer-lines" aria-hidden="true"><span /><span /><span /><span /><span /></div>
           </article>
           <div className="tg-grading-pagination">
-            <Button tone="outline" disabled={documentPage === 1} aria-label="Halaman jawaban sebelumnya" onClick={() => setDocumentPage(documentPage - 1)}>‹</Button>
-            <span>Halaman <strong>{documentPage}</strong> dari {pageCount}</span>
-            <Button tone="outline" disabled={documentPage === pageCount} aria-label="Halaman jawaban berikutnya" onClick={() => setDocumentPage(documentPage + 1)}>›</Button>
+            <Button tone="outline" disabled={safeDocumentPage === 1} aria-label="Halaman jawaban sebelumnya" onClick={() => setDocumentPage(safeDocumentPage - 1)}>‹</Button>
+            <span>Halaman <strong>{safeDocumentPage}</strong> dari {pageCount}</span>
+            <Button tone="outline" disabled={safeDocumentPage === pageCount} aria-label="Halaman jawaban berikutnya" onClick={() => setDocumentPage(safeDocumentPage + 1)}>›</Button>
           </div>
         </Card>
       </main>
@@ -115,16 +148,16 @@ export function Grading({ subject, assessment, studentId }: { subject: Subject; 
         </Card>
         <Card className="tg-grading-summary">
           <div className="tg-grading-summary-head">
-            <div><span className="tg-label">AKUMULASI NILAI AKHIR</span><div className="tg-grade-total">{submission?.score ?? (modified ? total : "—")} <small>/ 100 Poin</small></div></div>
+            <div><span className="tg-label">AKUMULASI NILAI AKHIR</span><div className="tg-grade-total">{modified ? total : (submission?.score ?? (hasAllInitialScores ? total : "—"))} <small>/ 100 Poin</small></div></div>
             <div className="tg-grading-summary-status"><Badge tone={typeof passingScore === "number" && total >= passingScore ? "success" : "warning"}><Solar name="check-circle" />{typeof passingScore !== "number" ? "—" : total >= passingScore ? "Tuntas KKTP" : "Perlu Bimbingan"}</Badge><small>{typeof passingScore === "number" ? `KKTP ${passingScore}` : "KKTP —"}</small></div>
           </div>
           <div className="tg-grading-scale" role="progressbar" aria-label="Akumulasi nilai akhir" aria-valuenow={total} aria-valuemin={0} aria-valuemax={100}>
             <span className="tg-grading-scale-value" style={{ width: Math.min(100, Math.max(0, total)) + "%" }} />
-            <span className="tg-grading-kktp-marker"><Badge>KKTP 75</Badge></span>
+            {typeof passingScore === "number" && <span className="tg-grading-kktp-marker"><Badge>KKTP {passingScore}</Badge></span>}
           </div>
           <div className="tg-grading-scale-labels"><span>0</span><span>25</span><span>50</span><span>100</span></div>
         </Card>
-        {scoreItems.map((item, index) => <Card className="tg-grading-question" key={item.title}>
+        {scoreItems.map((item, index) => <Card className="tg-grading-question" key={item.id}>
           <div className="tg-grading-question-heading">
             <div className="tg-grading-question-title">
               <Badge>SOAL {String(index + 1).padStart(2, "0")}</Badge>
@@ -132,7 +165,7 @@ export function Grading({ subject, assessment, studentId }: { subject: Subject; 
             </div>
             <strong className="tg-grading-question-score">{form.scores[index] ?? "—"} <small>/ {item.max} Poin</small></strong>
           </div>
-          {false ? <div className="tg-grading-auto-row"><span aria-hidden="true">▣</span><span>Dinilai otomatis oleh sistem</span><strong>{form.scores[index] ?? "—"} / {item.max}</strong><span className="tg-grading-static-action">Lihat Jawaban</span></div> : <>
+          {item.isAutoGraded ? <div className="tg-grading-auto-row"><span aria-hidden="true">▣</span><span>Dinilai otomatis oleh sistem ({item.answer?.is_correct ? "Benar" : "Salah"})</span><strong>{form.scores[index] ?? "—"} / {item.max}</strong><button type="button" className="tg-grading-static-action" onClick={() => setDocumentPage(index + 1)}>Lihat Jawaban</button></div> : <>
             <div className="tg-grading-criteria">
               {manualCriteria[index].map((criterion, criterionIndex) => <div className={"tg-grading-criterion " + (criterionIndex < 2 ? "is-earned" : "")} key={criterion.label}>
                 <span className="tg-grading-check" aria-hidden="true">{criterionIndex < 2 ? "✓" : ""}</span>
@@ -141,7 +174,7 @@ export function Grading({ subject, assessment, studentId }: { subject: Subject; 
             </div>
             <div className="tg-grading-question-footer">
               <span>Subtotal: <strong>{form.scores[index] ?? "—"} / {item.max} Poin</strong></span>
-              <span className="tg-grading-static-action">Atur poin manual</span>
+              <button type="button" className="tg-grading-static-action" onClick={() => setDocumentPage(index + 1)}>Lihat Jawaban</button>
             </div>
           </>}
           <div className="tg-grading-score-controls" aria-label={"Kontrol skor soal " + (index + 1)}>
@@ -154,19 +187,18 @@ export function Grading({ subject, assessment, studentId }: { subject: Subject; 
           <div className="tg-grading-feedback-heading"><strong>Catatan untuk Siswa</strong><span>{form.feedback.length} / 300 karakter</span></div>
           <textarea id="teacher-feedback" value={form.feedback} onChange={event => { setModified({ ...form, feedback: event.target.value }); setMessage(""); }} placeholder="Tuliskan catatan penilaian atau arahan perbaikan untuk siswa..." />
         </Card>
-        {/* TODO-DATA: keterangan publikasi meniru catatan pada desain Figma. */}
-        <div className="tg-grading-note"><Notice>Nilai tampil di dashboard siswa dan orang tua setelah disimpan. Draf tidak terlihat oleh siswa.</Notice></div>
+        <div className="tg-grading-note"><Notice>Nilai tampil di dashboard siswa dan orang tua setelah disimpan.</Notice></div>
         {message && <div role="status"><Notice>{message}</Notice></div>}
       </aside>
     </div>
     <div className="tg-grading-footer">
       <Action href={base + "/pengumpulan"} secondary>← Kembali</Action>
       <div className="tg-grading-student-nav">
-        <Button tone="outline" aria-label="Siswa sebelumnya" disabled>‹</Button>
+        <Button tone="outline" aria-label="Siswa sebelumnya" disabled={!prevSubmission} onClick={() => prevSubmission && router.push(`${base}/nilai/${prevSubmission.id}`)}>‹</Button>
         <span>Siswa: <strong>{groupPosition} dari {groupSize}</strong> · <strong>{student.name}</strong></span>
-        <Button tone="outline" aria-label="Siswa berikutnya" disabled>›</Button>
+        <Button tone="outline" aria-label="Siswa berikutnya" disabled={!nextSiblingSubmission} onClick={() => nextSiblingSubmission && router.push(`${base}/nilai/${nextSiblingSubmission.id}`)}>›</Button>
       </div>
-      <div className="tg-actions"><Button tone="outline" onClick={() => saveGrade(false)}>Simpan Draf</Button><Button onClick={() => saveGrade(true)}>Simpan & Lanjut Siswa Berikutnya</Button></div>
+      <div className="tg-actions"><Button tone="outline" disabled={gradeMutation.loading} onClick={() => saveGrade(false)}>Simpan Nilai</Button><Button disabled={gradeMutation.loading} onClick={() => saveGrade(true)}>Simpan & Lanjut Siswa Berikutnya</Button></div>
     </div>
   </div>;
 }

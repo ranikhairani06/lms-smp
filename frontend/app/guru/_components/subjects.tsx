@@ -1,19 +1,33 @@
 "use client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
-import { subjectUrl, classUrl, exportCsv, type Subject } from "./data";
+import { subjectUrl, classUrl, exportCsv, mean, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
-import { assessmentTypeForUiLabel, courseClassName, courseClassNames, courseClassRoomIds, courseSingleClassName, displayDate, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, subjectFromCourse, type TeacherAssessment, type TeacherCourse, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { assessmentTypeForUiLabel, courseAllIds, courseClassName, courseClassNames, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, fieldErrorMessage, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, subjectFromCourse, submissionClassName, type TeacherAssessment, type TeacherCourse, type TeacherGradeReport, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
 
 export function SubjectList() {
   const [search, setSearch] = useState(""); const [grade, setGrade] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [assignmentId, setAssignmentId] = useState("");
+  const [courseName, setCourseName] = useState("");
+  const [courseDesc, setCourseDesc] = useState("");
+  const [createMessage, setCreateMessage] = useState("");
+  useAutoDismiss(createMessage, () => setCreateMessage(""));
   const resource = useTeacherCourses();
+  const createCourse = useTeacherMutation("POST", "courses", async () => {
+    setCreateOpen(false);
+    setAssignmentId("");
+    setCourseName("");
+    setCourseDesc("");
+    setCreateMessage("Mata pelajaran berhasil ditambahkan.");
+    await resource.reload();
+  });
   const allCourses = resource.data || [];
   const rows = allCourses.map(course => {
     const mapped = subjectFromCourse(course);
@@ -24,7 +38,8 @@ export function SubjectList() {
   const academicYearName = resource.academicYear?.name || allCourses[0]?.academic_year?.name || "—";
 
   return <div className="tg-subject-list">
-    <Heading hero title="Mata Pelajaran" description={`Daftar mata pelajaran yang diampu pada Tahun Ajaran ${academicYearName}`} action={<Badge><Solar name="calendar" />{formatAcademicPeriod(resource.academicYear || allCourses[0]?.academic_year, resource.semester)}</Badge>} />
+    <Heading hero title="Mata Pelajaran" description={`Daftar mata pelajaran yang diampu pada Tahun Ajaran ${academicYearName}`} action={<div className="tg-inline"><Badge><Solar name="calendar" />{formatAcademicPeriod(resource.academicYear || allCourses[0]?.academic_year, resource.semester)}</Badge><Button onClick={() => setCreateOpen(true)}><Solar name="add-circle" />Buat Mapel</Button></div>} />
+    {(createMessage || createCourse.error) && <Notice tone={createCourse.error ? "error" : "success"}>{fieldErrorMessage(createCourse.fieldErrors) || createCourse.error || createMessage}</Notice>}
     <Stats items={[
       { label: "TOTAL MAPEL DIAMPU", value: <><span className="tg-subject-stat-number">{resource.data?.length ?? "—"}</span><span className="tg-subject-stat-title">Mata Pelajaran Terdaftar</span></>, note: "", icon: "book-2" },
       { label: "TOTAL ROMBEL MENGAJAR", value: <><span className="tg-subject-stat-number">{totalClassIds.size || "—"}</span><span className="tg-subject-stat-title">Kelas Aktif</span></>, note: "", icon: "users-group-rounded" },
@@ -48,6 +63,24 @@ export function SubjectList() {
       </Card>)}
     </div>
     {!rows.length && <Card><Empty text={resource.error || (resource.loading ? "Memuat data mata pelajaran..." : "Mata pelajaran tidak ditemukan")} reset={() => { setSearch(""); setGrade(""); void resource.reload(); }} /></Card>}
+    {createOpen && <Dialog title="Buat Mata Pelajaran (Course)" onClose={() => setCreateOpen(false)}>
+      <form className="tg-stack tg-divider" onSubmit={event => {
+        event.preventDefault();
+        const numericId = Number(assignmentId);
+        if (!Number.isInteger(numericId) || numericId <= 0) return;
+        void createCourse.run({
+          teaching_assignment_id: numericId,
+          ...(courseName.trim() ? { name: courseName.trim() } : {}),
+          ...(courseDesc.trim() ? { description: courseDesc.trim() } : {}),
+        });
+      }}>
+        <label className="tg-field"><span>ID Penugasan Mengajar (Teaching Assignment) *</span><input type="number" min={1} required value={assignmentId} onChange={event => setAssignmentId(event.target.value)} placeholder="Contoh: 1" /></label>
+        <label className="tg-field"><span>Nama Mata Pelajaran (Opsional)</span><input maxLength={255} value={courseName} onChange={event => setCourseName(event.target.value)} placeholder="Kosongkan untuk memakai nama mapel dari penugasan" /></label>
+        <label className="tg-field"><span>Deskripsi (Opsional)</span><textarea rows={3} value={courseDesc} onChange={event => setCourseDesc(event.target.value)} placeholder="Deskripsi singkat mata pelajaran..." /></label>
+        {createCourse.error && <Notice tone="error">{fieldErrorMessage(createCourse.fieldErrors) || createCourse.error}</Notice>}
+        <div className="tg-actions"><Button type="button" tone="outline" onClick={() => setCreateOpen(false)}>Batal</Button><Button type="submit" disabled={createCourse.loading}>{createCourse.loading ? "Menyimpan..." : "Buat Mata Pelajaran"}</Button></div>
+      </form>
+    </Dialog>}
   </div>;
 }
 export function SubjectTabs({ subject, tab = "" }: { subject: Subject; tab?: string }) {
@@ -95,8 +128,57 @@ function CourseClassSwitcher({ course, tab = "" }: { course?: TeacherCourse | nu
   );
 }
 export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher: string }) {
-  const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const apiCourse = courseState.course; const courseSections = (apiCourse?.sections || []) as TeacherSection[]; const apiAssessments = courseSections.flatMap(section => section.assessments || []) as TeacherAssessment[]; const apiMaterials = courseSections.flatMap(section => section.materials || []) as TeacherMaterial[]; const latestMaterial = [...apiMaterials].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))[0]; const activeAssessment = apiAssessments.find(item => item.is_published); const [semester, setSemester] = useState("Ganjil"); const [cp, setCp] = useState(false); const [message, setMessage] = useState("");
+  const router = useRouter();
+  const base = subjectUrl(subject.id);
+  const courseState = useTeacherCourse(subject);
+  const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
+  const submissionsState = useTeacherResource<TeacherSubmission[]>("submissions");
+  const apiCourse = courseState.course;
+  const courseSections = (apiCourse?.sections || []) as TeacherSection[];
+  const apiAssessments = courseSections.flatMap(section => section.assessments || []) as TeacherAssessment[];
+  const apiMaterials = courseSections.flatMap(section => section.materials || []) as TeacherMaterial[];
+  const latestMaterial = [...apiMaterials].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))[0];
+  const activeAssessment = apiAssessments.find(item => item.is_published);
+  const [semester, setSemester] = useState("Ganjil");
+  const [cp, setCp] = useState(false);
+  const [editCourseOpen, setEditCourseOpen] = useState(false);
+  const [editCourseName, setEditCourseName] = useState("");
+  const [editCourseDesc, setEditCourseDesc] = useState("");
+  const [editCourseActive, setEditCourseActive] = useState(true);
+  const [deleteCourseOpen, setDeleteCourseOpen] = useState(false);
+  const [newSectionTitle, setNewSectionTitle] = useState("");
+  const [editingSection, setEditingSection] = useState<TeacherSection | null>(null);
+  const [editSectionTitle, setEditSectionTitle] = useState("");
+  const [deletingSection, setDeletingSection] = useState<TeacherSection | null>(null);
+  const [message, setMessage] = useState("");
   useAutoDismiss(message, () => setMessage(""));
+
+  const updateCourse = useTeacherMutation("PUT", `courses/${apiCourse?.id ?? 0}`, async () => {
+    setEditCourseOpen(false);
+    setMessage("Informasi mata pelajaran berhasil diperbarui.");
+    await courseState.reload();
+  });
+  const deleteCourse = useTeacherMutation("DELETE", `courses/${apiCourse?.id ?? 0}`, async () => {
+    setDeleteCourseOpen(false);
+    router.push("/guru/mata-pelajaran");
+  });
+  const createSection = useTeacherMutation("POST", `courses/${apiCourse?.id ?? 0}/sections`, async () => {
+    setNewSectionTitle("");
+    setMessage("Bab / bagian berhasil ditambahkan.");
+    await courseState.reload();
+  });
+  const updateSection = useTeacherMutation("PUT", "sections/0", async () => {
+    setEditingSection(null);
+    setEditSectionTitle("");
+    setMessage("Nama bab / bagian berhasil diperbarui.");
+    await courseState.reload();
+  });
+  const deleteSection = useTeacherMutation("DELETE", "sections/0", async () => {
+    setDeletingSection(null);
+    setMessage("Bab / bagian berhasil dihapus.");
+    await courseState.reload();
+  });
+
   const titles: { element: string; title: string }[] = [];
   const courseClasses = Array.isArray(apiCourse?.course_classes)
     ? apiCourse.course_classes.filter(item => item && typeof item.course_id === "number")
@@ -105,18 +187,71 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
     ? courseClasses.reduce((sum, item) => sum + (item.students_count ?? 0), 0)
     : apiCourse?.students_count;
   const fallbackClassNames = courseClassNames(apiCourse);
+
+  const courseIdSet = new Set(courseAllIds(apiCourse));
+  const reportRows = (gradeReport.data?.submissions || []).filter(row => row.course_id !== null && courseIdSet.has(row.course_id));
+  const gradedRows = reportRows.filter(row => typeof row.score === "number");
+  const scores = gradedRows.map(row => row.score as number);
+  const averageScore = scores.length ? mean(scores) : null;
+  const withKktp = gradedRows.filter(row => row.kktp !== null);
+  const passedCount = withKktp.filter(row => row.kktp_status === "tuntas").length;
+  const passRate = withKktp.length ? Math.round((passedCount / withKktp.length) * 1000) / 10 : null;
+  const histogram = [0, 0, 0, 0, 0];
+  scores.forEach(score => {
+    const idx = score < 60 ? 0 : score < 70 ? 1 : score < 80 ? 2 : score < 90 ? 3 : 4;
+    histogram[idx] += 1;
+  });
+
+  const activeSubmissions = activeAssessment
+    ? (submissionsState.data || []).filter(item => item.assessment?.id === activeAssessment.id)
+    : [];
+  const activeStudentsTotal = totalGroupStudents ?? apiCourse?.students_count ?? 0;
+  const activePercent = activeStudentsTotal > 0
+    ? Math.min(100, Math.round((activeSubmissions.length / activeStudentsTotal) * 100))
+    : 0;
+
+  const mutationError = fieldErrorMessage(updateCourse.fieldErrors) || updateCourse.error || deleteCourse.error || fieldErrorMessage(createSection.fieldErrors) || createSection.error || fieldErrorMessage(updateSection.fieldErrors) || updateSection.error || deleteSection.error;
+
   return <div className="tg-subject-summary">
-    <Heading title={`Detail Mata Pelajaran ${apiCourse?.name || "—"}`} action={<Button onClick={() => setCp(true)}>Kelola Capaian Pembelajaran (CP)</Button>} />
+    <Heading title={`Detail Mata Pelajaran ${apiCourse?.name || "—"}`} action={<div className="tg-actions">
+      {apiCourse && <Button tone="outline" onClick={() => { setEditCourseName(apiCourse.name); setEditCourseDesc(apiCourse.description || ""); setEditCourseActive(apiCourse.is_active !== false); setEditCourseOpen(true); }}><Solar name="pen-new-square" />Edit Mapel</Button>}
+      {apiCourse && <Button tone="danger" onClick={() => setDeleteCourseOpen(true)}>Hapus Mapel</Button>}
+      <Button onClick={() => setCp(true)}>Kelola Capaian Pembelajaran (CP)</Button>
+    </div>} />
     <SubjectTabs subject={subject} />
     <CourseClassSwitcher course={apiCourse} />
     <Stats items={[
       { label: "Guru Pengampu", value: <span style={{ fontSize: "var(--text-l16-size)" }}>{teacher}</span>, note: "Guru mata pelajaran", icon: "user" },
       { label: "Rombel Terdaftar", value: courseClassName(apiCourse) || "—", note: `${totalGroupStudents ?? apiCourse?.students_count ?? "—"} Siswa Total`, icon: "users-group-rounded" },
-      { label: "Ketuntasan KKTP", value: <>— <small>Poin</small></>, note: "", icon: "target" },
-      { label: "Rata-rata Nilai", value: "—", note: "", icon: "chart-square" },
+      { label: "Ketuntasan KKTP", value: passRate !== null ? <>{passRate}%</> : <>— <small>Poin</small></>, note: withKktp.length ? `${passedCount} dari ${withKktp.length} tuntas` : "", icon: "target" },
+      { label: "Rata-rata Nilai", value: averageScore !== null ? averageScore.toFixed(1) : "—", note: scores.length ? `Dari ${scores.length} nilai` : "", icon: "chart-square" },
     ]} />
-    {(courseState.error || message) && <Notice tone={courseState.error ? "error" : "info"}>{courseState.error || message}</Notice>}
+    {(courseState.error || mutationError || message) && <Notice tone={courseState.error || mutationError ? "error" : "info"}>{courseState.error || mutationError || message}</Notice>}
     <div className="tg-columns">
+      <div className="tg-stack">
+      <Card title="Bab & Bagian Pembelajaran (Section)" description="Kelola struktur pertemuan atau bab pada mata pelajaran ini">
+        <div className="tg-stack">
+          {courseSections.map((sec, idx) => <div key={sec.id} className="tg-subcard tg-soft tg-between">
+            <div>
+              <strong>{String(idx + 1).padStart(2, "0")}. {sec.title}</strong>
+              <p className="tg-small">{(sec.materials || []).length} materi · {(sec.assessments || []).length} asesmen</p>
+            </div>
+            <div className="tg-inline">
+              <Button tone="outline" onClick={() => { setEditingSection(sec); setEditSectionTitle(sec.title); }}>Ubah</Button>
+              <Button tone="danger" onClick={() => setDeletingSection(sec)}>Hapus</Button>
+            </div>
+          </div>)}
+          {!courseSections.length && <p className="tg-small">Belum ada bab / bagian. Tambahkan di bawah ini atau otomatis dibuat saat menambah materi/asesmen.</p>}
+          {apiCourse && <form className="tg-inline tg-divider" onSubmit={event => {
+            event.preventDefault();
+            if (!newSectionTitle.trim()) return;
+            void createSection.run({ title: newSectionTitle.trim() }, `courses/${apiCourse.id}/sections`);
+          }}>
+            <input style={{ flex: 1 }} maxLength={255} value={newSectionTitle} onChange={event => setNewSectionTitle(event.target.value)} placeholder="Judul bab / bagian baru, mis. Pertemuan 2..." />
+            <Button type="submit" disabled={createSection.loading || !newSectionTitle.trim()}>{createSection.loading ? "Menambah..." : "+ Tambah Bab"}</Button>
+          </form>}
+        </div>
+      </Card>
       <Card title="Alur Tujuan Pembelajaran" action={<select aria-label="Semester silabus" value={semester} onChange={event => setSemester(event.target.value)}><option>Ganjil</option><option>Genap</option></select>}>
         <Table headers={["No", "Elemen CP", "Judul Materi", "Status", "Aksi"]}>
           {titles.map((item, index) => <tr key={item.element} className={index === 3 && semester === "Ganjil" ? "is-active" : ""}>
@@ -131,18 +266,19 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
             <p className="tg-summary-deadline"><Solar name="clock-circle" />{displayDate(activeAssessment?.end_at)}</p>
             <h3>{activeAssessment?.title || "—"}</h3><p className="tg-small">{activeAssessment?.description || "—"}</p>
             <div className="tg-summary-collection">
-              <div className="tg-between tg-small"><span>Progres Pengumpulan</span><strong>— / — Siswa Terkumpul</strong></div>
-              <div className="tg-track" role="progressbar" aria-label="Progres Pengumpulan" aria-valuenow={0} aria-valuemin={0} aria-valuemax={100}><span style={{ width: "0%" }} /></div>
-              <div className="tg-between tg-small"><span /><strong>—</strong></div>
+              <div className="tg-between tg-small"><span>Progres Pengumpulan</span><strong>{activeAssessment ? (activeStudentsTotal > 0 ? `${activeSubmissions.length} / ${activeStudentsTotal} Siswa Terkumpul` : `${activeSubmissions.length} Pengumpulan`) : "— / — Siswa Terkumpul"}</strong></div>
+              <div className="tg-track" role="progressbar" aria-label="Progres Pengumpulan" aria-valuenow={activePercent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${activePercent}%` }} /></div>
+              <div className="tg-between tg-small"><span /><strong>{activeAssessment && activeStudentsTotal > 0 ? `${activePercent}%` : "—"}</strong></div>
             </div>
           </div>
-          <Action href={`${base}/asesmen`}><Solar name="clipboard-check" />Periksa Tugas</Action>
+          <Action href={activeAssessment ? `${base}/asesmen/${activeAssessment.id}/pengumpulan` : `${base}/asesmen`}><Solar name="clipboard-check" />Periksa Tugas</Action>
         </div>
       </Card>
+      </div>
       <aside className="tg-stack">
-        <Card title="Distribusi Nilai & Ketuntasan" action={<Badge tone="muted">—</Badge>}>
-          <strong className="tg-grade-total">— <small>/ 100 Rata-rata Gabungan</small></strong>
-          <div className="tg-summary-chart-label tg-label">Distribusi Nilai Siswa</div><Chart values={[]} labels={[]} maxBarHeight={56} />
+        <Card title="Distribusi Nilai & Ketuntasan" action={<Badge tone={passRate !== null ? (passRate >= 75 ? "success" : "warning") : "muted"}>{passRate !== null ? `${passRate}% Tuntas` : scores.length ? `${scores.length} Nilai` : "—"}</Badge>}>
+          <strong className="tg-grade-total">{averageScore !== null ? averageScore.toFixed(1) : "—"} <small>/ 100 Rata-rata Gabungan</small></strong>
+          <div className="tg-summary-chart-label tg-label">Distribusi Nilai Siswa</div><Chart values={scores.length ? histogram : []} labels={["0–59", "60–69", "70–79", "80–89", "90–100"]} maxBarHeight={56} />
           <div className="tg-stack tg-divider tg-summary-groups">
             <h3>Rincian Rombongan Belajar</h3>
             {courseClasses.length > 0 ? courseClasses.map(item => {
@@ -191,6 +327,36 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
       </aside>
     </div>
     {cp && <Dialog title="Capaian Pembelajaran" onClose={() => setCp(false)}><form className="tg-stack tg-divider" onSubmit={event => { event.preventDefault(); const value = new FormData(event.currentTarget).get("cp"); try { sessionStorage.setItem(`teacher-cp-${subject.id}`, String(value)); setMessage("Capaian pembelajaran disimpan pada pratinjau sesi ini."); setCp(false); } catch { setMessage("Penyimpanan browser tidak tersedia."); } }}><label className="tg-field"><span>Tujuan Pembelajaran</span><textarea name="cp" required defaultValue={typeof window === "undefined" ? "" : sessionStorage.getItem(`teacher-cp-${subject.id}`) || "Peserta didik mampu merancang konfigurasi topologi jaringan lokal dan menjelaskan cara kerja jaringan komputer."} /></label><Button type="submit">Simpan Capaian</Button></form></Dialog>}
+    {editCourseOpen && apiCourse && <Dialog title="Edit Informasi Mata Pelajaran" onClose={() => setEditCourseOpen(false)}>
+      <form className="tg-stack tg-divider" onSubmit={event => {
+        event.preventDefault();
+        if (!editCourseName.trim()) return;
+        void updateCourse.run({ name: editCourseName.trim(), description: editCourseDesc.trim() || null, is_active: editCourseActive }, `courses/${apiCourse.id}`);
+      }}>
+        <label className="tg-field"><span>Nama Mata Pelajaran *</span><input required maxLength={255} value={editCourseName} onChange={event => setEditCourseName(event.target.value)} /></label>
+        <label className="tg-field"><span>Deskripsi</span><textarea rows={3} value={editCourseDesc} onChange={event => setEditCourseDesc(event.target.value)} /></label>
+        <label className="tg-inline"><input type="checkbox" checked={editCourseActive} onChange={event => setEditCourseActive(event.target.checked)} /><span>Mata pelajaran aktif</span></label>
+        <div className="tg-actions"><Button type="button" tone="outline" onClick={() => setEditCourseOpen(false)}>Batal</Button><Button type="submit" disabled={updateCourse.loading}>{updateCourse.loading ? "Menyimpan..." : "Simpan Perubahan"}</Button></div>
+      </form>
+    </Dialog>}
+    {deleteCourseOpen && apiCourse && <Dialog title="Hapus mata pelajaran ini?" onClose={() => setDeleteCourseOpen(false)}>
+      <p>Mata pelajaran <strong>{apiCourse.name}</strong> akan dinonaktifkan dan dihapus dari daftar mata pelajaran Anda.</p>
+      <div className="tg-actions"><Button tone="outline" onClick={() => setDeleteCourseOpen(false)}>Batal</Button><Button tone="danger" disabled={deleteCourse.loading} onClick={() => void deleteCourse.run(undefined, `courses/${apiCourse.id}`)}>{deleteCourse.loading ? "Menghapus..." : "Hapus Mata Pelajaran"}</Button></div>
+    </Dialog>}
+    {editingSection && <Dialog title="Ubah Nama Bab / Bagian" onClose={() => setEditingSection(null)}>
+      <form className="tg-stack tg-divider" onSubmit={event => {
+        event.preventDefault();
+        if (!editSectionTitle.trim()) return;
+        void updateSection.run({ title: editSectionTitle.trim() }, `sections/${editingSection.id}`);
+      }}>
+        <label className="tg-field"><span>Judul Bab / Bagian *</span><input required maxLength={255} value={editSectionTitle} onChange={event => setEditSectionTitle(event.target.value)} /></label>
+        <div className="tg-actions"><Button type="button" tone="outline" onClick={() => setEditingSection(null)}>Batal</Button><Button type="submit" disabled={updateSection.loading}>{updateSection.loading ? "Menyimpan..." : "Simpan"}</Button></div>
+      </form>
+    </Dialog>}
+    {deletingSection && <Dialog title="Hapus bab / bagian ini?" onClose={() => setDeletingSection(null)}>
+      <p>Bab <strong>{deletingSection.title}</strong> beserta materi dan asesmen di dalamnya akan dihapus.</p>
+      <div className="tg-actions"><Button tone="outline" onClick={() => setDeletingSection(null)}>Batal</Button><Button tone="danger" disabled={deleteSection.loading} onClick={() => void deleteSection.run(undefined, `sections/${deletingSection.id}`)}>{deleteSection.loading ? "Menghapus..." : "Hapus Bab"}</Button></div>
+    </Dialog>}
   </div>;
 }
 export function MaterialList({ subject }: { subject: Subject }) {
@@ -252,13 +418,7 @@ export function AssessmentList({ subject }: { subject: Subject }) {
   const list = isTaskView ? taskList : quizAssessmentList;
   const selectedApiType = type ? assessmentTypeForUiLabel(type) || type : "";
   const rows = list.filter(item => item.title.toLowerCase().includes(search.toLowerCase()) && (!selectedApiType || item.type === selectedApiType) && (!status || item.status === status));
-  const groupPending: { group: string; pending: number; students: number; missing: number; completed: number }[] = [];
-  const assessmentMetrics = [
-    { label: "Rata-Rata Nilai Sementara", value: "—", note: "", tone: "average" },
-    { label: "Nilai Tertinggi Sementara", value: "—", note: "", tone: "highest" },
-    { label: "Nilai Terendah Sementara", value: "—", note: "", tone: "lowest" },
-    { label: "Perlu Tindak Lanjut", value: "—", note: "", tone: "follow-up" },
-  ];
+  const courseGroups = courseClassNames(courseState.course);
   return <div className="tg-assessment-list">
     <Heading title={isTaskView ? "Tugas Pembelajaran" : "Asesmen Pembelajaran"} action={<div className="tg-actions tg-assessment-heading-actions">{isTaskView && <Action href={subject.classes[0] ? classUrl(subject.classes[0]) + "/nilai" : "/guru/kelas"} secondary>Rekap Nilai</Action>}<Action href={`${base}/asesmen/baru?jenis=${isTaskView ? "tugas" : "kuis"}`}><Solar name="pen-new-square" />{isTaskView ? "Buat Tugas Baru" : "Buat Asesmen Baru"}</Action></div>} />
     <SubjectTabs subject={subject} tab={isTaskView ? "/asesmen?tugas" : "/asesmen"} />
@@ -285,25 +445,50 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       const routeId = item.routeId;
       const taskRecord = isTaskView;
       const itemSubmissions = (submissionsState.data || []).filter(submission => String(submission.assessment?.id) === String(item.id));
-      const itemGraded = itemSubmissions.filter(submission => typeof submission.score === "number").length;
+      const itemScores = itemSubmissions.filter(submission => typeof submission.score === "number").map(submission => submission.score as number);
+      const itemGraded = itemScores.length;
       const itemWaiting = itemSubmissions.length - itemGraded;
+      const passingScore = typeof item.passing_score === "number" ? item.passing_score : null;
+      const followUpCount = passingScore !== null
+        ? itemScores.filter(score => score < passingScore).length
+        : itemWaiting;
+      const itemMetrics = [
+        { label: "Rata-Rata Nilai Sementara", value: itemScores.length ? mean(itemScores).toFixed(1) : "—", note: itemScores.length ? `${itemScores.length} nilai` : "", tone: "average" },
+        { label: "Nilai Tertinggi Sementara", value: itemScores.length ? String(Math.max(...itemScores)) : "—", note: "", tone: "highest" },
+        { label: "Nilai Terendah Sementara", value: itemScores.length ? String(Math.min(...itemScores)) : "—", note: "", tone: "lowest" },
+        { label: "Perlu Tindak Lanjut", value: itemSubmissions.length ? `${followUpCount} Siswa` : "—", note: passingScore !== null ? `Di bawah KKTP ${passingScore}` : "Menunggu koreksi", tone: "follow-up" },
+      ];
+      const itemGroups = [...new Set([
+        ...(Array.isArray(item.target_classes) ? item.target_classes.map(normalizeClassLabel).filter(Boolean) : []),
+        ...courseGroups,
+        ...itemSubmissions.map(submissionClassName).filter(Boolean),
+      ])];
+      const itemGroupPending = itemGroups.map(group => {
+        const groupSubs = itemSubmissions.filter(submission => submissionClassName(submission) === group);
+        const completed = groupSubs.filter(submission => typeof submission.score === "number").length;
+        const pending = groupSubs.length - completed;
+        const students = courseStudentsCountForClass(courseState.course, group) ?? (itemGroups.length === 1 ? (courseState.course?.students_count ?? groupSubs.length) : groupSubs.length);
+        const missing = Math.max(0, students - groupSubs.length);
+        return { group, pending, students, missing, completed };
+      });
       const taskDistribution = [{ label: "Sudah Dinilai", count: itemGraded, tone: "graded" }, { label: "Menunggu Koreksi", count: itemWaiting, tone: "pending" }];
       const itemPercent = itemSubmissions.length ? Math.round(itemGraded / itemSubmissions.length * 100) : 0;
+      const totalCourseStudents = courseState.course?.students_count;
       return <Card key={item.id} className={`tg-assessment-card tg-assessment-record ${taskRecord ? "tg-task-record" : item.status === "Berjalan" ? "tg-quiz-state-running" : item.status === "Telah Ditutup" ? "tg-quiz-state-closed" : ""}`}>
         <div className="tg-assessment-record-content">
           <div className="tg-assessment-record-heading">
-            <div className="tg-assessment-record-meta">{taskRecord ? <Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas {courseSingleClassName(courseState.course) || courseClassName(courseState.course) || "—"} ({courseState.course?.students_count ?? "—"} siswa)</Badge></div>
+            <div className="tg-assessment-record-meta">{taskRecord ? <Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas {courseSingleClassName(courseState.course) || courseClassName(courseState.course) || "—"} ({totalCourseStudents ?? "—"} siswa)</Badge></div>
             <div className={`tg-assessment-deadline ${taskRecord ? "" : "tg-assessment-finished"}`}><span>{taskRecord ? "Tenggat Pengumpulan" : "Selesai Pada"}</span><strong>{displayDate(item.end_at)}</strong></div>
           </div>
           <h2>{item.title}</h2>
           {taskRecord ? <>
             <div className="tg-assessment-progress-card">
-              <div className="tg-assessment-progress-heading"><strong>Progres Pengoreksian Seluruh Rombel ({courseState.course?.students_count ?? "—"} Siswa)</strong><span>{itemSubmissions.length} pengumpulan dari — siswa</span></div>
+              <div className="tg-assessment-progress-heading"><strong>Progres Pengoreksian Seluruh Rombel ({totalCourseStudents ?? "—"} Siswa)</strong><span>{itemSubmissions.length} pengumpulan dari {totalCourseStudents ?? "—"} siswa</span></div>
               <div className="tg-assessment-segmented-progress" role="progressbar" aria-label="Progres pengumpulan dan koreksi" aria-valuenow={itemPercent} aria-valuemin={0} aria-valuemax={100}>{taskDistribution.map(part => <span key={part.tone} className={`tg-assessment-segment tg-${part.tone}`} style={{ flexGrow: part.count }} />)}</div>
               <div className="tg-assessment-legend">{taskDistribution.map(part => <span key={part.tone} className={`tg-assessment-legend-${part.tone}`}><strong>{part.count}</strong> {part.label} ({itemSubmissions.length ? Math.round(part.count / itemSubmissions.length * 100) : 0}%)</span>)}</div>
             </div>
-            <div className="tg-assessment-groups">{groupPending.map(({ group, pending, students, missing, completed }, index) => <div className={`tg-assessment-group ${item.id === "tugas-01" && index === 0 || item.id === "kuis-01" && index === 1 ? "is-selected" : ""}`} key={group}><div><strong>Kelas {gradeRoman[group[0]] || group[0]}-{group.slice(1)}</strong><span>{students} Siswa • {missing ? `${missing} Belum Kumpul` : "100% Kumpul"}</span></div><div className="tg-assessment-group-status"><Badge tone="error">{pending} Tunggu</Badge><span className="tg-assessment-completed">{completed} Selesai</span></div></div>)}</div>
-          </> : <div className="tg-quiz-metrics">{assessmentMetrics.map(metric => <div key={metric.label} className={`tg-quiz-metric tg-quiz-metric-${metric.tone}`}><strong>{metric.label}</strong><b>{metric.value}</b><span>{metric.note}</span></div>)}</div>}
+            <div className="tg-assessment-groups">{itemGroupPending.map(({ group, pending, students, missing, completed }) => <div className="tg-assessment-group" key={group}><div><strong>Kelas {gradeRoman[group[0]] || group[0]}-{group.slice(1)}</strong><span>{students} Siswa • {missing ? `${missing} Belum Kumpul` : "100% Kumpul"}</span></div><div className="tg-assessment-group-status"><Badge tone={pending > 0 ? "error" : "success"}>{pending} Tunggu</Badge><span className="tg-assessment-completed">{completed} Selesai</span></div></div>)}</div>
+          </> : <div className="tg-quiz-metrics">{itemMetrics.map(metric => <div key={metric.label} className={`tg-quiz-metric tg-quiz-metric-${metric.tone}`}><strong>{metric.label}</strong><b>{metric.value}</b><span>{metric.note}</span></div>)}</div>}
           <div className="tg-assessment-record-actions"><Action href={`${base}/asesmen/${routeId}/edit?jenis=${taskRecord ? "tugas" : "kuis"}`} secondary><Solar name="pen-new-square" />Edit</Action><Button tone="danger" onClick={() => setDeletingId(routeId)}>Hapus</Button>{taskRecord ? <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Periksa Pengumpulan</Action></> : <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Pengumpulan</Action></>}</div>
         </div>
       </Card>;
