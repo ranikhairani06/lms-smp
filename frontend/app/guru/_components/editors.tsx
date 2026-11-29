@@ -562,12 +562,6 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     <Card className="tg-assessment-basic" title={formKind === "tugas" ? "Informasi Dasar Tugas" : "Informasi Dasar"} description={formKind === "kuis" ? "Identitas asesmen, durasi pengerjaan, dan pembatasan token ujian." : undefined} action={formKind === "tugas" ? <span className="tg-assessment-required">* Wajib diisi lengkap</span> : undefined}>
       <div className="tg-stack">
         <Field label={formKind === "tugas" ? "Judul Tugas *" : "Judul Asesmen *"}><input required maxLength={120} value={form.title} onChange={event => change({ title: event.target.value })} placeholder={formKind === "tugas" ? "Contoh: Latihan Pemrograman Dasar" : "Contoh: Kuis Bab 1 Besaran & Satuan"} /></Field>
-        {formKind === "tugas" && (
-          <div className="tg-form-grid tg-assessment-basic-grid">
-            <Field label="Tipe Tugas *"><select value={form.type} onChange={event => change({ type: event.target.value })}><option>Tugas</option><option>Latihan</option><option>Tugas & Kuis Campuran</option></select></Field>
-            <Field label="Capaian Pembelajaran"><div className="tg-readonly tg-assessment-cp"><Badge>CP-JIK-02</Badge><span>Merancang Konfigurasi Topologi Jaringan</span><span aria-hidden="true">×</span></div></Field>
-          </div>
-        )}
         <Field label={formKind === "tugas" ? "Petunjuk & Instruksi Pengerjaan Siswa *" : "Instruksi Pengerjaan Siswa"}>
           <div className="tg-assessment-editor">
             <textarea required value={form.instructions} onChange={event => change({ instructions: event.target.value })} placeholder="Tuliskan instruksi untuk siswa..." />
