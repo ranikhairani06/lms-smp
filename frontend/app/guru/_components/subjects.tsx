@@ -199,8 +199,13 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       <span className="tg-assessment-sort-label">Urutkan:</span>
       {/* TODO-DATA: pengurutan waktu belum tersedia; kontrol ditampilkan mengikuti desain. */}
       <select aria-label="Urutkan waktu" disabled><option>Semua Waktu</option></select>
-      <select aria-label="Kategori asesmen" value={type} onChange={event => setType(event.target.value)}><option value="">Semua Kategori</option><option>Tugas</option><option>Kuis</option><option>Tugas & Kuis Campuran</option></select>
-      <select className="tg-assessment-status-filter" aria-label="Status asesmen" value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option>Belum dinilai</option><option>Berjalan</option><option>Telah Ditutup</option><option>Ditutup</option><option>Draf</option><option>Diterbitkan</option></select>
+      <select aria-label={isTaskView ? "Kategori tugas" : "Kategori asesmen"} value={type} onChange={event => setType(event.target.value)}>
+        <option value="">Semua Kategori</option>
+        {isTaskView
+          ? <><option>Tugas</option><option>Latihan</option></>
+          : <><option>Kuis</option><option>Ujian Harian</option><option>UTS</option><option>UAS</option></>}
+      </select>
+      <select className="tg-assessment-status-filter" aria-label={isTaskView ? "Status tugas" : "Status asesmen"} value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option>Belum dinilai</option><option>Berjalan</option><option>Telah Ditutup</option><option>Ditutup</option><option>Draf</option><option>Diterbitkan</option></select>
     </div></Card>
     {rows.map(item => {
       const routeId = item.routeId;
@@ -230,11 +235,11 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       </Card>;
     })}
     {deleteAssessment.error && <Notice tone="error">{deleteAssessment.error}</Notice>}
-    {!rows.length && <Card><Empty text={courseState.error || submissionsState.error || (courseState.loading || submissionsState.loading ? "Memuat asesmen..." : undefined)} reset={() => { setSearch(""); setType(""); setStatus(""); void courseState.reload(); void submissionsState.reload(); }} /></Card>}
-    <Card className="tg-assessment-pagination"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length}</strong> Asesmen Terdaftar</span><div className="tg-pages" aria-label="Halaman asesmen">
+    {!rows.length && <Card><Empty text={courseState.error || submissionsState.error || (courseState.loading || submissionsState.loading ? (isTaskView ? "Memuat tugas..." : "Memuat asesmen...") : (!search && !type && !status ? (isTaskView ? "Belum ada tugas pada mata pelajaran ini." : "Belum ada asesmen pada mata pelajaran ini.") : undefined))} reset={() => { setSearch(""); setType(""); setStatus(""); void courseState.reload(); void submissionsState.reload(); }} /></Card>}
+    <Card className="tg-assessment-pagination"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length}</strong> {isTaskView ? "Tugas Terdaftar" : "Asesmen Terdaftar"}</span><div className="tg-pages" aria-label={isTaskView ? "Halaman tugas" : "Halaman asesmen"}>
       {/* TODO-DATA: pagination belum tersedia; angka dan panah hanya mengikuti bentuk desain. */}
       <span className="is-disabled" aria-hidden="true">←</span><span aria-current="page">1</span><span>2</span><span>3</span><span aria-hidden="true">→</span>
     </div></Card>
-    {deletingId && <Dialog title="Hapus asesmen ini?" onClose={() => setDeletingId(null)}><p>Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan.</p><div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${deletingId}`); }}>Hapus Asesmen</Button></div></Dialog>}
+    {deletingId && <Dialog title={isTaskView ? "Hapus tugas ini?" : "Hapus asesmen ini?"} onClose={() => setDeletingId(null)}><p>{isTaskView ? "Tugas beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan." : "Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan."}</p><div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${deletingId}`); }}>{isTaskView ? "Hapus Tugas" : "Hapus Asesmen"}</Button></div></Dialog>}
   </div>;
 }
