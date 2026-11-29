@@ -6,7 +6,7 @@ import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Pro
 import { subjectUrl, classUrl, exportCsv, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseClassName, displayDate, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, subjectFromCourse, type TeacherAssessment, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { assessmentTypeForUiLabel, courseClassName, displayDate, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, subjectFromCourse, type TeacherAssessment, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
 
@@ -174,9 +174,10 @@ export function AssessmentList({ subject }: { subject: Subject }) {
   const deleteAssessment = useTeacherMutation("DELETE", "assessments/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
   const assessments = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.assessments || []) as TeacherAssessment[]);
   const assessmentList = assessments.map(item => ({ ...item, id: String(item.id), routeId: String(item.id), type: item.assessment_type, status: item.is_published ? "Diterbitkan" : "Draf" }));
-  const taskList: typeof assessmentList = [];
+  const taskList = assessmentList.filter(item => !item.is_exam);
   const list = isTaskView ? taskList : assessmentList;
-  const rows = list.filter(item => item.title.toLowerCase().includes(search.toLowerCase()) && (!type || item.type === type) && (!status || item.status === status));
+  const selectedApiType = type ? assessmentTypeForUiLabel(type) || type : "";
+  const rows = list.filter(item => item.title.toLowerCase().includes(search.toLowerCase()) && (!selectedApiType || item.type === selectedApiType) && (!status || item.status === status));
   const groupPending: { group: string; pending: number; students: number; missing: number; completed: number }[] = [];
   const assessmentMetrics = [
     { label: "Rata-Rata Nilai Sementara", value: "—", note: "", tone: "average" },
@@ -211,7 +212,7 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       return <Card key={item.id} className={`tg-assessment-card tg-assessment-record ${taskRecord ? "tg-task-record" : item.status === "Berjalan" ? "tg-quiz-state-running" : item.status === "Telah Ditutup" ? "tg-quiz-state-closed" : ""}`}>
         <div className="tg-assessment-record-content">
           <div className="tg-assessment-record-heading">
-            <div className="tg-assessment-record-meta">{taskRecord ? <Badge tone="error"><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas {courseClassName(courseState.course) || "—"} ({courseState.course?.students_count ?? "—"} siswa)</Badge></div>
+            <div className="tg-assessment-record-meta">{taskRecord ? <Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas {courseClassName(courseState.course) || "—"} ({courseState.course?.students_count ?? "—"} siswa)</Badge></div>
             <div className={`tg-assessment-deadline ${taskRecord ? "" : "tg-assessment-finished"}`}><span>{taskRecord ? "Tenggat Pengumpulan" : "Selesai Pada"}</span><strong>{displayDate(item.end_at)}</strong></div>
           </div>
           <h2>{item.title}</h2>
@@ -223,7 +224,7 @@ export function AssessmentList({ subject }: { subject: Subject }) {
             </div>
             <div className="tg-assessment-groups">{groupPending.map(({ group, pending, students, missing, completed }, index) => <div className={`tg-assessment-group ${item.id === "tugas-01" && index === 0 || item.id === "kuis-01" && index === 1 ? "is-selected" : ""}`} key={group}><div><strong>Kelas {gradeRoman[group[0]] || group[0]}-{group.slice(1)}</strong><span>{students} Siswa • {missing ? `${missing} Belum Kumpul` : "100% Kumpul"}</span></div><div className="tg-assessment-group-status"><Badge tone="error">{pending} Tunggu</Badge><span className="tg-assessment-completed">{completed} Selesai</span></div></div>)}</div>
           </> : <div className="tg-quiz-metrics">{assessmentMetrics.map(metric => <div key={metric.label} className={`tg-quiz-metric tg-quiz-metric-${metric.tone}`}><strong>{metric.label}</strong><b>{metric.value}</b><span>{metric.note}</span></div>)}</div>}
-          <div className="tg-assessment-record-actions"><Action href={`${base}/asesmen/${routeId}/edit`} secondary><Solar name="pen-new-square" />Edit</Action><Button tone="danger" onClick={() => setDeletingId(routeId)}>Hapus</Button>{taskRecord ? <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Periksa Pengumpulan</Action></> : <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Pengumpulan</Action></>}</div>
+          <div className="tg-assessment-record-actions"><Action href={`${base}/asesmen/${routeId}/edit${taskRecord ? "?jenis=tugas" : ""}`} secondary><Solar name="pen-new-square" />Edit</Action><Button tone="danger" onClick={() => setDeletingId(routeId)}>Hapus</Button>{taskRecord ? <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Periksa Pengumpulan</Action></> : <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Pengumpulan</Action></>}</div>
         </div>
       </Card>;
     })}

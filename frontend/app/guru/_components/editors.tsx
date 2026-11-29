@@ -8,13 +8,18 @@ import { useTeacherCourse, useTeacherMutation } from "./useTeacherApi";
 import { assessmentTypeForUiLabel, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
 import { ApiError, apiRequest } from "@/lib/api";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel, uploadFileExtension } from "@/lib/uploadLimits";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   const id = useId();
   return <div className="tg-field"><label htmlFor={id}>{label}</label>{Children.map(children, child => isValidElement(child) && ["input", "textarea", "select"].includes(String(child.type)) ? cloneElement(child as ReactElement<{ id: string }>, { id }) : child)}</div>;
 }
-function isAssessmentDeadlinePast(value: string) { return new Date(value).getTime() <= Date.now(); }
+function isValidDateTime(value: string) { return Boolean(value && !value.startsWith("T") && !Number.isNaN(new Date(value).getTime())); }
+function isAssessmentDeadlinePast(value: string) { return !isValidDateTime(value) || new Date(value).getTime() <= Date.now(); }
+function defaultDraftEndAt(startValue?: string) {
+  const baseTime = startValue && isValidDateTime(startValue) ? Math.max(Date.now(), new Date(startValue).getTime()) : Date.now();
+  return new Date(baseTime + 7 * 24 * 60 * 60 * 1000).toISOString();
+}
 // TODO-DATA: lokasi ruang kelas meniru sampel Figma karena model rombel belum membawa nama ruang.
 function Targets({ subject, selected, change, description = "Alokasikan materi ke kelas binaan", className = "", summaryLabel, shuffle = false, showSelectAll = true, compactLabels = false }: { subject: Subject; selected: string[]; change: (value: string[]) => void; description?: string; className?: string; summaryLabel?: string; shuffle?: boolean; showSelectAll?: boolean; compactLabels?: boolean }) { const studentCount = subject.classes.length ? selected.reduce((sum, group) => sum + (subject.classes.indexOf(group) === 0 ? 34 : 32), 0) : null; return <Card className={className} title="Target Rombongan Belajar" description={description} action={showSelectAll ? <Button type="button" tone="ghost" onClick={() => change(selected.length === subject.classes.length ? [] : subject.classes)}>Pilih Semua</Button> : undefined}><div className="tg-stack">{subject.classes.map((group, index) => <label className="tg-check-row" key={group}><input type="checkbox" checked={selected.includes(group)} onChange={event => change(event.target.checked ? [...selected, group] : selected.filter(value => value !== group))} /><span><strong>Kelas {group}{compactLabels ? "" : " (Reguler)"}</strong><small style={{ display: "block" }}>{compactLabels ? (index === 2 ? "Ruang Multimedia" : `Ruang Lab Komputer ${index + 1}`) : `Lab Komputer ${index + 1}`}</small></span><Badge>{index === 0 ? 34 : 32} Siswa</Badge></label>)}{summaryLabel ? <div className="tg-assessment-target-total"><span><Solar name="users-group-rounded" />{summaryLabel}</span><strong>{studentCount ?? "—"} Siswa</strong></div> : <Notice>{selected.length} rombongan belajar terpilih</Notice>}{shuffle && <div className="tg-assessment-toggle-row tg-assessment-shuffle"><span><strong>Acak nomor urut soal per siswa</strong></span><span className="tg-assessment-switch" aria-hidden="true" /></div>}</div></Card>; }
 export function MaterialEditor({ subject, editId }: { subject: Subject; editId?: string }) {
@@ -81,24 +86,25 @@ function assessmentDateLabel(value: string, includeYear = false) {
   return new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "short", ...(includeYear ? { year: "numeric" } : {}) }).format(new Date(year, month - 1, day));
 }
 export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: Subject; editId?: string; kind?: AssessmentKind }) {
-  const router = useRouter(); const [currentId, setCurrentId] = useState(editId || "new"); const [modified, setModified] = useState<SavedAssessment | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState("");
+  const router = useRouter(); const searchParams = useSearchParams(); const requestedKind = searchParams.get("jenis"); const [currentId, setCurrentId] = useState(editId || "new"); const [modified, setModified] = useState<SavedAssessment | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState("");
   const courseState = useTeacherCourse(subject); const sections = (courseState.course?.sections || []) as TeacherSection[];
   const createAssessment = useTeacherMutation("POST", "sections/0/assessments", async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
   const updateAssessment = useTeacherMutation("PUT", `assessments/${editId || 0}`, async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
-  const deleteAssessment = useTeacherMutation("DELETE", `assessments/${editId || 0}`, async () => { await courseState.reload(); router.push(`${subjectUrl(subject.id)}/asesmen`); }, async () => { await courseState.reload(); });
+  const deleteAssessment = useTeacherMutation("DELETE", `assessments/${editId || 0}`, async () => { await courseState.reload(); router.push(`${subjectUrl(subject.id)}/asesmen${requestedKind === "tugas" || kind === "tugas" ? "?tugas" : ""}`); }, async () => { await courseState.reload(); });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const submitError = error || fieldErrorMessage(createAssessment.fieldErrors) || createAssessment.error || fieldErrorMessage(updateAssessment.fieldErrors) || updateAssessment.error || deleteAssessment.error || "";
-  const pendingAssessmentId = useRef<number | null>(null); const sentQuestions = useRef<Set<number>>(new Set()); const creationComplete = useRef(false); const creationInFlight = useRef(false);
-  const apiAssessment = sections.flatMap(item => item.assessments || []).find(item => String(item.id) === editId);
-  const assessmentSection = sections.find(section => section.id === apiAssessment?.section_id || section.assessments?.some(item => String(item.id) === editId));
+  const pendingAssessmentId = useRef<number | null>(null); const sentQuestions = useRef<Set<number>>(new Set()); const creationInFlight = useRef(false);
+  const activeEditId = editId || (pendingAssessmentId.current ? String(pendingAssessmentId.current) : undefined);
+  const apiAssessment = sections.flatMap(item => item.assessments || []).find(item => String(item.id) === activeEditId);
+  const assessmentSection = sections.find(section => section.id === apiAssessment?.section_id || section.assessments?.some(item => String(item.id) === activeEditId));
   const availableMaterials = sections.flatMap(section => (section.materials || []).map(material => ({ id: String(material.id), material, sectionId: section.id })));
   const defaultMaterialId = apiAssessment?.material_id
     ? String(apiAssessment.material_id)
     : assessmentSection?.materials?.[0]
       ? String(assessmentSection.materials[0].id)
       : availableMaterials[0]?.id || "";
-  const formKind = editId ? apiAssessment?.assessment_type === "practice" ? "kuis" : "tugas" : kind;
-  const editing = Boolean(editId);
+  const formKind: AssessmentKind = requestedKind === "tugas" ? "tugas" : requestedKind === "kuis" ? "kuis" : editId ? (apiAssessment?.assessment_type === "practice" ? "kuis" : "tugas") : kind;
+  const editing = Boolean(activeEditId);
   const toLocalDateTime = (value?: string | null) => value ? new Date(new Date(value).getTime() - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
   const apiQuestions: Question[] = (apiAssessment?.questions || []).map(question => {
     const optionTexts = (question.options || []).map(option => option.option_text ?? option.text ?? "");
@@ -201,10 +207,16 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
   function persist(publish: boolean) {
     setError(""); setMessage("");
     if (!form.title.trim()) { setError("Judul asesmen wajib diisi."); return; }
-    if (form.questions.some(question => !question.text.trim() || question.weight <= 0 || (["Pilihan Ganda", "Benar / Salah"].includes(question.type) && (question.options.some(option => !option.trim()) || question.answer === "")))) { setError("Lengkapi pertanyaan dan pilihan jawaban sebelum menyimpan."); return; }
+    const isCompleteQuestion = (question: Question) => Boolean(question.text.trim()) && (!["Pilihan Ganda", "Benar / Salah"].includes(question.type) || (question.options.every(option => Boolean(option.trim())) && question.answer !== ""));
+    if (publish && form.questions.some(question => !isCompleteQuestion(question) || question.weight <= 0)) { setError("Lengkapi pertanyaan, bobot poin, dan pilihan jawaban sebelum menerbitkan."); return; }
     if (publish && (total !== 100 || !form.questions.length || !form.instructions.trim())) { setError("Lengkapi instruksi dan soal, serta pastikan total bobot tepat 100 poin."); return; }
     if (publish && formKind === "kuis" && form.showExplanationAfterSubmission && form.questions.some(question => !question.explanation?.trim())) { setError("Isi pembahasan untuk setiap soal atau nonaktifkan tampilan pembahasan setelah siswa selesai."); return; }
-    if (publish && (!form.start || !form.end || form.end <= form.start)) { setError("Batas akhir harus setelah tanggal mulai pengerjaan."); return; }
+    const hasValidStart = isValidDateTime(form.start);
+    const hasValidEnd = isValidDateTime(form.end);
+    if (publish && (!hasValidStart || !hasValidEnd || new Date(form.end).getTime() <= new Date(form.start).getTime())) { setError("Batas akhir harus setelah tanggal mulai pengerjaan."); return; }
+    if (publish && !editing && isAssessmentDeadlinePast(form.end)) { setError("Batas akhir asesmen harus berada setelah waktu sekarang."); return; }
+    if (!publish && hasValidStart && hasValidEnd && new Date(form.end).getTime() <= new Date(form.start).getTime()) { setError("Batas akhir harus setelah tanggal mulai pengerjaan."); return; }
+    if (!publish && hasValidEnd && !editing && isAssessmentDeadlinePast(form.end)) { setError("Batas akhir asesmen harus berada setelah waktu sekarang."); return; }
     if (formKind === "kuis" && (!Number.isInteger(form.durationMinutes) || (form.durationMinutes || 0) < 5 || (form.durationMinutes || 0) > 240)) { setError("Durasi kuis harus antara 5 sampai 240 menit."); return; }
     if (formKind === "kuis" && (!Number.isInteger(form.maximumAttempt) || (form.maximumAttempt || 0) < 1 || (form.maximumAttempt || 0) > 3)) { setError("Jatah token ujian harus antara 1 sampai 3 kali."); return; }
     const assessmentType = editing && apiAssessment?.assessment_type ? apiAssessment.assessment_type : assessmentTypeForUiLabel(form.type);
@@ -214,10 +226,10 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     if (!courseState.course) { setError(courseState.error || "Course belum tersedia untuk menyimpan asesmen."); return; }
     const targetGrade = gradeFromCourseOrSubject(courseState.course, subject);
     if (!targetGrade) { setError("Tingkat kelas asesmen tidak dapat ditentukan dari mata pelajaran ini."); return; }
-    if (!form.end || (!editing && isAssessmentDeadlinePast(form.end))) { setError("Batas akhir asesmen harus berada setelah waktu sekarang."); return; }
-    if (!editing && creationComplete.current) { setMessage("Asesmen dan seluruh soal berhasil disimpan."); return; }
     if (creationInFlight.current) return;
     creationInFlight.current = true;
+    const resolvedEndAt = hasValidEnd ? new Date(form.end).toISOString() : defaultDraftEndAt(hasValidStart ? form.start : undefined);
+    const questionsToSave = publish ? form.questions : form.questions.filter(isCompleteQuestion);
     const assessmentPayload = {
       title: form.title.trim(),
       assessment_type: assessmentType,
@@ -225,8 +237,8 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       ...(formKind === "kuis" && selectedMaterial ? { material_id: Number(selectedMaterial.id) } : {}),
       is_published: publish,
       duration_minutes: formKind === "kuis" ? form.durationMinutes ?? 60 : (apiAssessment?.duration_minutes ?? 60),
-      end_at: new Date(form.end).toISOString(),
-      start_at: form.start ? new Date(form.start).toISOString() : undefined,
+      end_at: resolvedEndAt,
+      start_at: hasValidStart ? new Date(form.start).toISOString() : undefined,
       description: form.instructions,
       maximum_attempt: formKind === "kuis" ? form.maximumAttempt ?? 1 : (apiAssessment?.maximum_attempt ?? 1),
       ...(formKind === "kuis" ? {
@@ -256,40 +268,37 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     };
     void (async () => {
       try {
-        if (editing && editId) {
-          const updated = await updateAssessment.run(assessmentPayload, `assessments/${editId}`);
+        if (activeEditId) {
+          const updated = await updateAssessment.run(assessmentPayload, `assessments/${activeEditId}`);
           if (!updated) return;
           const existingIds = new Set((apiAssessment?.questions || []).map(q => q.id));
-          const currentIds = new Set(form.questions.map(q => q.id));
+          const currentIds = new Set(questionsToSave.map(q => q.id));
           for (const existingId of existingIds) {
             if (!currentIds.has(existingId)) {
               await apiRequest(`teacher/questions/${existingId}`, { method: "DELETE" });
             }
           }
-          for (const question of form.questions) {
+          for (const question of questionsToSave) {
             const payload = buildQuestionBody(question);
             if (!payload) { setError(`Jenis soal ${question.type} tidak didukung API.`); return; }
             if (existingIds.has(question.id)) {
               await apiRequest(`teacher/questions/${question.id}`, { method: "PUT", body: JSON.stringify(payload) });
             } else {
-              await apiRequest(`teacher/assessments/${editId}/questions`, { method: "POST", body: JSON.stringify(payload) });
+              await apiRequest(`teacher/assessments/${activeEditId}/questions`, { method: "POST", body: JSON.stringify(payload) });
             }
           }
           await courseState.reload();
           setModified(null);
-          setMessage(publish ? "Perubahan asesmen berhasil diterbitkan." : "Perubahan asesmen berhasil disimpan sebagai draf.");
+          setMessage(publish ? (formKind === "tugas" ? "Tugas berhasil diterbitkan." : "Perubahan asesmen berhasil diterbitkan.") : (formKind === "tugas" ? "Tugas berhasil disimpan sebagai draf." : "Perubahan asesmen berhasil disimpan sebagai draf."));
           return;
         }
-        let assessmentId = pendingAssessmentId.current;
-        if (!assessmentId) {
-          const sectionId = selectedMaterial?.sectionId ?? await ensureTeacherCourseSection(courseState.course!.id, courseState.course!.name, sections);
-          const assessmentResult = await createAssessment.run(assessmentPayload, `sections/${sectionId}/assessments`) as { data?: { id?: number } } | undefined;
-          if (!assessmentResult?.data?.id) { setError(""); return; }
-          assessmentId = assessmentResult.data.id;
-          pendingAssessmentId.current = assessmentId;
-          setCurrentId(String(assessmentId));
-        }
-        for (const question of form.questions) {
+        const sectionId = selectedMaterial?.sectionId ?? sections[0]?.id ?? await ensureTeacherCourseSection(courseState.course!.id, courseState.course!.name, sections);
+        const assessmentResult = await createAssessment.run(assessmentPayload, `sections/${sectionId}/assessments`) as { data?: { id?: number } } | undefined;
+        if (!assessmentResult?.data?.id) { setError(""); return; }
+        const assessmentId = assessmentResult.data.id;
+        pendingAssessmentId.current = assessmentId;
+        setCurrentId(String(assessmentId));
+        for (const question of questionsToSave) {
           if (sentQuestions.current.has(question.id)) continue;
           const payload = buildQuestionBody(question);
           if (!payload) { setError(`Jenis soal ${question.type} tidak didukung API.`); return; }
@@ -308,8 +317,9 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
           if (!result) return;
           sentQuestions.current.add(question.id);
         }
-        creationComplete.current = true;
-        setMessage(publish ? "Asesmen dan seluruh soal berhasil diterbitkan." : "Asesmen dan seluruh soal berhasil disimpan sebagai draf.");
+        await courseState.reload();
+        setModified(null);
+        setMessage(publish ? (formKind === "tugas" ? "Tugas berhasil diterbitkan." : "Asesmen dan seluruh soal berhasil diterbitkan.") : (formKind === "tugas" ? "Tugas berhasil disimpan sebagai draf." : "Asesmen dan seluruh soal berhasil disimpan sebagai draf."));
       } catch (cause) {
         if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=teacher&reason=session-expired");
         if (cause instanceof ApiError && cause.status === 404) await courseState.reload();
@@ -402,6 +412,6 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       </aside>
     </div>
     {submitError && <div role="alert"><Notice tone="error">{submitError}</Notice></div>}{message && <div role="status"><Notice tone="success">{message}</Notice></div>}
-    <div className="tg-form-actions tg-assessment-builder-actions"><Action href={`${subjectUrl(subject.id)}/asesmen`} secondary><Solar name="arrow-left" />Kembali</Action><div className="tg-actions">{editing && <Button type="button" tone="danger" disabled={deleteAssessment.loading} onClick={() => setConfirmDelete(true)}><Solar name="trash-bin-trash" />Hapus Asesmen</Button>}<Button type="button" tone="outline" disabled={createAssessment.loading || updateAssessment.loading} onClick={() => persist(false)}><Solar name="clipboard-check" />Simpan sebagai Draf</Button><Button type="submit" disabled={createAssessment.loading || updateAssessment.loading}><Solar name="check-circle" />{editing ? "Simpan Perubahan" : "Publikasikan Sekarang"}</Button></div></div>
-  </form>{confirmDelete && <Dialog title="Hapus asesmen ini?" onClose={() => setConfirmDelete(false)}><p>Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan.</p><div className="tg-actions"><Button type="button" tone="outline" onClick={() => setConfirmDelete(false)}>Batal</Button><Button type="button" tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${editId}`).then(() => setConfirmDelete(false)); }}>Hapus Asesmen</Button></div></Dialog>}</>;
+    <div className="tg-form-actions tg-assessment-builder-actions"><Action href={formKind === "tugas" ? `${subjectUrl(subject.id)}/asesmen?tugas` : `${subjectUrl(subject.id)}/asesmen`} secondary><Solar name="arrow-left" />Kembali</Action><div className="tg-actions">{editing && <Button type="button" tone="danger" disabled={deleteAssessment.loading} onClick={() => setConfirmDelete(true)}><Solar name="trash-bin-trash" />Hapus Asesmen</Button>}<Button type="button" tone="outline" disabled={createAssessment.loading || updateAssessment.loading} onClick={() => persist(false)}><Solar name="clipboard-check" />Simpan sebagai Draf</Button><Button type="submit" disabled={createAssessment.loading || updateAssessment.loading}><Solar name="check-circle" />{editing ? (form.status === "Draf" ? "Publikasikan Sekarang" : "Simpan Perubahan") : "Publikasikan Sekarang"}</Button></div></div>
+  </form>{confirmDelete && <Dialog title="Hapus asesmen ini?" onClose={() => setConfirmDelete(false)}><p>Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan.</p><div className="tg-actions"><Button type="button" tone="outline" onClick={() => setConfirmDelete(false)}>Batal</Button><Button type="button" tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${activeEditId}`).then(() => setConfirmDelete(false)); }}>Hapus Asesmen</Button></div></Dialog>}</>;
 }

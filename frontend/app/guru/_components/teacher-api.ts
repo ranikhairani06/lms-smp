@@ -278,6 +278,7 @@ const assessmentTypeByUiLabel: Record<string, TeacherAssessmentType> = {
   Latihan: "practice",
   Kuis: "practice",
   Tugas: "practice",
+  "Tugas & Kuis Campuran": "practice",
   UTS: "midterm",
   UAS: "final",
   "Ujian Harian": "daily_exam",
