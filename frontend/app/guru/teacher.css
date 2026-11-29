@@ -3111,24 +3111,24 @@
 .tg-assessment-builder.is-creating .tg-assessment-basic select:disabled { color: var(--color-text-primary); opacity: 1; }
 .tg-assessment-builder.is-creating .tg-assessment-toolbar { min-height: var(--space-2xl); padding-inline: var(--space-md); }
 .tg-assessment-builder.is-creating .tg-assessment-quiz-settings { gap: var(--space-md); padding-top: var(--space-md); }
-.tg-assessment-builder.is-creating .tg-assessment-question-list { gap: var(--space-sm); padding: var(--space-lg); }
+.tg-assessment-builder .tg-assessment-question-list { gap: var(--space-sm); padding: var(--space-lg); }
 .tg-assessment-builder.is-creating .tg-assessment-question-list-edit { gap: var(--space-lg); padding: 0; background: transparent; border: 0; box-shadow: none; }
-.tg-assessment-builder.is-creating .tg-assessment-question-dnd > .tg-assessment-question-card { gap: var(--space-sm); padding: var(--space-md); }
-.tg-assessment-builder.is-creating .tg-assessment-question-dnd { min-width: 0; }
-.tg-assessment-builder.is-creating .tg-assessment-question-dnd.is-drop-target > .tg-assessment-question-card { border-color: var(--color-primary); }
-.tg-assessment-builder.is-creating .tg-assessment-drag { cursor: grab; touch-action: none; }
-.tg-assessment-builder.is-creating .tg-assessment-drag:active { cursor: grabbing; }
-.tg-assessment-builder.is-creating .tg-assessment-question-top { min-height: var(--space-xl); }
-.tg-assessment-builder.is-creating .tg-assessment-point-control { display: inline-flex; align-items: center; color: var(--color-text-primary); }
-.tg-assessment-builder.is-creating .tg-assessment-point-control select { min-width: 0; min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); color: inherit; background: var(--color-background); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-s); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); cursor: pointer; }
-.tg-assessment-builder.is-creating .tg-assessment-question-preview { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--color-text-primary); font-size: var(--text-p12-size); line-height: var(--text-p16-line); }
-.tg-assessment-builder.is-creating .tg-assessment-question-detail { display: flex; flex-direction: column; gap: var(--space-md); }
-.tg-assessment-builder.is-creating .tg-assessment-reorder-hint { display: flex; align-items: center; justify-content: center; gap: var(--space-sm); min-height: var(--space-xl); padding: var(--space-sm); color: var(--color-primary); background: var(--color-primary-tint); border-radius: var(--radius-s); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); }
-.tg-assessment-builder.is-creating .tg-assessment-reorder-hint svg { width: var(--space-md); height: var(--space-md); }
-.tg-assessment-builder.is-creating .tg-assessment-reorder-hint.is-drop-target { outline: var(--border-width-m) solid var(--color-primary); outline-offset: var(--border-width-xs); }
-.tg-assessment-builder.is-creating .tg-assessment-reorder-status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) var(--space-md); color: var(--color-surface); background: var(--color-primary-dark); border-radius: var(--radius-s); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
-.tg-assessment-builder.is-creating .tg-assessment-reorder-status > span { display: inline-flex; align-items: center; gap: var(--space-sm); }
-.tg-assessment-builder.is-creating .tg-assessment-reorder-status .tg-button { min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); color: var(--color-surface); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
+.tg-assessment-builder .tg-assessment-question-dnd > .tg-assessment-question-card { gap: var(--space-sm); padding: var(--space-md); }
+.tg-assessment-builder .tg-assessment-question-dnd { min-width: 0; }
+.tg-assessment-builder .tg-assessment-question-dnd.is-drop-target > .tg-assessment-question-card { border-color: var(--color-primary); }
+.tg-assessment-builder .tg-assessment-drag { cursor: grab; touch-action: none; }
+.tg-assessment-builder .tg-assessment-drag:active { cursor: grabbing; }
+.tg-assessment-builder .tg-assessment-question-top { min-height: var(--space-xl); }
+.tg-assessment-builder .tg-assessment-point-control { display: inline-flex; align-items: center; color: var(--color-text-primary); }
+.tg-assessment-builder .tg-assessment-point-control select { min-width: 0; min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); color: inherit; background: var(--color-background); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-s); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); cursor: pointer; }
+.tg-assessment-builder .tg-assessment-question-preview { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--color-text-primary); font-size: var(--text-p12-size); line-height: var(--text-p16-line); }
+.tg-assessment-builder .tg-assessment-question-detail { display: flex; flex-direction: column; gap: var(--space-md); }
+.tg-assessment-builder .tg-assessment-reorder-hint { display: flex; align-items: center; justify-content: center; gap: var(--space-sm); min-height: var(--space-xl); padding: var(--space-sm); color: var(--color-primary); background: var(--color-primary-tint); border-radius: var(--radius-s); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); }
+.tg-assessment-builder .tg-assessment-reorder-hint svg { width: var(--space-md); height: var(--space-md); }
+.tg-assessment-builder .tg-assessment-reorder-hint.is-drop-target { outline: var(--border-width-m) solid var(--color-primary); outline-offset: var(--border-width-xs); }
+.tg-assessment-builder .tg-assessment-reorder-status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) var(--space-md); color: var(--color-surface); background: var(--color-primary-dark); border-radius: var(--radius-s); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
+.tg-assessment-builder .tg-assessment-reorder-status > span { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.tg-assessment-builder .tg-assessment-reorder-status .tg-button { min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); color: var(--color-surface); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
 .tg-assessment-builder.is-creating .tg-assessment-builder-aside .tg-card-heading h2 { font-size: var(--text-l16-size); line-height: var(--text-l16-line); font-weight: var(--font-weight-bold); }
 .tg-assessment-builder.is-creating .tg-assessment-targets { padding: var(--space-md); }
 .tg-assessment-builder.is-creating .tg-assessment-targets .tg-check-row { min-height: calc(var(--space-2xl) + var(--space-md)); background: var(--color-primary-tint); border-color: transparent; }
@@ -3146,6 +3146,7 @@
 .tg-assessment-builder.is-creating .tg-assessment-question-discussion p { color: var(--color-text-secondary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
 .tg-assessment-builder.is-editing .tg-assessment-main-column { display: contents; }
 .tg-assessment-builder.is-editing .tg-assessment-basic { grid-column: 1 / -1; }
+.tg-assessment-builder.is-editing .tg-assessment-question-list,
 .tg-assessment-builder.is-editing .tg-assessment-question-list-edit { grid-column: 1; }
 .tg-assessment-builder.is-editing .tg-assessment-builder-aside { grid-column: 2; }
 .tg-assessment-builder.is-editing .tg-assessment-question-list-edit { gap: var(--space-lg); padding: 0; background: transparent; border: 0; box-shadow: none; }
