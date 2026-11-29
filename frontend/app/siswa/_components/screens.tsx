@@ -150,11 +150,6 @@ export function Dashboard() {
               Kelas: <strong>{className}</strong>
             </p>
           </div>
-
-          <div>
-            <Solar name="user-rounded" />
-            <p>Wali Kelas: <strong>Informasi tidak tersedia dari API.</strong></p>
-          </div>
         </div>
       </div>
 
@@ -162,11 +157,6 @@ export function Dashboard() {
     <span className="es-student-status">
       <Solar name="check-circle" />
       {dashboard.student.is_active ? "Siswa Aktif" : "Tidak Aktif"}
-    </span>
-
-    <span className="es-student-year">
-      <Solar name="calendar" />
-      {dashboard.expected_grade ? `Tingkat ${dashboard.expected_grade}` : "Tahun ajaran tidak tersedia"}
     </span>
   </div>
 </Card>
@@ -298,7 +288,6 @@ export function Dashboard() {
 
                 <div className="es-current-subject-copy">
                   <h3>{course.name} Kelas {dashboard.expected_grade ?? course.target_grade}</h3>
-                  <p>{course.description || "Deskripsi mata pelajaran belum tersedia dari API."}</p>
                 </div>
 
                 <div className="es-current-subject-next">
@@ -412,53 +401,6 @@ export function Dashboard() {
               </article>
             </div>
           </Card>
-          <Card
-          title="Jadwal Hari Ini"
-          className="es-today-schedule"
-          action={
-            <span className="es-schedule-date">
-              Jadwal tidak tersedia dari API
-            </span>
-          }
-        >
-          <div className="es-schedule-timeline">
-            {/* Jadwal berlangsung */}
-            <article className="es-schedule-item">
-              <span className="es-schedule-dot es-schedule-dot-active" />
-
-              <div className="es-schedule-top">
-                <span className="es-schedule-time es-schedule-time-active">
-                  Waktu tidak tersedia dari API
-                </span>
-
-                <span className="es-schedule-status es-schedule-status-active">
-                  Status tidak tersedia dari API
-                </span>
-              </div>
-
-              <h3>Mata pelajaran tidak tersedia dari API</h3>
-              <p>Ruang tidak tersedia dari API</p>
-            </article>
-
-            {/* Jadwal selesai */}
-            <article className="es-schedule-item">
-              <span className="es-schedule-dot es-schedule-dot-finished" />
-
-              <div className="es-schedule-top">
-                <span className="es-schedule-time">
-                  Waktu tidak tersedia dari API
-                </span>
-
-                <span className="es-schedule-status es-schedule-status-finished">
-                  Status tidak tersedia dari API
-                </span>
-              </div>
-
-              <h3>Mata pelajaran tidak tersedia dari API</h3>
-              <p>Ruang tidak tersedia dari API</p>
-            </article>
-          </div>
-        </Card>
         </div>
       </div>
      </div>
@@ -467,7 +409,6 @@ export function Dashboard() {
 
 export function Subjects() {
   const [search, setSearch] = useState("");
-  const [view, setView] = useState("grid");
   const [sort, setSort] = useState("highest");
   const resource = useStudentResource(loadStudentCourses, (data) => data.data.length === 0);
   if (resource.status === "loading") return <StudentLoading title="Memuat mata pelajaran..." />;
@@ -494,20 +435,8 @@ export function Subjects() {
               <Solar name="document-text" />
               <span>Semester tidak tersedia dari API</span>
             </div>
-
-            <div>
-              <Solar name="square-academic-cap" />
-              <span>
-                Tingkat: <strong>{resource.data.expected_grade ?? "—"}</strong>
-              </span>
-            </div>
           </div>
         </div>
-
-        <span className="es-subjects-heading-count">
-          <Solar name="book-bookmark" />
-          {subjects.length} Mata Pelajaran Terdaftar
-        </span>
       </Card>
       <div className="es-subjects-summary">
         {[
@@ -591,31 +520,9 @@ export function Subjects() {
 
           <Solar name="alt-arrow-down" />
         </div>
-
-        <div className="es-subjects-view">
-          <button
-            type="button"
-            className={view === "grid" ? "is-selected" : ""}
-            aria-label="Tampilan kartu"
-            aria-pressed={view === "grid"}
-            onClick={() => setView("grid")}
-          >
-            <Solar name="widget-2" />
-          </button>
-
-          <button
-            type="button"
-            className={view === "list" ? "is-selected" : ""}
-            aria-label="Tampilan daftar"
-            aria-pressed={view === "list"}
-            onClick={() => setView("list")}
-          >
-            <Solar name="list" />
-          </button>
-        </div>
       </div>
   </div>
-      <div className={view === "grid" ? "es-course-grid" : "es-stack"}>
+      <div className="es-course-grid">
         {filtered.map((s) => (
           <SubjectCard subject={s} key={s.id} />
         ))}
