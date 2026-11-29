@@ -46,7 +46,7 @@ type Student = {
   birthdate?: string;
 };
 const emptyStudent: Student = { nisn: "", name: "\u2014", rombel: "\u2014", gender: "\u2014", status: "", activity: "\u2014" };
-type RombelData = { id?: number; code: string; wali: string; filled: number; capacity: number | null; grade_level?: number };
+type RombelData = { id?: number; code: string; filled: number; capacity: number | null; grade_level?: number };
 type FormFieldKey = "name" | "nisn" | "birthdate" | "gender" | "rombel";
 type ApiStudentSummary = {
   total_students?: number;
@@ -106,7 +106,7 @@ const formatLastActivity = (value?: string | null) => {
   return `${datePart}, ${timePart}`;
 };
 
-const formatRombel = (rombel: Pick<RombelData, "code" | "wali">) => `Kelas ${rombel.code} — Wali: ${rombel.wali}`;
+const formatRombel = (rombel: Pick<RombelData, "code">) => `Kelas ${rombel.code}`;
 
 export default function SiswaPage() {
   const router = useRouter();
@@ -136,7 +136,6 @@ export default function SiswaPage() {
   const rombelData: RombelData[] = (classResource.data ?? []).map((item) => ({
     id: item.id,
     code: item.name.replace(/^Kelas\s+/i, ""),
-    wali: "",
     filled: item.students_count,
     capacity: null,
     grade_level: item.grade_level,
@@ -233,9 +232,7 @@ export default function SiswaPage() {
       setForm({ name: student.name, nisn: student.nisn, birthdate: student.birthdate ? new Date(student.birthdate).toLocaleDateString("en-GB") : "", gender: student.gender, rombel: studentRombel ? formatRombel(studentRombel) : "" });
     } else {
       setSelected(emptyStudent);
-      const preferredRombel = rombelData.find((rombel) => rombel.code === "8B" && rombel.capacity !== null && rombel.filled < rombel.capacity)
-        ?? rombelData.find((rombel) => rombel.capacity !== null && rombel.filled < rombel.capacity);
-      setForm({ name: "", nisn: "", birthdate: "", gender: "Laki-laki", rombel: preferredRombel ? formatRombel(preferredRombel) : "" });
+      setForm({ name: "", nisn: "", birthdate: "", gender: "Laki-laki", rombel: "" });
     }
     setTouched({});
     setSubmitAttempted(false);

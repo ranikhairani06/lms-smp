@@ -1429,6 +1429,35 @@
 .tableWrap:has(.capacityBar) .dataTable tbody tr:has(.capacityOver) { background: var(--color-error-tint); }
 .tableWrap:has(.capacityBar) .pageControls button.pageCurrent { color: var(--color-surface); background: var(--color-primary); }
 
+/* Footer pagination rombel memakai latar lavender dan kontrol halaman seperti desain acuan. */
+.tableWrap:has(.dataTable th:nth-child(6)) .pagination {
+  margin-top: 0;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-primary-tint);
+  border-top: 0;
+}
+.tableWrap:has(.dataTable th:nth-child(6)) .pagination > span {
+  font-size: var(--text-p12-size);
+  line-height: var(--text-p12-line);
+}
+.tableWrap:has(.dataTable th:nth-child(6)) .pageControls {
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  background: var(--color-primary-tint);
+  border-radius: var(--radius-m);
+}
+.tableWrap:has(.dataTable th:nth-child(6)) .pageControls button {
+  width: var(--space-xl);
+  height: var(--space-xl);
+  background: var(--color-surface);
+  border-radius: var(--radius-s);
+}
+.tableWrap:has(.dataTable th:nth-child(6)) .pageControls button:disabled:first-child { display: none; }
+.tableWrap:has(.dataTable th:nth-child(6)) .pageControls button.pageCurrent {
+  color: var(--color-surface);
+  background: var(--color-primary);
+}
+
 /* Kerangka admin memakai lebar dan jarak sidebar yang sama di seluruh rute. */
 .adminShell.appShell {
   --shell-sidebar-width: var(--sidebar-width);

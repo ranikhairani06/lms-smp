@@ -45,7 +45,7 @@ export default function PenugasanGuruPage() {
   const create = useAdminMutation("POST", "teaching-assignments", async () => { setNotice("Penugasan guru berhasil ditambahkan."); closeForm(); await refreshAll(); }, refreshAll);
   const update = useAdminMutation("PUT", `teaching-assignments/${selected?.id ?? 0}`, async () => { setNotice("Penugasan guru berhasil diperbarui."); closeForm(); await refreshAll(); }, refreshAll);
   const remove = useAdminMutation("DELETE", `teaching-assignments/${deleteSelected?.id ?? 0}`, async () => { setNotice("Penugasan guru berhasil dihapus."); setDeleteSelected(null); await refreshAll(); }, refreshAll);
-  const selectedClasses = useMemo(() => (classes.data ?? []).filter((item) => item.grade_level === Number(form.grade_level) && item.academic_year_id === Number(form.academic_year_id)), [classes.data, form.grade_level, form.academic_year_id]);
+  const selectedClasses = useMemo(() => (classes.data ?? []).filter((item) => item.grade_level === Number(form.grade_level) && (!form.academic_year_id || item.academic_year_id === Number(form.academic_year_id))), [classes.data, form.grade_level, form.academic_year_id]);
   const teacherName = (item: Assignment) => item.teacher?.user?.name ?? item.teacher?.employee_no ?? `Guru #${item.teacher_id}`;
   const filtered = useMemo(() => (assignments.data ?? []).filter((item) => `${teacherName(item)} ${item.subject?.name ?? ""} ${item.class_room?.name ?? ""} ${item.academic_year?.name ?? ""}`.toLowerCase().includes(keyword.toLowerCase())), [assignments.data, keyword]);
   const pageRows = filtered.slice((page - 1) * 10, page * 10);
