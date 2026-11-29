@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
 import { ErrorState, LoadingState } from "@/components/lms/state";
 import { useAdminMutation, useAdminResource } from "@/app/admin/_components/useAdminApi";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import {
   AdminTableIconButton,
   Button,
@@ -83,6 +84,7 @@ export default function RombelPage() {
   const teacherResource = useAdminResource<ApiTeacher[]>("teachers");
 
   const [notice, setNotice] = useState("");
+  useAutoDismiss(notice, () => setNotice(""));
   const [keyword, setKeyword] = useState("");
   const [category, setCategory] = useState("Semua Kategori");
   const [modal, setModal] = useState<"add" | "edit" | "detail" | null>(null);

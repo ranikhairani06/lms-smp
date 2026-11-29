@@ -18,6 +18,7 @@ import {
 import { Button, InfoBanner, ManagementHeaderActions, TableEmpty, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { ErrorState, LoadingState } from "@/components/lms/state";
 import { useAdminMutation, useAdminResource } from "@/app/admin/_components/useAdminApi";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type TeacherDirectoryItem = { name: string; nip: string; subject: string; status: string };
 type ApiTeacher = { id: number; employee_no: string; phone?: string | null; user?: { name?: string; email?: string | null; is_active?: boolean; must_change_password?: boolean } };
@@ -43,6 +44,7 @@ export default function GuruPage() {
   const csvInputRef = useRef<HTMLInputElement>(null);
   const teacherResource = useAdminResource<ApiTeacher[]>("teachers");
   const [apiMessage, setApiMessage] = useState("");
+  useAutoDismiss(apiMessage, () => setApiMessage(""));
   const [apiMessageTone, setApiMessageTone] = useState<"success" | "warning">("success");
   const [editingTeacher, setEditingTeacher] = useState<ApiTeacher | null>(null);
   const [deleteTeacher, setDeleteTeacher] = useState<ApiTeacher | null>(null);

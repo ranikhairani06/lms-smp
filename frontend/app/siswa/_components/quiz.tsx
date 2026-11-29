@@ -12,6 +12,7 @@ import {
 } from "./quiz-store";
 import { StudentEmpty, StudentError, StudentLoading } from "./api-state";
 import { useStudentResource } from "@/lib/useStudentResource";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { getStudentAssessment, logStudentExamActivity, saveStudentAssessmentDraft, submitStudentAssessment } from "@/lib/student-api";
 
 function shuffleWithSeed<T>(items: T[], seed: number): T[] {
@@ -36,6 +37,7 @@ export function QuizIntro() {
 
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
+  useAutoDismiss(error, () => setError(""));
 
   if (resource.status === "loading") return <StudentLoading title="Memuat asesmen..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
@@ -394,6 +396,7 @@ export function QuizWork() {
   const [storageError, setStorageError] = useState(false);
   const [savedAt, setSavedAt] = useState("");
   const [submitError, setSubmitError] = useState("");
+  useAutoDismiss(submitError, () => setSubmitError(""));
   const [shuffleSeed, setShuffleSeed] = useState<number | null>(null);
   const submitting = useRef(false);
   const loggedSession = useRef<number | null>(null);

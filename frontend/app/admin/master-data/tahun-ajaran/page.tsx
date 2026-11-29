@@ -7,6 +7,7 @@ import { AdminTableIconButton, Button, Field, InfoBanner, Modal, PageHeading, Se
 import { EmptyState, ErrorState, LoadingState } from "@/components/lms/state";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAdminResource } from "@/app/admin/_components/useAdminApi";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type AcademicYear = {
   id: number;
@@ -107,6 +108,7 @@ export default function TahunAjaranPage() {
   const apiYears = (yearResource.data ?? []).filter((year) => !year.is_deleted);
   const apiSemesters = (semesterResource.data ?? []).filter((semester) => !semester.is_deleted);
   const [notice, setNotice] = useState("");
+  useAutoDismiss(notice, () => setNotice(""));
   const [keyword, setKeyword] = useState("");
   const [tab, setTab] = useState("Semua Status");
   const [modal, setModal] = useState<"add-year" | "add-semester" | "edit-semester" | "activate" | null>(null);

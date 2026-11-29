@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { type AuthUser, initials } from "@/lib/auth-types";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { Action, Badge, Button, Card, Empty, Heading, Notice, Period, Stats, Table } from "./ui";
 import { exportCsv, mean, subjectUrl } from "./data";
 import { useTeacherData } from "./store";
@@ -14,6 +15,8 @@ import { courseClassName, displayDate, downloadTeacherGradesExport, formatSemest
 export function ResultsExport() {
   const courses = useTeacherCourses(); const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
   const [subjectId, setSubjectId] = useState(""); const [groups, setGroups] = useState<string[] | null>(null); const [components, setComponents] = useState(["Tugas", "Kuis", "UTS", "UAS", "Akhir"]); const [downloaded, setDownloaded] = useState(""); const [exportingExcel, setExportingExcel] = useState(false); const [exportError, setExportError] = useState("");
+  useAutoDismiss(downloaded, () => setDownloaded(""));
+  useAutoDismiss(exportError, () => setExportError(""));
   const availableSubjects = (courses.data || []).map(course => ({
     id: String(course.id),
     courseId: course.id,
@@ -58,6 +61,7 @@ export function ResultsExport() {
 }type TeacherDashboardData = { alerts?: unknown[] | { submissions_need_grading?: number } };
 export function Notifications() {
   const { data, save } = useTeacherData(); const [error, setError] = useState("");
+  useAutoDismiss(error, () => setError(""));
   const dashboard = useTeacherResource<TeacherDashboardData>("dashboard"); const submissions = useTeacherResource<TeacherSubmission[]>("submissions"); const courses = useTeacherCourses();
   const rawAlerts = dashboard.data?.alerts;
   const alerts: string[] = Array.isArray(rawAlerts)

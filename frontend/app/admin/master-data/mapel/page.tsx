@@ -4,12 +4,14 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Button, Field, InfoBanner, Modal, PageHeading, Pagination, SearchField, TableEmpty, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { ErrorState, LoadingState } from "@/components/lms/state";
 import { useAdminMutation, useAdminResource } from "@/app/admin/_components/useAdminApi";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type Subject = { id: number; code: string; name: string };
 
 export default function MataPelajaranPage() {
   const resource = useAdminResource<Subject[]>("subjects");
   const [notice, setNotice] = useState("");
+  useAutoDismiss(notice, () => setNotice(""));
   const [keyword, setKeyword] = useState("");
   const [modal, setModal] = useState<"add" | "edit" | null>(null);
   const [selected, setSelected] = useState<Subject | null>(null);

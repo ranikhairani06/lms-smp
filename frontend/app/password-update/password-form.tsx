@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { useRouter } from "next/navigation";
 import type { AuthUser } from "@/lib/auth-types";
 import { Icon } from "../../components/lms/Icon";
@@ -16,6 +17,8 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
   const [visible, setVisible] = useState([false, false, false]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  useAutoDismiss(error, () => setError(""));
+  useAutoDismiss(message, () => setMessage(""));
   const [pending, setPending] = useState(false);
   const [touched, setTouched] = useState([false, false, false]);
   const [submitted, setSubmitted] = useState(false);

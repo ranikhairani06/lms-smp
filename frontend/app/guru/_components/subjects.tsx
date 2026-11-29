@@ -6,6 +6,7 @@ import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Pro
 import { subjectUrl, classUrl, exportCsv, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { assessmentTypeForUiLabel, courseClassName, displayDate, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, subjectFromCourse, type TeacherAssessment, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
@@ -62,6 +63,7 @@ export function SubjectTabs({ subject, tab = "" }: { subject: Subject; tab?: str
 }
 export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher: string }) {
   const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const apiCourse = courseState.course; const courseSections = (apiCourse?.sections || []) as TeacherSection[]; const apiAssessments = courseSections.flatMap(section => section.assessments || []) as TeacherAssessment[]; const apiMaterials = courseSections.flatMap(section => section.materials || []) as TeacherMaterial[]; const latestMaterial = [...apiMaterials].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))[0]; const activeAssessment = apiAssessments.find(item => item.is_published); const [semester, setSemester] = useState("Ganjil"); const [cp, setCp] = useState(false); const [message, setMessage] = useState("");
+  useAutoDismiss(message, () => setMessage(""));
   const titles: { element: string; title: string }[] = [];
   return <div className="tg-subject-summary">
     <Heading title={`Detail Mata Pelajaran ${apiCourse?.name || "—"}`} action={<Button onClick={() => setCp(true)}>Kelola Capaian Pembelajaran (CP)</Button>} />

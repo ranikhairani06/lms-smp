@@ -29,6 +29,7 @@ import { ErrorState, LoadingState } from "@/components/lms/state";
 import { ApiError, apiRequest } from "@/lib/api";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel } from "@/lib/uploadLimits";
 import { useAdminMutation, useAdminResource } from "@/app/admin/_components/useAdminApi";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 
 
@@ -118,6 +119,10 @@ export default function SiswaPage() {
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState("");
   const [importSuccess, setImportSuccess] = useState("");
+  useAutoDismiss(studentsError, () => setStudentsError(""));
+  useAutoDismiss(studentsSuccess, () => setStudentsSuccess(""));
+  useAutoDismiss(importError, () => setImportError(""));
+  useAutoDismiss(importSuccess, () => setImportSuccess(""));
   const rawStudents = studentResource.data ?? [];
   const studentSummary = studentResource.raw?.summary;
   const students: Student[] = rawStudents.map((item) => ({

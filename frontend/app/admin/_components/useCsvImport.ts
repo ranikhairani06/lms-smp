@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type CsvImportResult = {
   importedCount?: number;
@@ -65,6 +66,15 @@ export default function useCsvImport({ endpoint, entityLabel, onSuccess }: CsvIm
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [rowErrorSummary, setRowErrorSummary] = useState("");
+
+  useAutoDismiss(error, () => {
+    setError("");
+    setRowErrorSummary("");
+  });
+  useAutoDismiss(success, () => {
+    setSuccess("");
+    setRowErrorSummary("");
+  });
 
   const importFile = async (file: File | null) => {
     setError("");

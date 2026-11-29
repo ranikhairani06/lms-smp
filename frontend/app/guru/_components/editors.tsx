@@ -7,6 +7,7 @@ import { type AssessmentKind, type SavedMaterial, type SavedAssessment, type Que
 import { useTeacherCourse, useTeacherMutation } from "./useTeacherApi";
 import { assessmentTypeForUiLabel, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel, uploadFileExtension } from "@/lib/uploadLimits";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -29,6 +30,8 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   const updateMaterial = useTeacherMutation("PUT", `materials/${editId || 0}`, async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
   const deleteMaterial = useTeacherMutation("DELETE", `materials/${editId || 0}`, async () => { await courseState.reload(); router.push(`${subjectUrl(subject.id)}/materi`); }, async () => { await courseState.reload(); });
   const currentId = editId || "new"; const [modified, setModified] = useState<SavedMaterial | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [preview, setPreview] = useState(false); const [selectedFile, setSelectedFile] = useState<File | null>(null); const [confirmDelete, setConfirmDelete] = useState(false);
+  useAutoDismiss(message, () => setMessage(""));
+  useAutoDismiss(error, () => setError(""));
   const targetSubject = { ...subject, classes: [] };
   const apiMaterial = sections.flatMap(item => item.materials || []).find(item => String(item.id) === editId);
   const initial: SavedMaterial = { id: currentId, subject: subject.id, title: apiMaterial?.title || "", description: "", topic: "", content: apiMaterial?.body || "", targets: [], files: apiMaterial?.file_path ? [formatMaterialFileLabel(apiMaterial)] : [], status: apiMaterial?.is_published === false ? "Draf" : "Diterbitkan" };
@@ -87,6 +90,8 @@ function assessmentDateLabel(value: string, includeYear = false) {
 }
 export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: Subject; editId?: string; kind?: AssessmentKind }) {
   const router = useRouter(); const searchParams = useSearchParams(); const requestedKind = searchParams.get("jenis"); const [currentId, setCurrentId] = useState(editId || "new"); const [modified, setModified] = useState<SavedAssessment | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState("");
+  useAutoDismiss(message, () => setMessage(""));
+  useAutoDismiss(error, () => setError(""));
   const courseState = useTeacherCourse(subject); const sections = (courseState.course?.sections || []) as TeacherSection[];
   const createAssessment = useTeacherMutation("POST", "sections/0/assessments", async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
   const updateAssessment = useTeacherMutation("PUT", `assessments/${editId || 0}`, async () => { await courseState.reload(); }, async () => { await courseState.reload(); });

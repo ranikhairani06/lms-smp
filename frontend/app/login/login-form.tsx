@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import type { Role } from "@/lib/auth-types";
 import { useRouter } from "next/navigation";
 import { Icon } from "../../components/lms/Icon";
@@ -30,6 +31,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
   const [role, setRole] = useState<(typeof roles)[number]>(requestedRole);
   const [visible, setVisible] = useState(false);
   const [message, setMessage] = useState("");
+  useAutoDismiss(message, () => setMessage(""));
   const [pending, setPending] = useState(false);
   const [touched, setTouched] = useState({ username: false, password: false });
   const [submitted, setSubmitted] = useState(false);

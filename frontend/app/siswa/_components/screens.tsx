@@ -16,6 +16,7 @@ import {
 import { StudentEmpty, StudentError, StudentLoading } from "./api-state";
 import { ApiError } from "@/lib/api";
 import { useStudentResource } from "@/lib/useStudentResource";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel } from "@/lib/uploadLimits";
 import {
   completeStudentMaterial,
@@ -1573,6 +1574,7 @@ export function Material() {
   const [finished, setFinished] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
+  useAutoDismiss(actionError, () => setActionError(""));
   if (resource.status === "loading") return <StudentLoading title="Memuat materi..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Materi belum tersedia." />;
@@ -1824,6 +1826,8 @@ export function Assignment() {
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [message, setMessage] = useState("");
+  useAutoDismiss(error, () => setError(""));
+  useAutoDismiss(message, () => setMessage(""));
 
   if (resource.status === "loading") return <StudentLoading title="Memuat tugas..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;

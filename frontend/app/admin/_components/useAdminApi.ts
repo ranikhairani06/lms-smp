@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type ResourceState<T, R = unknown> = {
   data: T | null;
@@ -88,6 +89,8 @@ export function useAdminMutation<T = unknown>(
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [status, setStatus] = useState<number | null>(null);
+
+  useAutoDismiss(error, () => setError(null));
 
   const reset = useCallback(() => {
     setError(null);

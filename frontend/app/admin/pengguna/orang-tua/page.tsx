@@ -18,6 +18,7 @@ import {
 import { AdminTableIconButton, Button, InfoBanner, TableEmpty, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { ErrorState, LoadingState } from "@/components/lms/state";
 import { useAdminMutation, useAdminResource } from "@/app/admin/_components/useAdminApi";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type ParentDirectoryItem = { id: number; name: string; relation: string; child: string; additionalChildren: number; phone: string; status: string; access: string };
 
@@ -32,6 +33,8 @@ export default function OrangTuaPage() {
   const studentResource = useAdminResource<ApiStudent[]>("students");
   const [apiError, setApiError] = useState("");
   const [apiSuccess, setApiSuccess] = useState("");
+  useAutoDismiss(apiError, () => setApiError(""));
+  useAutoDismiss(apiSuccess, () => setApiSuccess(""));
   const [editingParent, setEditingParent] = useState<ApiParent | null>(null);
   const [deleteParent, setDeleteParent] = useState<ApiParent | null>(null);
   const parentRows = (parentResource.data ?? []).map((item) => {

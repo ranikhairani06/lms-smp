@@ -6,6 +6,7 @@ import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Pro
 import { exportCsv, subjectUrl, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherResource, useTeacherMutation } from "./useTeacherApi";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { displayDate, fieldErrorMessage, submissionClassName, submissionStudentName, submissionStudentNumber, type TeacherSubmission } from "./teacher-api";
 
 function submissionAttachment(): string | undefined { return undefined; }
@@ -33,6 +34,7 @@ export function Grading({ subject, assessment, studentId }: { subject: Subject; 
   const scoreItems = (submission?.assessment?.questions || []).map(question => ({ title: question.prompt, max: question.points, criteria: [] as string[], type: question.type }));
   const [modified, setModified] = useState<{ scores: number[]; feedback: string } | null>(null); const form = modified || { scores: [], feedback: submission?.feedback || "" };
   const [message, setMessage] = useState(""); const [documentPage, setDocumentPage] = useState(1); const [zoom, setZoom] = useState(100); const [highlight, setHighlight] = useState(false);
+  useAutoDismiss(message, () => setMessage(""));
   const total = modified ? form.scores.reduce((sum, value) => sum + value, 0) : submission?.score ?? 0; const totalPoints = scoreItems.reduce((sum, question) => sum + question.max, 0); const base = `${subjectUrl(subject.id)}/asesmen/${assessment}`;
   const changeScore = (index: number, score: number) => { const scores = [...form.scores]; scores[index] = Math.min(scoreItems[index]?.max ?? 100, Math.max(0, score)); setModified({ ...form, scores }); setMessage(""); };
   const saveGrade = async (next: boolean) => {

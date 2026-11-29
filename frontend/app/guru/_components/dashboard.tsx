@@ -8,6 +8,7 @@ import { Solar } from "../../siswa/_components/icon";
 import { useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { courseClassName, displayDate, formatAcademicPeriod, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherDashboardData, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
 import { apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 export default function Dashboard({ name }: { name: string }) {
   const dashboard = useTeacherResource<TeacherDashboardData>("dashboard");
@@ -16,6 +17,7 @@ export default function Dashboard({ name }: { name: string }) {
   const [courseDetails, setCourseDetails] = useState<TeacherCourse[]>([]);
   const [closing, setClosing] = useState<{ id: number; assessment: TeacherAssessment } | null>(null);
   const [message, setMessage] = useState("");
+  useAutoDismiss(message, () => setMessage(""));
   const closeMutation = useTeacherMutation("PUT", "assessments/0", async () => {
     setMessage("Asesmen berhasil ditutup.");
     setClosing(null);
