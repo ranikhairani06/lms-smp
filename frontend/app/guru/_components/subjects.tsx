@@ -3,27 +3,29 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
-import { subjects, subjectUrl, classUrl, exportCsv, type Subject } from "./data";
+import { subjectUrl, classUrl, exportCsv, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseForSubject, displayDate, type TeacherAssessment, type TeacherCourse, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { displayDate, gradeFromCourseOrSubject, subjectFromCourse, type TeacherAssessment, type TeacherCourse, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
 
 export function SubjectList() {
   const [search, setSearch] = useState(""); const [grade, setGrade] = useState("");
   const resource = useTeacherResource<TeacherCourse[]>("courses");
-  const rows = (resource.data || []).flatMap(course => {
-    const template = subjects.find(subject => courseForSubject([course], subject));
-    return template ? [{ ...template, name: course.name, code: "—", description: course.description || "", classes: [], students: course.students_count, sessions: null, progress: null, target: null }] : [];
-  }).filter(subject => `${subject.name} ${subject.code}`.toLowerCase().includes(search.toLowerCase()) && (!grade || subject.id.endsWith(`-${grade}`)));
-  const totalStudents: number | null = null;
+  const allCourses = resource.data || [];
+  const rows = allCourses.map(course => {
+    const mapped = subjectFromCourse(course);
+    return { ...mapped, grade: gradeFromCourseOrSubject(course, mapped) };
+  }).filter(subject => `${subject.name} ${subject.code}`.toLowerCase().includes(search.toLowerCase()) && (!grade || String(subject.grade ?? "") === grade));
+  const totalClassIds = new Set(allCourses.map(course => course.class_room_id).filter((id): id is number => typeof id === "number"));
+  const totalStudents = allCourses.length ? allCourses.reduce((sum, course) => sum + (course.students_count ?? 0), 0) : null;
 
   return <div className="tg-subject-list">
     <Heading hero title="Mata Pelajaran" description="Daftar mata pelajaran yang diampu pada Tahun Ajaran —" action={<Badge><Solar name="calendar" />Tahun Ajaran — {"\u2022"} Semester —</Badge>} />
     <Stats items={[
       { label: "TOTAL MAPEL DIAMPU", value: <><span className="tg-subject-stat-number">{resource.data?.length ?? "—"}</span><span className="tg-subject-stat-title">Mata Pelajaran Terdaftar</span></>, note: "", icon: "book-2" },
-      { label: "TOTAL ROMBEL MENGAJAR", value: <><span className="tg-subject-stat-number">—</span><span className="tg-subject-stat-title">Kelas Aktif</span></>, note: "", icon: "users-group-rounded" },
+      { label: "TOTAL ROMBEL MENGAJAR", value: <><span className="tg-subject-stat-number">{totalClassIds.size || "—"}</span><span className="tg-subject-stat-title">Kelas Aktif</span></>, note: "", icon: "users-group-rounded" },
       { label: "TOTAL SISWA AKTIF", value: <><span className="tg-subject-stat-number">{totalStudents ?? "—"}</span><span className="tg-subject-stat-title">Siswa Terdaftar</span></>, note: "", icon: "user" },
     ]} />
     <Card className="tg-subject-filters"><div className="tg-toolbar"><Search value={search} onChange={setSearch} placeholder="Cari nama mata pelajaran atau kode..." /><select aria-label="Filter kategori mata pelajaran" value={grade} onChange={event => setGrade(event.target.value)}><option value="">Semua Kategori</option>{[7, 8, 9].map(level => <option key={level} value={level}>Kelas {level}</option>)}</select></div></Card>
@@ -184,7 +186,7 @@ export function AssessmentList({ subject }: { subject: Subject }) {
     { label: "Perlu Tindak Lanjut", value: "—", note: "", tone: "follow-up" },
   ];
   return <div className="tg-assessment-list">
-    <Heading title={isTaskView ? "Tugas Pembelajaran" : "Asesmen Pembelajaran"} action={<div className="tg-actions tg-assessment-heading-actions">{isTaskView && <Action href={classUrl(subject.classes[0]) + "/nilai"} secondary>Rekap Nilai</Action>}<Action href={`${base}/asesmen/baru?jenis=${isTaskView ? "tugas" : "kuis"}`}><Solar name="pen-new-square" />{isTaskView ? "Buat Tugas Baru" : "Buat Asesmen Baru"}</Action></div>} />
+    <Heading title={isTaskView ? "Tugas Pembelajaran" : "Asesmen Pembelajaran"} action={<div className="tg-actions tg-assessment-heading-actions">{isTaskView && <Action href={subject.classes[0] ? classUrl(subject.classes[0]) + "/nilai" : "/guru/kelas"} secondary>Rekap Nilai</Action>}<Action href={`${base}/asesmen/baru?jenis=${isTaskView ? "tugas" : "kuis"}`}><Solar name="pen-new-square" />{isTaskView ? "Buat Tugas Baru" : "Buat Asesmen Baru"}</Action></div>} />
     <SubjectTabs subject={subject} tab={isTaskView ? "/asesmen?tugas" : "/asesmen"} />
     {!isTaskView && <div className="tg-assessment-overview">
       {/* TODO-DATA: ringkasan aktif dan terjadwal belum bersumber dari data backend. */}

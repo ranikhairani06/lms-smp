@@ -1,11 +1,30 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/backend";
-import { subjects, classGroups } from "../_components/data";
+import { subjects, type Subject } from "../_components/data";
 import { SubjectList, SubjectSummary, MaterialList, AssessmentList } from "../_components/subjects";
 import { MaterialEditor, AssessmentEditor } from "../_components/editors";
 import { Submissions, Grading, AssessmentAnalysis } from "../_components/assessment-results";
 import { ClassList, ClassDetail, Gradebook, StudentProgress } from "../_components/classes";
 import { ResultsExport, Notifications, TeacherProfile } from "../_components/account-screens";
+
+function resolveSubject(id?: string): Subject | null {
+  if (!id) return null;
+  const legacy = subjects.find(value => value.id === id);
+  if (legacy) return legacy;
+  if (/^\d+$/.test(id)) {
+    return { id, code: "—", name: "—", description: "", classes: [], students: 0, sessions: null, progress: null, target: null };
+  }
+  return null;
+}
+
+function resolveClassGroup(id?: string): string | null {
+  if (!id) return null;
+  let decoded = id;
+  try { decoded = decodeURIComponent(id); } catch { return null; }
+  const cleaned = decoded.trim();
+  if (!cleaned || cleaned.length > 32 || !/^[a-z0-9 _-]+$/i.test(cleaned)) return null;
+  return cleaned.toUpperCase();
+}
 
 export default async function TeacherRoute({ params, searchParams }: { params: Promise<{ path: string[] }>; searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
   const [{ path }, query] = await Promise.all([params, searchParams]);
@@ -20,7 +39,7 @@ export default async function TeacherRoute({ params, searchParams }: { params: P
     if (section === "profil") return <TeacherProfile user={user} />;
   }
   if (section === "mata-pelajaran") {
-    const subject = subjects.find(value => value.id === id);
+    const subject = resolveSubject(id);
     if (!subject) notFound();
     if (path.length === 2) return <SubjectSummary key={routeKey} subject={subject} teacher={user.name} />;
     if (area === "materi") {
@@ -40,7 +59,7 @@ export default async function TeacherRoute({ params, searchParams }: { params: P
     }
   }
   if (section === "kelas") {
-    const group = classGroups.find(group => group.toLowerCase() === id);
+    const group = resolveClassGroup(id);
     if (!group) notFound();
     if (path.length === 2) return <ClassDetail key={routeKey} group={group} teacher={user.name} />;
     if (path.length === 3 && area === "nilai") return <Gradebook key={routeKey} group={group} />;

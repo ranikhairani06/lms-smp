@@ -36,6 +36,8 @@ export type TeacherCourse = {
   name: string;
   description?: string | null;
   class_room_id?: number | null;
+  class_room?: { id: number; name: string; grade_level?: number } | null;
+  teaching_assignment?: { id: number; subject?: { id: number; code?: string; name?: string } | null } | null;
   target_grade?: number | null;
   students_count?: number;
   sections?: TeacherSection[];
@@ -138,9 +140,11 @@ export function submissionStudentNumber(submission: TeacherSubmission) {
 const roman = (grade: string) => ({ "7": "vii", "8": "viii", "9": "ix" }[grade] || "");
 function normalized(value: string) { return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
 
-// Existing URLs use friendly slugs. Resolve only when the API course name identifies
-// both the subject and grade; never fall back to an arbitrary course ID.
+// Existing URLs may use either numeric course IDs (preferred, dynamic) or legacy friendly slugs.
 export function courseForSubject(courses: TeacherCourse[], subject: Subject) {
+  if (/^\d+$/.test(subject.id)) {
+    return courses.find(course => String(course.id) === subject.id);
+  }
   const match = subject.id.match(/^(.*)-(7|8|9)$/);
   if (!match) return undefined;
   const [, subjectSlug, grade] = match;
@@ -158,6 +162,36 @@ export function courseForSubject(courses: TeacherCourse[], subject: Subject) {
 export function gradeFromSubject(subject: Subject) {
   const match = subject.id.match(/-(7|8|9)$/);
   return match ? Number(match[1]) : undefined;
+}
+
+export function gradeFromCourseOrSubject(course: TeacherCourse | null | undefined, subject: Subject): number | undefined {
+  if (course?.target_grade && [7, 8, 9].includes(Number(course.target_grade))) return Number(course.target_grade);
+  if (course?.class_room?.grade_level && [7, 8, 9].includes(Number(course.class_room.grade_level))) return Number(course.class_room.grade_level);
+  if (course?.name) {
+    const match = normalized(course.name).match(/(^| )(7|8|9|vii|viii|ix)( |$)/i);
+    if (match) {
+      const token = match[2].toLowerCase();
+      if (token === "7" || token === "vii") return 7;
+      if (token === "8" || token === "viii") return 8;
+      if (token === "9" || token === "ix") return 9;
+    }
+  }
+  return gradeFromSubject(subject);
+}
+
+export function subjectFromCourse(course: TeacherCourse): Subject {
+  const className = course.class_room?.name?.replace(/^Kelas\s+/i, "").trim();
+  return {
+    id: String(course.id),
+    code: course.teaching_assignment?.subject?.code || "—",
+    name: course.name,
+    description: course.description || "",
+    classes: className ? [className] : [],
+    students: course.students_count ?? 0,
+    sessions: null,
+    progress: null,
+    target: null,
+  };
 }
 
 export function unwrapData<T>(response: unknown): T {

@@ -5,7 +5,7 @@ import { Solar } from "../../siswa/_components/icon";
 import { subjectUrl, type Subject } from "./data";
 import { type AssessmentKind, type SavedMaterial, type SavedAssessment, type Question } from "./store";
 import { useTeacherCourse, useTeacherMutation } from "./useTeacherApi";
-import { assessmentTypeForUiLabel, ensureTeacherCourseSection, fieldErrorMessage, gradeFromSubject, type TeacherSection } from "./teacher-api";
+import { assessmentTypeForUiLabel, ensureTeacherCourseSection, fieldErrorMessage, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
 import { ApiError, apiRequest } from "@/lib/api";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel, uploadFileExtension } from "@/lib/uploadLimits";
 import { useRouter } from "next/navigation";
@@ -33,7 +33,7 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   function persist() {
     setError(""); setMessage("");
     if (!form.title.trim()) { setError("Judul materi wajib diisi."); return; }
-    const targetGrade = gradeFromSubject(subject);
+    const targetGrade = gradeFromCourseOrSubject(courseState.course, subject);
     if (!targetGrade) { setError("Tingkat kelas materi tidak dapat ditentukan dari mata pelajaran ini."); return; }
     if (!editId && sections.length > 1) { setError("Materi tidak dapat disimpan karena course memiliki lebih dari satu bagian."); return; }
     if (!courseState.course) { setError(courseState.error || "Course belum tersedia untuk menyimpan materi."); return; }
@@ -210,7 +210,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     const selectedMaterial = availableMaterials.find(item => item.id === (form.materialId || defaultMaterialId));
     if (!editing && formKind === "kuis" && !selectedMaterial) { setError("Pilih materi dari daftar materi mata pelajaran sebelum menyimpan kuis."); return; }
     if (!courseState.course) { setError(courseState.error || "Course belum tersedia untuk menyimpan asesmen."); return; }
-    const targetGrade = gradeFromSubject(subject);
+    const targetGrade = gradeFromCourseOrSubject(courseState.course, subject);
     if (!targetGrade) { setError("Tingkat kelas asesmen tidak dapat ditentukan dari mata pelajaran ini."); return; }
     if (!form.end || (!editing && isAssessmentDeadlinePast(form.end))) { setError("Batas akhir asesmen harus berada setelah waktu sekarang."); return; }
     if (!editing && creationComplete.current) { setMessage("Asesmen dan seluruh soal berhasil disimpan."); return; }

@@ -97,10 +97,18 @@ export function useTeacherMutation<T = unknown>(method: MutationMethod, path: st
 }
 
 export function useTeacherCourse(subject: Subject) {
-  const list = useTeacherResource<TeacherCourse[]>("courses");
-  const course = list.data ? courseForSubject(list.data, subject) : undefined;
-  const detail = useTeacherResource<TeacherCourse>(`courses/${course?.id ?? 0}`, Boolean(course));
-  return { list, course: detail.data || course || null, loading: list.loading || (!!course && detail.loading), error: list.error || detail.error, reload: detail.reload };
+  const isNumericId = /^\d+$/.test(subject.id);
+  const list = useTeacherResource<TeacherCourse[]>("courses", !isNumericId);
+  const course = isNumericId ? undefined : (list.data ? courseForSubject(list.data, subject) : undefined);
+  const courseId = isNumericId ? Number(subject.id) : course?.id;
+  const detail = useTeacherResource<TeacherCourse>(`courses/${courseId ?? 0}`, Boolean(courseId));
+  return {
+    list,
+    course: detail.data || course || null,
+    loading: (!isNumericId && list.loading) || (Boolean(courseId) && detail.loading),
+    error: (!isNumericId ? list.error : null) || detail.error,
+    reload: detail.reload,
+  };
 }
 
 export function useTeacherCoursesProgress(courseIds: number[]) {

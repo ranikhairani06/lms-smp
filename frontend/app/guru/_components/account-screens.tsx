@@ -5,18 +5,23 @@ import { useRouter } from "next/navigation";
 import { type AuthUser, initials } from "@/lib/auth-types";
 import { ApiError, apiRequest } from "@/lib/api";
 import { Action, Badge, Button, Card, Empty, Heading, Notice, Period, Stats, Table } from "./ui";
-import { exportCsv, mean, subjects, subjectUrl } from "./data";
+import { exportCsv, mean, subjectUrl } from "./data";
 import { useTeacherData } from "./store";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherResource } from "./useTeacherApi";
-import { courseForSubject, displayDate, downloadTeacherGradesExport, submissionClassName, submissionStudentName, type TeacherCourse, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
+import { displayDate, downloadTeacherGradesExport, submissionClassName, submissionStudentName, type TeacherCourse, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
 
 export function ResultsExport() {
   const courses = useTeacherResource<TeacherCourse[]>("courses"); const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
   const [subjectId, setSubjectId] = useState(""); const [groups, setGroups] = useState<string[] | null>(null); const [components, setComponents] = useState(["Tugas", "Kuis", "UTS", "UAS", "Akhir"]); const [downloaded, setDownloaded] = useState(""); const [exportingExcel, setExportingExcel] = useState(false); const [exportError, setExportError] = useState("");
-  const availableSubjects = (courses.data || []).flatMap(course => { const template = subjects.find(item => courseForSubject([course], item)); return template ? [{ ...template, name: course.name, code: "—", classes: [], courseId: course.id }] : []; }).filter((item, index, all) => all.findIndex(candidate => candidate.id === item.id) === index);
+  const availableSubjects = (courses.data || []).map(course => ({
+    id: String(course.id),
+    courseId: course.id,
+    name: course.name,
+    code: course.teaching_assignment?.subject?.code || "—",
+  }));
   const subject = availableSubjects.find(item => item.id === subjectId) || availableSubjects[0];
-  const selectedCourseIds = new Set((courses.data || []).filter(course => subject && courseForSubject([course], subject)).map(course => course.id));
+  const selectedCourseIds = new Set(subject ? [subject.courseId] : []);
   const reportRows = (gradeReport.data?.submissions || []).filter(item => !selectedCourseIds.size || (item.course_id !== null && selectedCourseIds.has(item.course_id)));
   const normalizeGroup = (name?: string | null) => name?.replace(/^Kelas\s+/i, "").trim() || "";
   const availableGroups = [...new Set(reportRows.map(item => normalizeGroup(item.class_room_name)).filter(group => Boolean(group) && group !== "Tanpa Rombel"))];
@@ -62,14 +67,13 @@ export function Notifications() {
       : [];
   const alertItems = alerts.map((alert, index) => ({ id: `alert-${index}`, title: alert, description: "Perlu ditindaklanjuti di menu penilaian", time: "Hari ini", status: "Perlu Dinilai", tone: "warning", icon: "info-circle", href: "/guru", action: "Lihat Detail", day: "Hari Ini" }));
   const submissionItems = (submissions.data || []).map(item => {
-    const course = item.course || courses.data?.find(value => value.id === item.assessment?.course?.id);
-    const subject = course ? subjects.find(value => courseForSubject([course], value)) : undefined;
+    const course = item.course || item.assessment?.section?.course || courses.data?.find(value => value.id === item.assessment?.course?.id);
     const date = item.created_at ? new Date(item.created_at) : undefined;
     const now = new Date(); const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
     const dateKey = date && !Number.isNaN(date.getTime()) ? date.toDateString() : "—";
     const day = dateKey === now.toDateString() ? "Hari Ini" : dateKey === yesterday.toDateString() ? "Kemarin" : date ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(date) : "—";
     const assessmentId = item.assessment?.id;
-    const path = subject && assessmentId ? `${subjectUrl(subject.id)}/asesmen/${assessmentId}` : "/guru/hasil-belajar";
+    const path = course?.id && assessmentId ? `${subjectUrl(String(course.id))}/asesmen/${assessmentId}` : "/guru/hasil-belajar";
     return { id: `submission-${item.id}`, title: `${submissionStudentName(item)} mengumpulkan ${item.assessment?.title || "asesmen"}`, description: course?.name || "—", time: displayDate(item.created_at), status: "Terkumpul", tone: "success", icon: "document-add", href: `${path}/nilai/${item.id}`, action: typeof item.score === "number" ? "Ubah Nilai" : "Nilai Sekarang", day };
   });
   const notificationItems = [...submissionItems, ...alertItems];
@@ -88,6 +92,13 @@ export function TeacherProfile({ user }: { user: AuthUser }) {
     return () => { active = false; };
   }, [router]);
   const fields = [["Nama Lengkap & Gelar", profile.name], ["NIP", profile.teacher?.employee_no || profile.username], ["Email Sekolah", profile.email || "—"], ["Nomor Telepon / WhatsApp", profile.teacher?.phone || "—"]];
-  const assignmentRows = (courses.data || []).flatMap(course => { const template = subjects.find(item => courseForSubject([course], item)); if (!template) return []; const groups = [...new Set((submissions.data || []).filter(item => (item.course?.id || item.assessment?.course?.id) === course.id).map(submissionClassName).filter(Boolean))]; return [{ id: course.id, subjectId: template.id, name: course.name, code: "—", groups, students: course.students_count, sessions: null as number | null }]; });
+  const assignmentRows = (courses.data || []).map(course => {
+    const classFromCourse = course.class_room?.name?.replace(/^Kelas\s+/i, "").trim();
+    const groups = [...new Set([
+      ...(classFromCourse ? [classFromCourse] : []),
+      ...(submissions.data || []).filter(item => (item.course?.id || item.assessment?.section?.course?.id || item.assessment?.course?.id) === course.id).map(submissionClassName).filter(Boolean),
+    ])];
+    return { id: course.id, subjectId: String(course.id), name: course.name, code: course.teaching_assignment?.subject?.code || "—", groups, students: course.students_count, sessions: null as number | null };
+  });
   return <><Heading title="Profil Guru & Pengaturan Akun" description="Informasi data pendidik, penugasan mengajar, dan keamanan akun." /><Card><div className="tg-between"><div className="tg-row"><span className="tg-avatar tg-profile-avatar">{initials(profile.name)}</span><div><h2>{profile.name}</h2><div className="tg-inline"><Badge>NIP: {profile.username}</Badge></div><p className="tg-small">—</p></div></div><div className="tg-stack"><Badge tone="success">Akun Guru</Badge><small>—</small></div></div></Card><Card title="Informasi Data Pribadi" description="Identitas akun pendidik yang terdaftar di sekolah" action={<Badge>Hanya Lihat</Badge>}><div className="tg-form-grid">{fields.map(([label, value]) => <div className="tg-field" key={label}><span className="tg-small">{label}</span><div className="tg-readonly">{value}</div></div>)}</div><div className="tg-divider"><Notice>Hubungi operator sekolah jika terdapat kesalahan pada identitas akun Anda.</Notice></div></Card><Card title="Penugasan & Beban Mengajar" description="Contoh alokasi mata pelajaran dan rombongan belajar Semester — TA —" action={<Period />}><Table headers={["Mata Pelajaran", "Kode Mapel", "Rombongan Belajar", "Jumlah Siswa", "Jam / Minggu", "Status"]}>{assignmentRows.map(item => <tr key={item.id}><td><Link href={subjectUrl(item.subjectId)}><strong>{item.name}</strong></Link></td><td><Badge>{item.code}</Badge></td><td>{item.groups.join(", ") || "—"}</td><td>{item.students ?? "—"} Siswa</td><td className="tg-score">—</td><td><Badge>—</Badge></td></tr>)}</Table><div className="tg-divider"><Notice tone="success"><h3>Total Beban Mengajar</h3>—</Notice></div></Card><Card title="Keamanan Akun" description="Pengelolaan kredensial akun guru"><Notice><h3>Jaga Kerahasiaan Kata Sandi</h3>Gunakan kata sandi yang kuat. Hubungi operator sekolah jika membutuhkan pemulihan akun.</Notice><div className="tg-divider"><Action href="/password-update" secondary>Ubah Kata Sandi</Action></div></Card></>;
 }

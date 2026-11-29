@@ -47,11 +47,16 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
   const title = notificationRoute ? "Notifikasi" : active.label;
   const parts = path.split("/").filter(Boolean);
   const crumbs = [{ label: "LMS", href: "/guru" }, { label: title, href: notificationRoute ? path : active.href }];
-  const subject = subjects.find(item => item.id === parts[2]);
-  if (subject) {
-    const base = subjectUrl(subject.id);
-    const apiCourse = courseForSubject(notificationCourses.data || [], subject);
-    crumbs.push({ label: apiCourse?.name || "—", href: base });
+  const subjectIdPart = parts[1] === "mata-pelajaran" ? parts[2] : undefined;
+  const legacySubject = subjectIdPart ? subjects.find(item => item.id === subjectIdPart) : undefined;
+  const dynamicCourse = subjectIdPart && /^\d+$/.test(subjectIdPart)
+    ? (notificationCourses.data || []).find(course => String(course.id) === subjectIdPart)
+    : legacySubject
+      ? courseForSubject(notificationCourses.data || [], legacySubject)
+      : undefined;
+  if (subjectIdPart && (legacySubject || /^\d+$/.test(subjectIdPart))) {
+    const base = subjectUrl(subjectIdPart);
+    crumbs.push({ label: dynamicCourse?.name || legacySubject?.name || "—", href: base });
     const newAssessmentRoute = parts[3] === "asesmen" && parts[4] === "baru";
     const manualGradingRoute = parts[3] === "asesmen" && parts[5] === "nilai" && Boolean(parts[6]);
     if (parts[3] && !newAssessmentRoute && !manualGradingRoute) crumbs.push({ label: parts[3] === "materi" ? "Daftar Materi" : taskListRoute ? "Daftar Tugas" : "Daftar Asesmen", href: taskListRoute ? `${base}/asesmen?tugas` : `${base}/${parts[3]}` });
