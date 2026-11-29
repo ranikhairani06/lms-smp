@@ -148,10 +148,7 @@ export function MaterialList({ subject }: { subject: Subject }) {
       <select aria-label="Filter status materi" value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option>Diterbitkan</option><option>Draf</option></select>
       <Button tone="outline" onClick={() => exportCsv("daftar-materi", [["Judul", "Status", "Keterbacaan"], ...rows.map(row => [row.title, row.status, row.progress ?? "—"])])}>Ekspor CSV</Button>
     </div></Card>
-    <Card className="tg-material-table-card" title="Daftar Materi Pokok & Modul Ajar" action={<div className="tg-material-semesters" aria-label="Semester">
-      {/* TODO-DATA: semester belum terhubung dengan data materi. */}
-      <span aria-current="true">Ganjil</span><span>Genap</span>
-    </div>}>
+    <Card className="tg-material-table-card" title="Daftar Materi Pokok & Modul Ajar">
       <Table label="Daftar materi dan modul ajar" headers={["Bab & Judul Modul", "Berkas Digital", "Sasaran Rombel", "Keterbacaan Siswa", "Aksi Guru"]}>
         {rows.map(item => <tr key={item.id} className={item.status === "Draf" ? "is-warning" : ""}>
           <td><strong>{item.title}</strong><small>{item.description}</small>{item.status === "Draf" && <Badge tone="warning">Siap Terbit</Badge>}</td>
