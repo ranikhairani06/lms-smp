@@ -34,4 +34,9 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
   useEffect(() => { const dialog = ref.current; dialog?.showModal(); return () => dialog?.close(); }, []);
   return <dialog className="tg-dialog" ref={ref} aria-labelledby={titleId} onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}><div className="tg-between"><h2 id={titleId}>{title}</h2><button className="tg-icon-button" aria-label="Tutup dialog" onClick={onClose}><Solar name="close-circle" /></button></div>{children}</dialog>;
 }
-export function Period() { return <Badge><Solar name="calendar" />Tahun Ajaran — · Semester —</Badge>; }
+export function Period({ academicYear, semester }: { academicYear?: { name?: string | null } | null; semester?: { name?: string | null } | null } = {}) {
+  const yearLabel = academicYear?.name?.trim() ? `Tahun Ajaran ${academicYear.name.trim()}` : "Tahun Ajaran —";
+  const rawSemester = semester?.name?.trim();
+  const semesterLabel = !rawSemester ? "Semester —" : /^semester\b/i.test(rawSemester) ? rawSemester : `Semester ${rawSemester}`;
+  return <Badge><Solar name="calendar" />{yearLabel} · {semesterLabel}</Badge>;
+}

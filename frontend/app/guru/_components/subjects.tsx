@@ -5,24 +5,25 @@ import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
 import { subjectUrl, classUrl, exportCsv, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
-import { useTeacherCourse, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { displayDate, gradeFromCourseOrSubject, subjectFromCourse, type TeacherAssessment, type TeacherCourse, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
+import { courseClassName, displayDate, formatAcademicPeriod, gradeFromCourseOrSubject, subjectFromCourse, type TeacherAssessment, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
 
 export function SubjectList() {
   const [search, setSearch] = useState(""); const [grade, setGrade] = useState("");
-  const resource = useTeacherResource<TeacherCourse[]>("courses");
+  const resource = useTeacherCourses();
   const allCourses = resource.data || [];
   const rows = allCourses.map(course => {
     const mapped = subjectFromCourse(course);
     return { ...mapped, grade: gradeFromCourseOrSubject(course, mapped) };
   }).filter(subject => `${subject.name} ${subject.code}`.toLowerCase().includes(search.toLowerCase()) && (!grade || String(subject.grade ?? "") === grade));
-  const totalClassIds = new Set(allCourses.map(course => course.class_room_id).filter((id): id is number => typeof id === "number"));
+  const totalClassIds = new Set(allCourses.map(course => course.class_room?.id ?? course.class_room_id).filter((id): id is number => typeof id === "number"));
   const totalStudents = allCourses.length ? allCourses.reduce((sum, course) => sum + (course.students_count ?? 0), 0) : null;
+  const academicYearName = resource.academicYear?.name || allCourses[0]?.academic_year?.name || "—";
 
   return <div className="tg-subject-list">
-    <Heading hero title="Mata Pelajaran" description="Daftar mata pelajaran yang diampu pada Tahun Ajaran —" action={<Badge><Solar name="calendar" />Tahun Ajaran — {"\u2022"} Semester —</Badge>} />
+    <Heading hero title="Mata Pelajaran" description={`Daftar mata pelajaran yang diampu pada Tahun Ajaran ${academicYearName}`} action={<Badge><Solar name="calendar" />{formatAcademicPeriod(resource.academicYear || allCourses[0]?.academic_year, resource.semester)}</Badge>} />
     <Stats items={[
       { label: "TOTAL MAPEL DIAMPU", value: <><span className="tg-subject-stat-number">{resource.data?.length ?? "—"}</span><span className="tg-subject-stat-title">Mata Pelajaran Terdaftar</span></>, note: "", icon: "book-2" },
       { label: "TOTAL ROMBEL MENGAJAR", value: <><span className="tg-subject-stat-number">{totalClassIds.size || "—"}</span><span className="tg-subject-stat-title">Kelas Aktif</span></>, note: "", icon: "users-group-rounded" },
@@ -67,7 +68,7 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
     <SubjectTabs subject={subject} />
     <Stats items={[
       { label: "Guru Pengampu", value: <span style={{ fontSize: "var(--text-l16-size)" }}>{teacher}</span>, note: "Guru mata pelajaran", icon: "user" },
-      { label: "Rombel Terdaftar", value: "—", note: `${apiCourse?.students_count ?? "—"} Siswa Total`, icon: "users-group-rounded" },
+      { label: "Rombel Terdaftar", value: courseClassName(apiCourse) || "—", note: `${apiCourse?.students_count ?? "—"} Siswa Total`, icon: "users-group-rounded" },
       { label: "Ketuntasan KKTP", value: <>— <small>Poin</small></>, note: "", icon: "target" },
       { label: "Rata-rata Nilai", value: "—", note: "", icon: "chart-square" },
     ]} />
@@ -124,7 +125,8 @@ export function MaterialList({ subject }: { subject: Subject }) {
   const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const [search, setSearch] = useState(""); const [status, setStatus] = useState(""); const [deletingId, setDeletingId] = useState<string | null>(null);
   const deleteMaterial = useTeacherMutation("DELETE", "materials/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
   const list = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.materials || []) as TeacherMaterial[]).map(item => ({ id: String(item.id), title: item.title, description: "", progress: null as number | null, file: item.file_path || item.type, date: displayDate(item.created_at), status: "—" as string, content: item.body || "", files: item.file_path ? [item.file_path] : [] }));
-  const availableGroups: string[] = [];
+  const classLabel = courseClassName(courseState.course);
+  const availableGroups: string[] = classLabel ? [classLabel] : [];
   const rows = list.filter(item => `${item.title} ${item.description}`.toLowerCase().includes(search.toLowerCase()) && (!status || item.status === status));
   const published = "—";
   const draft = list.find(item => item.status === "Draf");
@@ -212,7 +214,7 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       return <Card key={item.id} className={`tg-assessment-card tg-assessment-record ${taskRecord ? "tg-task-record" : item.status === "Berjalan" ? "tg-quiz-state-running" : item.status === "Telah Ditutup" ? "tg-quiz-state-closed" : ""}`}>
         <div className="tg-assessment-record-content">
           <div className="tg-assessment-record-heading">
-            <div className="tg-assessment-record-meta">{taskRecord ? <Badge tone="error"><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas — ({courseState.course?.students_count ?? "—"} siswa)</Badge></div>
+            <div className="tg-assessment-record-meta">{taskRecord ? <Badge tone="error"><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas {courseClassName(courseState.course) || "—"} ({courseState.course?.students_count ?? "—"} siswa)</Badge></div>
             <div className={`tg-assessment-deadline ${taskRecord ? "" : "tg-assessment-finished"}`}><span>{taskRecord ? "Tenggat Pengumpulan" : "Selesai Pada"}</span><strong>{displayDate(item.end_at)}</strong></div>
           </div>
           <h2>{item.title}</h2>

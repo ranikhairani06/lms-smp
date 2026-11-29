@@ -31,16 +31,41 @@ export type TeacherAssessment = {
   course?: { id?: number; name?: string };
 };
 export type TeacherAssessmentType = TeacherAssessment["assessment_type"];
+export type TeacherAcademicYear = {
+  id: number;
+  name: string;
+  start_year?: number | null;
+  is_active?: boolean;
+};
+export type TeacherSemester = {
+  id: number;
+  semester_number?: number | null;
+  name: string;
+  is_active?: boolean;
+};
 export type TeacherCourse = {
   id: number;
   name: string;
   description?: string | null;
   class_room_id?: number | null;
-  class_room?: { id: number; name: string; grade_level?: number } | null;
+  class_room?: { id: number; name: string; grade_level?: number; academic_year_id?: number | null } | null;
   teaching_assignment?: { id: number; subject?: { id: number; code?: string; name?: string } | null } | null;
+  academic_year?: TeacherAcademicYear | null;
   target_grade?: number | null;
   students_count?: number;
   sections?: TeacherSection[];
+};
+export type TeacherCoursesResponse = {
+  data?: TeacherCourse[];
+  academic_year?: TeacherAcademicYear | null;
+  semester?: TeacherSemester | null;
+};
+export type TeacherDashboardData = {
+  courses?: TeacherCourse[];
+  need_grading?: unknown;
+  alerts?: unknown[] | { submissions_need_grading?: number };
+  academic_year?: TeacherAcademicYear | null;
+  semester?: TeacherSemester | null;
 };
 export type TeacherSubmission = {
   id: number;
@@ -179,8 +204,23 @@ export function gradeFromCourseOrSubject(course: TeacherCourse | null | undefine
   return gradeFromSubject(subject);
 }
 
+export function formatSemesterName(semester?: { name?: string | null } | null) {
+  const raw = semester?.name?.trim();
+  if (!raw) return "Semester —";
+  return /^semester\b/i.test(raw) ? raw : `Semester ${raw}`;
+}
+
+export function formatAcademicPeriod(academicYear?: { name?: string | null } | null, semester?: { name?: string | null } | null) {
+  const yearLabel = academicYear?.name?.trim() ? `Tahun Ajaran ${academicYear.name.trim()}` : "Tahun Ajaran —";
+  return `${yearLabel} • ${formatSemesterName(semester)}`;
+}
+
+export function courseClassName(course?: TeacherCourse | null) {
+  return course?.class_room?.name?.replace(/^Kelas\s+/i, "").trim() || "";
+}
+
 export function subjectFromCourse(course: TeacherCourse): Subject {
-  const className = course.class_room?.name?.replace(/^Kelas\s+/i, "").trim();
+  const className = courseClassName(course);
   return {
     id: String(course.id),
     code: course.teaching_assignment?.subject?.code || "—",

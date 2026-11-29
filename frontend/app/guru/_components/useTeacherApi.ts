@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
-import { courseForSubject, unwrapData, type TeacherCourse, type TeacherCourseProgress } from "./teacher-api";
+import { courseForSubject, unwrapData, type TeacherAcademicYear, type TeacherCourse, type TeacherCourseProgress, type TeacherCoursesResponse, type TeacherSemester } from "./teacher-api";
 import type { Subject } from "./data";
 
 type ResourceState<T> = {
@@ -94,6 +94,50 @@ export function useTeacherMutation<T = unknown>(method: MutationMethod, path: st
   }, [method, onNotFound, onSuccess, path, router]);
 
   return { run, loading, error, fieldErrors, status };
+}
+
+export function useTeacherCourses(enabled = true) {
+  const router = useRouter();
+  const [data, setData] = useState<TeacherCourse[] | null>(null);
+  const [academicYear, setAcademicYear] = useState<TeacherAcademicYear | null>(null);
+  const [semester, setSemester] = useState<TeacherSemester | null>(null);
+  const [loading, setLoading] = useState(enabled);
+  const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
+
+  const reload = useCallback(async () => {
+    if (!enabled) return;
+    const current = ++requestId.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await apiRequest<TeacherCoursesResponse | TeacherCourse[]>("teacher/courses");
+      if (current !== requestId.current) return;
+      if (Array.isArray(response)) {
+        setData(response);
+        setAcademicYear(null);
+        setSemester(null);
+      } else {
+        setData(Array.isArray(response?.data) ? response.data : []);
+        setAcademicYear(response?.academic_year ?? null);
+        setSemester(response?.semester ?? null);
+      }
+    } catch (cause) {
+      if (current !== requestId.current) return;
+      redirectExpired(router, cause);
+      setError(cause instanceof Error ? cause.message : "Data mata pelajaran belum dapat dimuat.");
+    } finally {
+      if (current === requestId.current) setLoading(false);
+    }
+  }, [enabled, router]);
+
+  useEffect(() => {
+    let active = true;
+    if (enabled) void Promise.resolve().then(() => active ? reload() : undefined);
+    return () => { active = false; requestId.current += 1; };
+  }, [enabled, reload]);
+
+  return { data, academicYear, semester, loading, error, empty: Array.isArray(data) && data.length === 0, reload };
 }
 
 export function useTeacherCourse(subject: Subject) {
