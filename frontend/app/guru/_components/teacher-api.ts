@@ -52,8 +52,8 @@ export type TeacherClassRoom = {
 };
 export type TeacherCourseClass = {
   course_id: number;
-  class_room_id: number;
-  class_room_name: string;
+  class_room_id?: number | null;
+  class_room_name?: string | null;
   students_count?: number;
 };
 export type TeacherCourse = {
@@ -211,7 +211,9 @@ export function gradeFromSubject(subject: Subject) {
 export function gradeFromCourseOrSubject(course: TeacherCourse | null | undefined, subject: Subject): number | undefined {
   if (course?.target_grade && [7, 8, 9].includes(Number(course.target_grade))) return Number(course.target_grade);
   if (course?.class_room?.grade_level && [7, 8, 9].includes(Number(course.class_room.grade_level))) return Number(course.class_room.grade_level);
-  const firstRoomGrade = course?.class_rooms?.find(room => room.grade_level && [7, 8, 9].includes(Number(room.grade_level)))?.grade_level;
+  const firstRoomGrade = Array.isArray(course?.class_rooms)
+    ? course.class_rooms.find(room => room?.grade_level && [7, 8, 9].includes(Number(room.grade_level)))?.grade_level
+    : undefined;
   if (firstRoomGrade) return Number(firstRoomGrade);
   if (course?.name) {
     const match = normalized(course.name).match(/(^| )(7|8|9|vii|viii|ix)( |$)/i);
@@ -236,22 +238,22 @@ export function formatAcademicPeriod(academicYear?: { name?: string | null } | n
   return `${yearLabel} • ${formatSemesterName(semester)}`;
 }
 
-function normalizeClassLabel(name?: string | null) {
-  return name?.replace(/^Kelas\s+/i, "").trim() || "";
+export function normalizeClassLabel(name?: unknown) {
+  return typeof name === "string" ? name.replace(/^Kelas\s+/i, "").trim() : "";
 }
 
 export function courseClassNames(course?: TeacherCourse | null): string[] {
   if (!course) return [];
   if (Array.isArray(course.class_rooms) && course.class_rooms.length > 0) {
-    const names = [...new Set(course.class_rooms.map(room => normalizeClassLabel(room.name)).filter(Boolean))];
+    const names = [...new Set(course.class_rooms.map(room => normalizeClassLabel(room?.name)).filter(Boolean))];
     if (names.length > 0) return names;
   }
-  if (course.class_room_names?.trim()) {
+  if (typeof course.class_room_names === "string" && course.class_room_names.trim()) {
     const names = [...new Set(course.class_room_names.split(",").map(part => normalizeClassLabel(part)).filter(Boolean))];
     if (names.length > 0) return names;
   }
   if (Array.isArray(course.course_classes) && course.course_classes.length > 0) {
-    const names = [...new Set(course.course_classes.map(item => normalizeClassLabel(item.class_room_name)).filter(Boolean))];
+    const names = [...new Set(course.course_classes.map(item => normalizeClassLabel(item?.class_room_name)).filter(Boolean))];
     if (names.length > 0) return names;
   }
   const single = normalizeClassLabel(course.class_room?.name);
@@ -274,11 +276,11 @@ export function courseClassRoomIds(course?: TeacherCourse | null): number[] {
     if (ids.length > 0) return ids;
   }
   if (Array.isArray(course.class_rooms) && course.class_rooms.length > 0) {
-    const ids = [...new Set(course.class_rooms.map(room => room.id).filter((id): id is number => typeof id === "number"))];
+    const ids = [...new Set(course.class_rooms.map(room => room?.id).filter((id): id is number => typeof id === "number"))];
     if (ids.length > 0) return ids;
   }
   if (Array.isArray(course.course_classes) && course.course_classes.length > 0) {
-    const ids = [...new Set(course.course_classes.map(item => item.class_room_id).filter((id): id is number => typeof id === "number"))];
+    const ids = [...new Set(course.course_classes.map(item => item?.class_room_id).filter((id): id is number => typeof id === "number"))];
     if (ids.length > 0) return ids;
   }
   const single = course.class_room?.id ?? course.class_room_id;
@@ -292,7 +294,7 @@ export function courseAllIds(course?: TeacherCourse | null): number[] {
     if (ids.length > 0) return ids;
   }
   if (Array.isArray(course.course_classes) && course.course_classes.length > 0) {
-    const ids = [...new Set(course.course_classes.map(item => item.course_id).filter((id): id is number => typeof id === "number"))];
+    const ids = [...new Set(course.course_classes.map(item => item?.course_id).filter((id): id is number => typeof id === "number"))];
     if (ids.length > 0) return ids;
   }
   return typeof course.id === "number" ? [course.id] : [];
@@ -307,12 +309,35 @@ export function courseStudentsCountForClass(course: TeacherCourse | null | undef
   if (!course) return undefined;
   const target = normalizeClassLabel(className);
   if (!target) return undefined;
-  const matched = course.course_classes?.find(item => normalizeClassLabel(item.class_room_name) === target);
+  const matched = Array.isArray(course.course_classes)
+    ? course.course_classes.find(item => normalizeClassLabel(item?.class_room_name) === target)
+    : undefined;
   if (matched && typeof matched.students_count === "number") return matched.students_count;
   if (normalizeClassLabel(course.class_room?.name) === target && typeof course.students_count === "number") {
     return course.students_count;
   }
   return undefined;
+}
+
+export function collectCourseClassStudentCounts(courses: (TeacherCourse | null | undefined)[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  courses.forEach(course => {
+    if (!course) return;
+    if (Array.isArray(course.course_classes) && course.course_classes.length > 0) {
+      course.course_classes.forEach(item => {
+        const name = normalizeClassLabel(item?.class_room_name);
+        if (name && typeof item?.students_count === "number") {
+          counts[name] = Math.max(counts[name] || 0, item.students_count);
+        }
+      });
+    } else {
+      const name = courseSingleClassName(course);
+      if (name && typeof course.students_count === "number") {
+        counts[name] = Math.max(counts[name] || 0, course.students_count);
+      }
+    }
+  });
+  return counts;
 }
 
 export function subjectFromCourse(course: TeacherCourse): Subject {

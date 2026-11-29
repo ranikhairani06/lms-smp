@@ -7,7 +7,7 @@ import { subjectUrl, classUrl, exportCsv, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
-import { assessmentTypeForUiLabel, courseClassName, courseClassNames, courseClassRoomIds, courseSingleClassName, displayDate, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, subjectFromCourse, type TeacherAssessment, type TeacherCourse, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { assessmentTypeForUiLabel, courseClassName, courseClassNames, courseClassRoomIds, courseSingleClassName, displayDate, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, subjectFromCourse, type TeacherAssessment, type TeacherCourse, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
 
@@ -62,7 +62,9 @@ export function SubjectTabs({ subject, tab = "" }: { subject: Subject; tab?: str
   return <Tabs active={base + tab} items={uniqueItems} className="tg-subject-tabs" />;
 }
 function CourseClassSwitcher({ course, tab = "" }: { course?: TeacherCourse | null; tab?: string }) {
-  const courseClasses = course?.course_classes || [];
+  const courseClasses = Array.isArray(course?.course_classes)
+    ? course.course_classes.filter(item => item && typeof item.course_id === "number")
+    : [];
   if (courseClasses.length <= 1) return null;
   return (
     <Card>
@@ -74,7 +76,7 @@ function CourseClassSwitcher({ course, tab = "" }: { course?: TeacherCourse | nu
         <div className="tg-inline" style={{ flexWrap: "wrap", gap: "var(--space-xs)" }}>
           {courseClasses.map(item => {
             const isActive = item.course_id === course?.id;
-            const label = item.class_room_name.replace(/^Kelas\s+/i, "").trim();
+            const label = normalizeClassLabel(item.class_room_name) || `Kelas #${item.course_id}`;
             return (
               <Link
                 key={item.course_id}
@@ -96,7 +98,9 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
   const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const apiCourse = courseState.course; const courseSections = (apiCourse?.sections || []) as TeacherSection[]; const apiAssessments = courseSections.flatMap(section => section.assessments || []) as TeacherAssessment[]; const apiMaterials = courseSections.flatMap(section => section.materials || []) as TeacherMaterial[]; const latestMaterial = [...apiMaterials].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))[0]; const activeAssessment = apiAssessments.find(item => item.is_published); const [semester, setSemester] = useState("Ganjil"); const [cp, setCp] = useState(false); const [message, setMessage] = useState("");
   useAutoDismiss(message, () => setMessage(""));
   const titles: { element: string; title: string }[] = [];
-  const courseClasses = apiCourse?.course_classes || [];
+  const courseClasses = Array.isArray(apiCourse?.course_classes)
+    ? apiCourse.course_classes.filter(item => item && typeof item.course_id === "number")
+    : [];
   const totalGroupStudents = courseClasses.length > 1
     ? courseClasses.reduce((sum, item) => sum + (item.students_count ?? 0), 0)
     : apiCourse?.students_count;
@@ -142,20 +146,20 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
           <div className="tg-stack tg-divider tg-summary-groups">
             <h3>Rincian Rombongan Belajar</h3>
             {courseClasses.length > 0 ? courseClasses.map(item => {
-              const label = item.class_room_name.replace(/^Kelas\s+/i, "").trim();
+              const label = normalizeClassLabel(item.class_room_name);
               const isActive = item.course_id === apiCourse?.id;
               return (
                 <div key={item.course_id} className="tg-subcard tg-soft tg-between">
                   <div>
                     <div className="tg-inline">
-                      <strong>Kelas {label}</strong>
+                      <strong>{label ? `Kelas ${label}` : `Rombel #${item.course_id}`}</strong>
                       {isActive && courseClasses.length > 1 && <Badge tone="primary">Aktif</Badge>}
                     </div>
                     <p className="tg-small">{item.students_count ?? "—"} Siswa</p>
                   </div>
                   <div className="tg-inline">
                     {!isActive && <Action href={subjectUrl(String(item.course_id))} secondary>Pilih</Action>}
-                    <Link className="tg-link" href={classUrl(label)}>Buka Kelas <Solar name="arrow-right" /></Link>
+                    {label && <Link className="tg-link" href={classUrl(label)}>Buka Kelas <Solar name="arrow-right" /></Link>}
                   </div>
                 </div>
               );

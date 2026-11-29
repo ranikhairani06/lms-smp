@@ -5,7 +5,7 @@ import { Solar } from "../../siswa/_components/icon";
 import { subjectUrl, type Subject } from "./data";
 import { type AssessmentKind, type SavedMaterial, type SavedAssessment, type Question } from "./store";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation } from "./useTeacherApi";
-import { assessmentTypeForUiLabel, courseClassNames, courseSingleClassName, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
+import { assessmentTypeForUiLabel, collectCourseClassStudentCounts, courseClassNames, courseSingleClassName, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel, uploadFileExtension } from "@/lib/uploadLimits";
@@ -213,36 +213,11 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   const currentId = editId || "new"; const [modified, setModified] = useState<SavedMaterial | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [preview, setPreview] = useState(false); const [selectedFile, setSelectedFile] = useState<File | null>(null); const [confirmDelete, setConfirmDelete] = useState(false);
   useAutoDismiss(message, () => setMessage(""));
   useAutoDismiss(error, () => setError(""));
-  const classStudentCounts: Record<string, number> = {};
-  (allCourses.data || []).forEach(course => {
-    if (course.course_classes?.length) {
-      course.course_classes.forEach(item => {
-        const name = item.class_room_name.replace(/^Kelas\s+/i, "").trim();
-        if (name && typeof item.students_count === "number") {
-          classStudentCounts[name] = Math.max(classStudentCounts[name] || 0, item.students_count);
-        }
-      });
-    } else {
-      const name = courseSingleClassName(course);
-      if (name && typeof course.students_count === "number") {
-        classStudentCounts[name] = Math.max(classStudentCounts[name] || 0, course.students_count);
-      }
-    }
-  });
+  const classStudentCounts = collectCourseClassStudentCounts([...(allCourses.data || []), courseState.course]);
   const currentCourseClass = courseSingleClassName(courseState.course);
-  if (courseState.course?.course_classes?.length) {
-    courseState.course.course_classes.forEach(item => {
-      const name = item.class_room_name.replace(/^Kelas\s+/i, "").trim();
-      if (name && typeof item.students_count === "number") {
-        classStudentCounts[name] = Math.max(classStudentCounts[name] || 0, item.students_count);
-      }
-    });
-  } else if (currentCourseClass && typeof courseState.course?.students_count === "number") {
-    classStudentCounts[currentCourseClass] = Math.max(classStudentCounts[currentCourseClass] || 0, courseState.course.students_count);
-  }
   const availableTeacherClasses = [...new Set([
     ...courseClassNames(courseState.course),
-    ...subject.classes,
+    ...(subject.classes || []),
     ...(allCourses.data || []).flatMap(course => courseClassNames(course)),
   ])];
   const targetGradeLabel = gradeFromCourseOrSubject(courseState.course, subject);
@@ -321,7 +296,12 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
   const deleteAssessment = useTeacherMutation("DELETE", `assessments/${editId || 0}`, async () => { await courseState.reload(); router.push(targetListHref); }, async () => { await courseState.reload(); });
   const submitError = error || fieldErrorMessage(createAssessment.fieldErrors) || createAssessment.error || fieldErrorMessage(updateAssessment.fieldErrors) || updateAssessment.error || deleteAssessment.error || "";
   const editing = Boolean(activeEditId);
-  const toLocalDateTime = (value?: string | null) => value ? new Date(new Date(value).getTime() - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+  const toLocalDateTime = (value?: string | null) => {
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  };
   const apiQuestions: Question[] = (apiAssessment?.questions || []).map(question => {
     const optionTexts = (question.options || []).map(option => option.option_text ?? option.text ?? "");
     const mcIndex = (question.options || []).findIndex(option => option.is_correct || (option.option_text ?? option.text) === question.correct_answer);
@@ -338,36 +318,11 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       explanation: question.explanation || "",
     };
   });
-  const classStudentCounts: Record<string, number> = {};
-  (allCourses.data || []).forEach(course => {
-    if (course.course_classes?.length) {
-      course.course_classes.forEach(item => {
-        const name = item.class_room_name.replace(/^Kelas\s+/i, "").trim();
-        if (name && typeof item.students_count === "number") {
-          classStudentCounts[name] = Math.max(classStudentCounts[name] || 0, item.students_count);
-        }
-      });
-    } else {
-      const name = courseSingleClassName(course);
-      if (name && typeof course.students_count === "number") {
-        classStudentCounts[name] = Math.max(classStudentCounts[name] || 0, course.students_count);
-      }
-    }
-  });
+  const classStudentCounts = collectCourseClassStudentCounts([...(allCourses.data || []), courseState.course]);
   const currentCourseClass = courseSingleClassName(courseState.course);
-  if (courseState.course?.course_classes?.length) {
-    courseState.course.course_classes.forEach(item => {
-      const name = item.class_room_name.replace(/^Kelas\s+/i, "").trim();
-      if (name && typeof item.students_count === "number") {
-        classStudentCounts[name] = Math.max(classStudentCounts[name] || 0, item.students_count);
-      }
-    });
-  } else if (currentCourseClass && typeof courseState.course?.students_count === "number") {
-    classStudentCounts[currentCourseClass] = Math.max(classStudentCounts[currentCourseClass] || 0, courseState.course.students_count);
-  }
   const availableTeacherClasses = [...new Set([
     ...courseClassNames(courseState.course),
-    ...subject.classes,
+    ...(subject.classes || []),
     ...(allCourses.data || []).flatMap(course => courseClassNames(course)),
   ])];
   const initialTargets = Array.isArray(apiAssessment?.target_classes) && apiAssessment.target_classes.length > 0

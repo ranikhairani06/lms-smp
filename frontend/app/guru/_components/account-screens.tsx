@@ -49,7 +49,9 @@ export function ResultsExport() {
   const selectedSingleCourseId = selectedCourseIds.size === 1
     ? [...selectedCourseIds][0]
     : selectedGroups.length === 1
-      ? subject?.course.course_classes?.find(item => normalizeGroup(item.class_room_name) === selectedGroups[0])?.course_id
+      ? (Array.isArray(subject?.course.course_classes)
+        ? subject.course.course_classes.find(item => normalizeGroup(item?.class_room_name) === selectedGroups[0])?.course_id
+        : undefined)
       : undefined;
   async function handleExportExcel() {
     setExportingExcel(true); setExportError(""); setDownloaded("");
