@@ -2642,8 +2642,6 @@
 .tg-material-table-card .tg-progress .tg-between span:first-child { display: none; }
 .tg-material-table-card .tg-progress .tg-between { justify-content: flex-start; }
 .tg-material-row-actions .tg-button { padding: var(--space-xs) var(--space-sm); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
-.tg-material-check { display: grid; place-items: center; width: var(--space-xl); height: var(--space-xl); color: var(--color-text-secondary); }
-.tg-material-check svg { width: var(--space-lg); height: var(--space-lg); }
 .tg-material-table-card .tg-table-foot { padding-top: var(--space-md); }
 .tg-material-table-card .tg-pages span { display: grid; place-items: center; min-width: var(--space-2xl); height: var(--space-2xl); color: var(--color-text-secondary); background: var(--color-background); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-s); }
 .tg-material-table-card .tg-pages [aria-current] { color: var(--color-surface); background: var(--color-primary); border-color: var(--color-primary); font-weight: var(--font-weight-bold); }

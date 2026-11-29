@@ -155,7 +155,7 @@ export function MaterialList({ subject }: { subject: Subject }) {
           <td><strong>{item.file}</strong><small>{item.date}</small></td>
           <td><div className="tg-material-groups">{availableGroups.map(group => <span key={group}>{group}</span>)}</div></td>
           <td><Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}>{item.status}</Badge></td>
-          <td><div className="tg-material-row-actions"><Action href={`${base}/materi/${item.id}/edit`} secondary>{item.status === "Draf" ? "Edit Konten" : "Edit"}</Action><Button tone="danger" onClick={() => setDeletingId(item.id)}>Hapus</Button>{item.status === "Diterbitkan" && <span className="tg-material-check" aria-label="Telah diterbitkan"><Solar name="clipboard-check" /></span>}</div></td>
+          <td><div className="tg-material-row-actions"><Action href={`${base}/materi/${item.id}/edit`} secondary>{item.status === "Draf" ? "Edit Konten" : "Edit"}</Action><Button tone="danger" onClick={() => setDeletingId(item.id)}>Hapus</Button></div></td>
         </tr>)}
       </Table>
       {deleteMaterial.error && <Notice tone="error">{deleteMaterial.error}</Notice>}
