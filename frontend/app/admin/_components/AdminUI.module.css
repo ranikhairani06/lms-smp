@@ -1398,20 +1398,22 @@
   font-size: var(--text-p16-size);
   line-height: var(--text-p16-line);
 }
-.twoCards:has(+ .toolbar + .tableWrap .capacityBar) .statCard {
-  min-height: calc(var(--space-2xl) + var(--space-2xl) + var(--space-2xl) + var(--space-xl));
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statCard {
+  min-height: calc(var(--space-2xl) * 3 + var(--space-md));
+  padding: var(--space-md);
   background: var(--color-surface);
+  border-radius: var(--radius-l);
 }
-.twoCards:has(+ .toolbar + .tableWrap .capacityBar) .statIcon.tone_primary { color: var(--color-primary); background: var(--color-primary-tint); }
-.twoCards:has(+ .toolbar + .tableWrap .capacityBar) .statIcon.tone_info { color: var(--color-primary); background: var(--color-primary-tint); }
-.twoCards:has(+ .toolbar + .tableWrap .capacityBar) .statValue {
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statIcon.tone_primary { color: var(--color-primary); background: var(--color-primary-tint); }
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statIcon.tone_info { color: var(--color-primary); background: var(--color-primary-tint); }
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statValue {
   color: var(--color-text-primary);
   font-size: var(--text-h4-size);
   line-height: var(--text-h4-line);
   font-weight: var(--font-weight-bold);
 }
-.twoCards:has(+ .toolbar + .tableWrap .capacityBar) .statDetail { color: var(--color-text-secondary); }
-.twoCards:has(+ .toolbar + .tableWrap .capacityBar) .statCard:first-child .statDetail { padding: var(--space-xs) var(--space-sm); background: var(--color-primary-tint); border: 0; border-radius: var(--radius-s); }
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statDetail { color: var(--color-text-secondary); }
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statCard:first-child .statDetail { min-height: 0; padding: var(--space-xs) var(--space-sm); background: var(--color-primary-tint); border: 0; border-radius: var(--radius-s); }
 .toolbar:has(+ .tableWrap .capacityBar) .searchField { background: var(--color-primary-tint); }
 .tableWrap:has(.capacityBar) { border-radius: var(--radius-m); }
 .tableWrap:has(.capacityBar) .dataTable td { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
