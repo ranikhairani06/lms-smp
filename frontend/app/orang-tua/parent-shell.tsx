@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import AppShell from "@/components/lms/shell/AppShell";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import { Solar } from "../siswa/_components/icon";
-import { initials, type AuthUser } from "@/lib/auth-types";
+import { initials } from "@/lib/auth-types";
 import LogoutButton from "@/components/lms/LogoutButton";
 
 const menu = [
@@ -24,9 +24,9 @@ const menu = [
   { label: "Profil", icon: "user-circle", href: "/orang-tua/profil" },
 ];
 
-export default function ParentShell({ children, user }: { children: ReactNode; user: AuthUser }) {
+export default function ParentShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const currentItem = pathname.includes("/hasil-belajar")
     ? menu[2]
@@ -61,33 +61,20 @@ export default function ParentShell({ children, user }: { children: ReactNode; u
         navigation={navigation}
         topbar={{
           title: currentTitle,
-          leadingIcon: <Solar name="hamburger-menu" />,
           rightSlot: <div className="parent-topbar-actions">
-            <div className="parent-notification-wrap">
-              <button
-                className="parent-icon-button"
-                type="button"
-                aria-label="Notifikasi"
-                aria-expanded={notificationOpen}
-                onClick={() => setNotificationOpen((open) => !open)}
-              >
-                <Solar name="bell" />
-              </button>
-              {notificationOpen && (
-                <div className="parent-notification-popover">
-                  <strong>Notifikasi</strong>
-                </div>
-              )}
-            </div>
             <div className="parent-user-chip">
-              <span className="parent-avatar">{initials(user.name)}</span>
+              <span className="parent-avatar">{initials("Orang Tua")}</span>
               <span>
-                <strong>{user.name}</strong>
+                <strong>Orang Tua</strong>
                 <small>Orang Tua / Wali Siswa</small>
               </span>
             </div>
           </div>,
         }}
+        collapsed={collapsed}
+        onToggleCollapse={() => setCollapsed((prev) => !prev)}
+        menuIcon={<Solar name="hamburger-menu" />}
+        collapseBehavior="hide"
         footer={<>LMS SMP Terpadu · Sistem Administrasi &amp; Pembelajaran Terpadu</>}
         mobileNavigation={navigation}
         mobileNavigationLabel="Navigasi orang tua mobile"

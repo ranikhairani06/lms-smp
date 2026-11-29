@@ -1,13 +1,13 @@
 import Link from "next/link";
-import Image from "next/image";
 import { Solar } from "../siswa/_components/icon";
 import { ParentCard } from "./parent-components";
 import { display, getParentDashboard, parentSubjects, studentClass, studentName, studentNisn } from "./parent-api";
 import { requireUser } from "@/lib/backend";
+import { initials } from "@/lib/auth-types";
 import { EmptyState } from "@/components/lms/state";
 
 export default async function ParentDashboard() {
-  const user = await requireUser("parent");
+  await requireUser("parent");
   const data = await getParentDashboard();
   const student = data.student;
   if (!student) return <EmptyState title="Belum ada siswa yang terhubung." description="Hubungi pihak sekolah untuk memeriksa tautan akun siswa." />;
@@ -17,18 +17,17 @@ export default async function ParentDashboard() {
     <div className="parent-dashboard">
       <section className="parent-welcome">
         <div>
-          <h1>Halo, {user.name}!</h1>
+          <h1>Halo, Orang Tua!</h1>
           <p>Pantau perkembangan akademik dan hasil belajar putra/putri Anda. Informasi ini diverifikasi langsung oleh guru.</p>
         </div>
       </section>
 
       <ParentCard className="parent-student-card">
-        <div className="parent-student-photo"><Image src="/orang-tua/student-reference.png" width={100} height={100} alt="Foto siswa pada contoh desain" /></div>
+        <div className="parent-student-photo" aria-hidden="true">{initials(studentName(student))}</div>
         <div className="parent-student-details">
           <h2>{studentName(student)}</h2>
           <p><Solar name="card" /> NISN: <strong>{studentNisn(student)}</strong></p>
           <p><Solar name="square-academic-cap" /> Kelas: <strong>{studentClass(student)}</strong></p>
-          <p><Solar name="user" /> Wali Kelas: <strong>—</strong></p>
         </div>
         <div className="parent-year-chip"><Solar name="calendar" /><span>Tahun Ajaran<strong>—</strong></span></div>
       </ParentCard>

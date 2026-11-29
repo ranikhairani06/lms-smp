@@ -13,6 +13,6 @@ export const metadata = {
 };
 
 export default async function ParentLayout({ children }: { children: ReactNode }) {
-  const user = await requireUser("parent");
-  return <ParentShell user={user}>{children}</ParentShell>;
+  await requireUser("parent");
+  return <ParentShell>{children}</ParentShell>;
 }
