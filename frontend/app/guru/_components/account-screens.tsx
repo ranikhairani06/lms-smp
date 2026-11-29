@@ -10,7 +10,7 @@ import { exportCsv, mean, subjectUrl } from "./data";
 import { useTeacherData } from "./store";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourses, useTeacherResource } from "./useTeacherApi";
-import { courseClassName, displayDate, downloadTeacherGradesExport, formatSemesterName, submissionClassName, submissionStudentName, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
+import { courseAllIds, courseClassNames, displayDate, downloadTeacherGradesExport, formatSemesterName, submissionClassName, submissionStudentName, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
 
 export function ResultsExport() {
   const courses = useTeacherCourses(); const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
@@ -20,11 +20,12 @@ export function ResultsExport() {
   const availableSubjects = (courses.data || []).map(course => ({
     id: String(course.id),
     courseId: course.id,
+    course,
     name: course.name,
     code: course.teaching_assignment?.subject?.code || "—",
   }));
   const subject = availableSubjects.find(item => item.id === subjectId) || availableSubjects[0];
-  const selectedCourseIds = new Set(subject ? [subject.courseId] : []);
+  const selectedCourseIds = new Set(subject ? courseAllIds(subject.course) : []);
   const reportRows = (gradeReport.data?.submissions || []).filter(item => !selectedCourseIds.size || (item.course_id !== null && selectedCourseIds.has(item.course_id)));
   const normalizeGroup = (name?: string | null) => name?.replace(/^Kelas\s+/i, "").trim() || "";
   const availableGroups = [...new Set(reportRows.map(item => normalizeGroup(item.class_room_name)).filter(group => Boolean(group) && group !== "Tanpa Rombel"))];
@@ -45,7 +46,11 @@ export function ResultsExport() {
   const selectedClassRoomId = selectedGroups.length === 1
     ? gradeReport.data?.recap_by_class.find(recap => normalizeGroup(recap.class_room_name) === selectedGroups[0])?.class_room_id ?? undefined
     : undefined;
-  const selectedSingleCourseId = selectedCourseIds.size === 1 ? [...selectedCourseIds][0] : undefined;
+  const selectedSingleCourseId = selectedCourseIds.size === 1
+    ? [...selectedCourseIds][0]
+    : selectedGroups.length === 1
+      ? subject?.course.course_classes?.find(item => normalizeGroup(item.class_room_name) === selectedGroups[0])?.course_id
+      : undefined;
   async function handleExportExcel() {
     setExportingExcel(true); setExportError(""); setDownloaded("");
     try {
@@ -71,7 +76,8 @@ export function Notifications() {
       : [];
   const alertItems = alerts.map((alert, index) => ({ id: `alert-${index}`, title: alert, description: "Perlu ditindaklanjuti di menu penilaian", time: "Hari ini", status: "Perlu Dinilai", tone: "warning", icon: "info-circle", href: "/guru", action: "Lihat Detail", day: "Hari Ini" }));
   const submissionItems = (submissions.data || []).map(item => {
-    const course = item.course || item.assessment?.section?.course || courses.data?.find(value => value.id === item.assessment?.course?.id);
+    const assessmentCourseId = item.assessment?.course?.id;
+    const course = item.course || item.assessment?.section?.course || courses.data?.find(value => value.id === assessmentCourseId || (typeof assessmentCourseId === "number" && courseAllIds(value).includes(assessmentCourseId)));
     const date = item.created_at ? new Date(item.created_at) : undefined;
     const now = new Date(); const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
     const dateKey = date && !Number.isNaN(date.getTime()) ? date.toDateString() : "—";
@@ -97,10 +103,13 @@ export function TeacherProfile({ user }: { user: AuthUser }) {
   }, [router]);
   const fields = [["Nama Lengkap & Gelar", profile.name], ["NIP", profile.teacher?.employee_no || profile.username], ["Email Sekolah", profile.email || "—"], ["Nomor Telepon / WhatsApp", profile.teacher?.phone || "—"]];
   const assignmentRows = (courses.data || []).map(course => {
-    const classFromCourse = courseClassName(course);
+    const courseIdSet = new Set(courseAllIds(course));
     const groups = [...new Set([
-      ...(classFromCourse ? [classFromCourse] : []),
-      ...(submissions.data || []).filter(item => (item.course?.id || item.assessment?.section?.course?.id || item.assessment?.course?.id) === course.id).map(submissionClassName).filter(Boolean),
+      ...courseClassNames(course),
+      ...(submissions.data || []).filter(item => {
+        const cid = item.course?.id || item.assessment?.section?.course?.id || item.assessment?.course?.id;
+        return typeof cid === "number" && courseIdSet.has(cid);
+      }).map(submissionClassName).filter(Boolean),
     ])];
     return { id: course.id, subjectId: String(course.id), name: course.name, code: course.teaching_assignment?.subject?.code || "—", groups, students: course.students_count, sessions: null as number | null };
   });

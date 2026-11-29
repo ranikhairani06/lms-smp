@@ -6,7 +6,7 @@ import { Card, Heading, Badge, Stats, Action, Button, Dialog, Notice } from "./u
 import { subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseClassName, displayDate, formatAcademicPeriod, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherDashboardData, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
+import { courseAllIds, courseClassName, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, formatAcademicPeriod, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherDashboardData, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
 import { apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
@@ -24,7 +24,7 @@ export default function Dashboard({ name }: { name: string }) {
     await dashboard.reload();
   });
 
-  const courseIdsKey = (dashboard.data?.courses || []).map(course => course.id).sort((a, b) => a - b).join(",");
+  const courseIdsKey = [...new Set((dashboard.data?.courses || []).flatMap(course => courseAllIds(course)))].sort((a, b) => a - b).join(",");
   useEffect(() => {
     const ids = courseIdsKey ? courseIdsKey.split(",").map(Number).filter(Boolean) : [];
     let active = true;
@@ -40,7 +40,7 @@ export default function Dashboard({ name }: { name: string }) {
   const base = courses[0] ? subjectUrl(String(courses[0].id)) : "/guru/mata-pelajaran";
   const assessmentsIndexHref = courses[0] ? `${subjectUrl(String(courses[0].id))}/asesmen` : "/guru/mata-pelajaran";
   const courseCount = dashboard.data?.courses?.length;
-  const courseClassIds = new Set(courses.map(course => course.class_room?.id ?? course.class_room_id).filter((id): id is number => typeof id === "number"));
+  const courseClassIds = new Set(courses.flatMap(course => courseClassRoomIds(course)));
   const reportClasses = (gradeReport.data?.recap_by_class || []).filter(recap => recap.class_room_name && recap.class_room_name !== "Tanpa Rombel");
   const classCount = courseClassIds.size > 0 ? courseClassIds.size : reportClasses.length > 0 ? reportClasses.length : undefined;
   const gradingCount = Array.isArray(dashboard.data?.need_grading)
@@ -52,11 +52,12 @@ export default function Dashboard({ name }: { name: string }) {
   };
 
   const allAssessments = courseDetails.flatMap(course => {
-    const summaryCourse = courses.find(item => item.id === course.id) || course;
-    const studentsCount = summaryCourse.students_count ?? course.students_count ?? 0;
-    const courseBase = subjectPathForCourse(summaryCourse);
+    const summaryCourse = courses.find(item => item.id === course.id || courseAllIds(item).includes(course.id)) || course;
+    const singleClass = courseSingleClassName(course);
+    const studentsCount = course.students_count ?? courseStudentsCountForClass(summaryCourse, singleClass) ?? summaryCourse.students_count ?? 0;
+    const courseBase = subjectPathForCourse(course);
     return (course.sections || []).flatMap(section =>
-      (section.assessments || []).map(assessment => ({ assessment, course: summaryCourse, studentsCount, courseBase })),
+      (section.assessments || []).map(assessment => ({ assessment, course: summaryCourse, detailCourse: course, studentsCount, courseBase })),
     );
   });
 
@@ -64,14 +65,14 @@ export default function Dashboard({ name }: { name: string }) {
   const activeAssessments = allAssessments
     .filter(({ assessment }) => assessment.is_published)
     .slice(0, 5)
-    .map(({ assessment, course, studentsCount, courseBase }) => {
+    .map(({ assessment, course, detailCourse, studentsCount, courseBase }) => {
       const count = submissionRows.filter(item => item.assessment?.id === assessment.id).length;
       const percent = studentsCount > 0 ? Math.min(100, Math.round(count / studentsCount * 100)) : 0;
       return {
         id: assessment.id,
         assessment,
         name: assessment.title,
-        group: courseClassName(course) || `K${assessment.target_grade}`,
+        group: courseSingleClassName(detailCourse) || courseClassName(course) || `K${assessment.target_grade}`,
         subject: course.teaching_assignment?.subject?.code ? `${course.teaching_assignment.subject.code} · ${course.name}` : course.name,
         percent,
         count: studentsCount > 0 ? `${count} / ${studentsCount} Siswa` : `${count} Pengumpulan`,
@@ -86,7 +87,8 @@ export default function Dashboard({ name }: { name: string }) {
     .forEach(item => {
       const assessmentId = item.assessment?.id;
       if (!assessmentId) return;
-      const course = item.course || item.assessment?.section?.course || courses.find(c => c.id === item.assessment?.course?.id);
+      const courseId = item.assessment?.course?.id;
+      const course = item.course || item.assessment?.section?.course || courses.find(c => c.id === courseId || (typeof courseId === "number" && courseAllIds(c).includes(courseId)));
       const courseBase = subjectPathForCourse(course);
       const existing = pendingMap.get(assessmentId);
       if (existing) {
@@ -178,7 +180,7 @@ export default function Dashboard({ name }: { name: string }) {
           <div className="tg-subcard tg-soft tg-exam">
             <h3><span className="tg-exam-icon"><Solar name="documents" /></span>{nextExam?.assessment.title || "—"}</h3>
             <p className="tg-small"><span><Solar name="calendar" />{displayDate(nextExam?.assessment.start_at || nextExam?.assessment.end_at)}</span><span><Solar name="clock-circle" />Durasi: {nextExam ? `${nextExam.assessment.duration_minutes} Menit` : "—"}</span></p>
-            <div className="tg-exam-classes"><span>Rombongan Belajar Peserta:</span><div>{nextExam ? (courseClassName(nextExam.course) ? `Kelas ${courseClassName(nextExam.course)}` : `Kelas ${nextExam.assessment.target_grade}`) : "—"}</div></div>
+            <div className="tg-exam-classes"><span>Rombongan Belajar Peserta:</span><div>{nextExam ? ((courseSingleClassName(nextExam.detailCourse) || courseClassName(nextExam.course)) ? `Kelas ${courseSingleClassName(nextExam.detailCourse) || courseClassName(nextExam.course)}` : `Kelas ${nextExam.assessment.target_grade}`) : "—"}</div></div>
           </div>
           <div className="tg-divider"><Action href={nextExam ? `${nextExam.courseBase}/asesmen/${nextExam.assessment.id}/edit` : courses[0] ? `${base}/asesmen/baru` : "/guru/mata-pelajaran"} secondary><Solar name="settings" />Kelola Ujian</Action></div>
         </Card>
