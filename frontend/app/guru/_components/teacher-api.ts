@@ -78,8 +78,32 @@ export type TeacherCoursesResponse = {
   academic_year?: TeacherAcademicYear | null;
   semester?: TeacherSemester | null;
 };
+export type TeacherScheduledExam = {
+  id: number;
+  title: string;
+  description?: string | null;
+  assessment_type?: string;
+  is_exam?: boolean;
+  is_published?: boolean;
+  target_grade?: number | null;
+  duration_minutes?: number | null;
+  start_at?: string | null;
+  end_at?: string | null;
+  status?: "upcoming" | "ongoing" | "ended" | "draft" | string;
+  status_label?: string | null;
+  questions_count?: number;
+  course_id?: number | null;
+  course_name?: string | null;
+  section_id?: number | null;
+  section_title?: string | null;
+  subject?: { id: number; code?: string; name?: string } | null;
+  class_room?: TeacherClassRoom | null;
+  class_rooms?: TeacherClassRoom[];
+  class_room_names?: string | null;
+};
 export type TeacherDashboardData = {
   courses?: TeacherCourse[];
+  scheduled_exams?: TeacherScheduledExam[];
   need_grading?: unknown;
   alerts?: unknown[] | { submissions_need_grading?: number };
   academic_year?: TeacherAcademicYear | null;

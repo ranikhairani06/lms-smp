@@ -6,7 +6,7 @@ import { Card, Heading, Badge, Stats, Action, Button, Dialog, Notice } from "./u
 import { subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseAllIds, courseClassName, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, formatAcademicPeriod, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherDashboardData, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
+import { courseAllIds, courseClassName, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, formatAcademicPeriod, normalizeClassLabel, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherDashboardData, type TeacherGradeReport, type TeacherScheduledExam, type TeacherSubmission } from "./teacher-api";
 import { apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
@@ -104,10 +104,35 @@ export default function Dashboard({ name }: { name: string }) {
     });
   const pendingAssessments = [...pendingMap.values()].slice(0, 5);
 
-  const scheduledExams = allAssessments
-    .filter(({ assessment }) => assessment.is_exam || ["midterm", "final", "daily_exam"].includes(assessment.assessment_type))
-    .sort((a, b) => (a.assessment.start_at || a.assessment.end_at || "").localeCompare(b.assessment.start_at || b.assessment.end_at || ""));
+  const scheduledExams = Array.isArray(dashboard.data?.scheduled_exams) ? dashboard.data.scheduled_exams : [];
   const nextExam = scheduledExams[0];
+  const otherScheduledExams = scheduledExams.slice(1, 4);
+
+  const examStatusTone = (exam?: TeacherScheduledExam) => {
+    const status = (exam?.status || "").toLowerCase();
+    const label = (exam?.status_label || "").toLowerCase();
+    if (status === "ongoing" || label === "berlangsung") return "success";
+    if (status === "ended" || label === "selesai") return "muted";
+    if (status === "draft" || label === "draft" || label === "draf") return "warning";
+    return "info";
+  };
+
+  const examClassNames = (exam?: TeacherScheduledExam): string[] => {
+    if (!exam) return [];
+    if (Array.isArray(exam.class_rooms) && exam.class_rooms.length > 0) {
+      const names = [...new Set(exam.class_rooms.map(room => normalizeClassLabel(room?.name)).filter(Boolean))];
+      if (names.length > 0) return names;
+    }
+    if (typeof exam.class_room_names === "string" && exam.class_room_names.trim()) {
+      const names = [...new Set(exam.class_room_names.split(",").map(part => normalizeClassLabel(part)).filter(Boolean))];
+      if (names.length > 0) return names;
+    }
+    const single = normalizeClassLabel(exam.class_room?.name);
+    if (single) return [single];
+    return exam.target_grade ? [`Kelas ${exam.target_grade}`] : [];
+  };
+  const nextExamClasses = examClassNames(nextExam);
+  const nextExamSubject = nextExam?.subject?.name || nextExam?.course_name || "";
 
   async function confirmCloseAssessment() {
     if (!closing) return;
@@ -176,13 +201,45 @@ export default function Dashboard({ name }: { name: string }) {
       </div>
 
       <aside className="tg-stack">
-        <Card title="Ujian Terjadwal" action={<Badge tone="info">Terjadwal</Badge>}>
-          <div className="tg-subcard tg-soft tg-exam">
-            <h3><span className="tg-exam-icon"><Solar name="documents" /></span>{nextExam?.assessment.title || "—"}</h3>
-            <p className="tg-small"><span><Solar name="calendar" />{displayDate(nextExam?.assessment.start_at || nextExam?.assessment.end_at)}</span><span><Solar name="clock-circle" />Durasi: {nextExam ? `${nextExam.assessment.duration_minutes} Menit` : "—"}</span></p>
-            <div className="tg-exam-classes"><span>Rombongan Belajar Peserta:</span><div>{nextExam ? ((courseSingleClassName(nextExam.detailCourse) || courseClassName(nextExam.course)) ? `Kelas ${courseSingleClassName(nextExam.detailCourse) || courseClassName(nextExam.course)}` : `Kelas ${nextExam.assessment.target_grade}`) : "—"}</div></div>
+        <Card title="Ujian Terjadwal" action={<Badge tone={nextExam ? examStatusTone(nextExam) : "muted"}>{nextExam?.status_label || "Terjadwal"}</Badge>}>
+          {nextExam ? (
+            <div className="tg-stack">
+              <div className="tg-subcard tg-soft tg-exam">
+                <h3><span className="tg-exam-icon"><Solar name="documents" /></span>{nextExam.title}</h3>
+                {nextExamSubject && <p className="tg-small">{nextExamSubject}</p>}
+                <p className="tg-small">
+                  <span><Solar name="calendar" />{displayDate(nextExam.start_at || nextExam.end_at)}</span>
+                  <span><Solar name="clock-circle" />Durasi: {typeof nextExam.duration_minutes === "number" ? `${nextExam.duration_minutes} menit` : "—"}</span>
+                </p>
+                <div className="tg-exam-classes">
+                  <span>Rombongan Belajar Peserta:</span>
+                  <div className="tg-inline" style={{ flexWrap: "wrap", gap: "var(--space-xs)" }}>
+                    {nextExamClasses.length > 0 ? nextExamClasses.map(group => <Badge key={group}>{group}</Badge>) : "—"}
+                  </div>
+                </div>
+              </div>
+              {otherScheduledExams.length > 0 && (
+                <div className="tg-stack">
+                  {otherScheduledExams.map(exam => (
+                    <Link key={exam.id} href={exam.course_id ? subjectUrl(String(exam.course_id)) : "/guru/mata-pelajaran"} className="tg-subcard tg-between">
+                      <div>
+                        <strong>{exam.title}</strong>
+                        <p className="tg-small">{displayDate(exam.start_at || exam.end_at)}</p>
+                      </div>
+                      <Badge tone={examStatusTone(exam)}>{exam.status_label || "Terjadwal"}</Badge>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="tg-small">{dashboard.loading ? "Memuat jadwal ujian..." : "Belum ada ujian terjadwal."}</p>
+          )}
+          <div className="tg-divider">
+            <Action href={nextExam?.course_id ? subjectUrl(String(nextExam.course_id)) : "/guru/mata-pelajaran"} secondary>
+              <Solar name="settings" />Kelola Ujian
+            </Action>
           </div>
-          <div className="tg-divider"><Action href={nextExam ? `${nextExam.courseBase}/asesmen/${nextExam.assessment.id}/edit` : courses[0] ? `${base}/asesmen/baru` : "/guru/mata-pelajaran"} secondary><Solar name="settings" />Kelola Ujian</Action></div>
         </Card>
       </aside>
     </div>
