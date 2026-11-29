@@ -3,15 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Card, Heading, Badge, Stats, Action, Button, Dialog, Notice } from "./ui";
-import { subjectUrl, classUrl } from "./data";
+import { subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { displayDate, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
 import { apiRequest } from "@/lib/api";
 
 type DashboardData = { courses?: TeacherCourse[]; need_grading?: unknown; alerts?: unknown };
-
-const classSchedule: { group: string; subject: string; students: number; time: string; room: string }[] = [];
 
 export default function Dashboard({ name }: { name: string }) {
   const dashboard = useTeacherResource<DashboardData>("dashboard");
@@ -128,7 +126,7 @@ export default function Dashboard({ name }: { name: string }) {
   }
 
   return <div className="tg-dashboard">
-    <Heading hero title={`Selamat datang, ${name}!`} description="Kelola pembelajaran dan asesmen siswa" action={<Badge><Solar name="calendar" />Tahun Ajaran — {"\u2022"} Semester —</Badge>} />
+    <Heading hero title={`Selamat datang, ${name}!`} description="Kelola pembelajaran dan asesmen siswa" />
 
     <Stats items={[
       { label: "Mata Pelajaran Diampu", value: courseCount ?? "—", note: "", icon: "book-2" },
@@ -174,13 +172,6 @@ export default function Dashboard({ name }: { name: string }) {
       </div>
 
       <aside className="tg-stack">
-        <Card title="Jadwal Kelas yang Diampu">
-          {classSchedule.map(item => <Link className="tg-subcard tg-schedule" href={classUrl(item.group)} key={item.group}>
-            <div className="tg-between"><h3>Kelas {item.group} · {item.subject}</h3><Badge>{item.students} Siswa</Badge></div>
-            <div className="tg-between tg-small"><span><Solar name="clock-circle" />{item.time}</span><span>{item.room}</span></div>
-          </Link>)}
-        </Card>
-
         <Card title="Ujian Terjadwal" action={<Badge tone="info">Terjadwal</Badge>}>
           <div className="tg-subcard tg-soft tg-exam">
             <h3><span className="tg-exam-icon"><Solar name="documents" /></span>{nextExam?.assessment.title || "—"}</h3>
