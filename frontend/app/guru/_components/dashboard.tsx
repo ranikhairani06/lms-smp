@@ -1,43 +1,142 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, Heading, Badge, Stats, Action, Button, Dialog, Notice } from "./ui";
-import { subjectUrl, classUrl } from "./data";
-import { useTeacherData } from "./store";
+import { subjects, subjectUrl, classUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
-import { useTeacherResource } from "./useTeacherApi";
-import type { TeacherCourse } from "./teacher-api";
+import { useTeacherMutation, useTeacherResource } from "./useTeacherApi";
+import { courseForSubject, displayDate, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherGradeReport, type TeacherSubmission } from "./teacher-api";
+import { apiRequest } from "@/lib/api";
 
-type DashboardData = { courses?: TeacherCourse[]; need_grading?: unknown; alerts?: unknown[] };
-
-const activeAssessments: { id: string; name: string; group: string; subject: string; percent: number; count: string; deadline: string }[] = [];
-
-const pendingAssessments: { title: string; files: number }[] = [];
+type DashboardData = { courses?: TeacherCourse[]; need_grading?: unknown; alerts?: unknown };
 
 const classSchedule: { group: string; subject: string; students: number; time: string; room: string }[] = [];
 
 export default function Dashboard({ name }: { name: string }) {
-  const { data, save } = useTeacherData();
   const dashboard = useTeacherResource<DashboardData>("dashboard");
-  const [closing, setClosing] = useState<string | null>(null);
+  const submissions = useTeacherResource<TeacherSubmission[]>("submissions");
+  const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
+  const [courseDetails, setCourseDetails] = useState<TeacherCourse[]>([]);
+  const [closing, setClosing] = useState<{ id: number; assessment: TeacherAssessment } | null>(null);
   const [message, setMessage] = useState("");
+  const closeMutation = useTeacherMutation("PUT", "assessments/0", async () => {
+    setMessage("Asesmen berhasil ditutup.");
+    setClosing(null);
+    await dashboard.reload();
+  });
+
+  const courseIdsKey = (dashboard.data?.courses || []).map(course => course.id).sort((a, b) => a - b).join(",");
+  useEffect(() => {
+    const ids = courseIdsKey ? courseIdsKey.split(",").map(Number).filter(Boolean) : [];
+    let active = true;
+    void Promise.all(
+      ids.map(async id => unwrapData<TeacherCourse>(await apiRequest<unknown>(`teacher/courses/${id}`))),
+    ).then(results => {
+      if (active) setCourseDetails(results);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [courseIdsKey]);
+
   const base = subjectUrl();
+  const courses = dashboard.data?.courses || [];
   const courseCount = dashboard.data?.courses?.length;
+  const courseClassIds = new Set(courses.map(course => course.class_room_id).filter((id): id is number => typeof id === "number"));
+  const reportClasses = (gradeReport.data?.recap_by_class || []).filter(recap => recap.class_room_name && recap.class_room_name !== "Tanpa Rombel");
+  const classCount = courseClassIds.size > 0 ? courseClassIds.size : reportClasses.length > 0 ? reportClasses.length : undefined;
   const gradingCount = Array.isArray(dashboard.data?.need_grading)
     ? dashboard.data.need_grading.length
     : typeof dashboard.data?.need_grading === "number" ? dashboard.data.need_grading : undefined;
+
+  const subjectPathForCourse = (course?: TeacherCourse) => {
+    const matched = course ? subjects.find(item => courseForSubject([course], item)) : undefined;
+    return matched ? subjectUrl(matched.id) : base;
+  };
+
+  const allAssessments = courseDetails.flatMap(course => {
+    const summaryCourse = courses.find(item => item.id === course.id) || course;
+    const studentsCount = summaryCourse.students_count ?? course.students_count ?? 0;
+    const courseBase = subjectPathForCourse(summaryCourse);
+    return (course.sections || []).flatMap(section =>
+      (section.assessments || []).map(assessment => ({ assessment, course: summaryCourse, studentsCount, courseBase })),
+    );
+  });
+
+  const submissionRows = submissions.data || [];
+  const activeAssessments = allAssessments
+    .filter(({ assessment }) => assessment.is_published)
+    .slice(0, 5)
+    .map(({ assessment, course, studentsCount, courseBase }) => {
+      const count = submissionRows.filter(item => item.assessment?.id === assessment.id).length;
+      const percent = studentsCount > 0 ? Math.min(100, Math.round(count / studentsCount * 100)) : 0;
+      return {
+        id: assessment.id,
+        assessment,
+        name: assessment.title,
+        group: `K${assessment.target_grade}`,
+        subject: course.name,
+        percent,
+        count: studentsCount > 0 ? `${count} / ${studentsCount} Siswa` : `${count} Pengumpulan`,
+        deadline: displayDate(assessment.end_at),
+        href: `${courseBase}/asesmen/${assessment.id}/pengumpulan`,
+      };
+    });
+
+  const pendingMap = new Map<number, { id: number; title: string; files: number; href: string }>();
+  submissionRows
+    .filter(item => item.status === "submitted" || typeof item.score !== "number")
+    .forEach(item => {
+      const assessmentId = item.assessment?.id;
+      if (!assessmentId) return;
+      const course = item.course || item.assessment?.section?.course || courses.find(c => c.id === item.assessment?.course?.id);
+      const courseBase = subjectPathForCourse(course);
+      const existing = pendingMap.get(assessmentId);
+      if (existing) {
+        existing.files += 1;
+      } else {
+        pendingMap.set(assessmentId, {
+          id: assessmentId,
+          title: item.assessment?.title || `Asesmen #${assessmentId}`,
+          files: 1,
+          href: `${courseBase}/asesmen/${assessmentId}/pengumpulan`,
+        });
+      }
+    });
+  const pendingAssessments = [...pendingMap.values()].slice(0, 5);
+
+  const scheduledExams = allAssessments
+    .filter(({ assessment }) => assessment.is_exam || ["midterm", "final", "daily_exam"].includes(assessment.assessment_type))
+    .sort((a, b) => (a.assessment.start_at || a.assessment.end_at || "").localeCompare(b.assessment.start_at || b.assessment.end_at || ""));
+  const nextExam = scheduledExams[0];
+
+  async function confirmCloseAssessment() {
+    if (!closing) return;
+    const { id, assessment } = closing;
+    await closeMutation.run({
+      title: assessment.title,
+      description: assessment.description ?? null,
+      assessment_type: assessment.assessment_type,
+      target_grade: assessment.target_grade,
+      is_exam: Boolean(assessment.is_exam),
+      is_published: false,
+      duration_minutes: assessment.duration_minutes,
+      start_at: assessment.start_at ?? null,
+      end_at: assessment.end_at,
+      maximum_attempt: assessment.maximum_attempt ?? 1,
+      passing_score: assessment.passing_score ?? null,
+    }, `assessments/${id}`);
+  }
 
   return <div className="tg-dashboard">
     <Heading hero title={`Selamat datang, ${name}!`} description="Kelola pembelajaran dan asesmen siswa" action={<Badge><Solar name="calendar" />Tahun Ajaran — {"\u2022"} Semester —</Badge>} />
 
     <Stats items={[
       { label: "Mata Pelajaran Diampu", value: courseCount ?? "—", note: "", icon: "book-2" },
-      { label: "Total Kelas Diampu", value: "—", note: "", icon: "users-group-rounded" },
+      { label: "Total Kelas Diampu", value: classCount ?? "—", note: "", icon: "users-group-rounded" },
       { label: "Perlu Dinilai", value: gradingCount ?? "—", note: "", icon: "clipboard-text", warning: true },
     ]} />
 
-    {(dashboard.loading || dashboard.error || message) && <Notice tone={dashboard.error ? "error" : "info"}>{dashboard.error || message || "Memuat data dashboard..."}</Notice>}
+    {(dashboard.loading || dashboard.error || closeMutation.error || message) && <Notice tone={dashboard.error || closeMutation.error ? "error" : "info"}>{dashboard.error || closeMutation.error || message || "Memuat data dashboard..."}</Notice>}
 
     <div className="tg-columns">
       <div className="tg-stack">
@@ -48,7 +147,7 @@ export default function Dashboard({ name }: { name: string }) {
                 <span className="tg-class-tile">{item.group}</span>
                 <div><h3>{item.name}</h3><p className="tg-small">{item.subject}</p></div>
               </div>
-              <Badge tone={item.id === "aljabar" ? "error" : "warning"}><Solar name="clock-circle" />Batas: {item.deadline}</Badge>
+              <Badge tone="warning"><Solar name="clock-circle" />Batas: {item.deadline}</Badge>
             </div>
             <div className="tg-progress">
               <div className="tg-between tg-small"><span>Progres Pengumpulan</span><strong>{item.count}</strong></div>
@@ -57,18 +156,20 @@ export default function Dashboard({ name }: { name: string }) {
               </div>
             </div>
             <div className="tg-actions tg-assessment-actions">
-              <Action href={`${base}/asesmen/tugas-01/pengumpulan`} secondary><Solar name="eye" />Pantau</Action>
-              <Button tone="danger" disabled={data.closed.includes(item.id)} onClick={() => setClosing(item.id)}>Tutup</Button>
+              <Action href={item.href} secondary><Solar name="eye" />Pantau</Action>
+              <Button tone="danger" onClick={() => setClosing({ id: item.id, assessment: item.assessment })}>Tutup</Button>
             </div>
           </div>)}
+          {!activeAssessments.length && !dashboard.loading && <p className="tg-small">Belum ada asesmen atau kuis aktif.</p>}
         </Card>
 
         <Card title="Menunggu Penilaian" action={<Link className="tg-link" href={`${base}/asesmen`}>Lihat Semua <Solar name="arrow-right" /></Link>}>
-          {pendingAssessments.map((item, index) => <div className="tg-subcard tg-pending" key={item.title}>
+          {pendingAssessments.map((item, index) => <div className="tg-subcard tg-pending" key={item.id}>
             <span className={`tg-pending-icon tg-pending-icon-${index}`}><Solar name={index === 0 ? "clipboard-check" : "pen-new-square"} /></span>
             <div className="tg-pending-copy"><h3>{item.title}</h3><p className="tg-small"><Solar name="document-text" />{item.files} berkas</p></div>
-            <Action href={`${base}/asesmen/tugas-01/pengumpulan`}>Nilai Sekarang <Solar name="arrow-right" /></Action>
+            <Action href={item.href}>Nilai Sekarang <Solar name="arrow-right" /></Action>
           </div>)}
+          {!pendingAssessments.length && !submissions.loading && <p className="tg-small">Tidak ada pengumpulan yang menunggu penilaian.</p>}
         </Card>
       </div>
 
@@ -82,15 +183,15 @@ export default function Dashboard({ name }: { name: string }) {
 
         <Card title="Ujian Terjadwal" action={<Badge tone="info">Terjadwal</Badge>}>
           <div className="tg-subcard tg-soft tg-exam">
-            <h3><span className="tg-exam-icon"><Solar name="documents" /></span>—</h3>
-            <p className="tg-small"><span><Solar name="calendar" />—</span><span><Solar name="clock-circle" />Durasi: —</span></p>
-            <div className="tg-exam-classes"><span>Rombongan Belajar Peserta:</span><div>—</div></div>
+            <h3><span className="tg-exam-icon"><Solar name="documents" /></span>{nextExam?.assessment.title || "—"}</h3>
+            <p className="tg-small"><span><Solar name="calendar" />{displayDate(nextExam?.assessment.start_at || nextExam?.assessment.end_at)}</span><span><Solar name="clock-circle" />Durasi: {nextExam ? `${nextExam.assessment.duration_minutes} Menit` : "—"}</span></p>
+            <div className="tg-exam-classes"><span>Rombongan Belajar Peserta:</span><div>{nextExam ? `Kelas ${nextExam.assessment.target_grade}` : "—"}</div></div>
           </div>
-          <div className="tg-divider"><Action href={`${base}/asesmen/baru`} secondary><Solar name="settings" />Kelola Ujian</Action></div>
+          <div className="tg-divider"><Action href={nextExam ? `${nextExam.courseBase}/asesmen/${nextExam.assessment.id}/edit` : `${base}/asesmen/baru`} secondary><Solar name="settings" />Kelola Ujian</Action></div>
         </Card>
       </aside>
     </div>
 
-    {closing && <Dialog title="Tutup asesmen ini?" onClose={() => setClosing(null)}><p>Status asesmen pada pratinjau akan berubah menjadi ditutup.</p><div className="tg-actions"><Button tone="outline" onClick={() => setClosing(null)}>Batal</Button><Button onClick={() => { try { save({ closed: [...data.closed, closing] }); setMessage("Asesmen ditutup pada pratinjau ini."); setClosing(null); } catch { setMessage("Perubahan belum tersimpan. Penyimpanan browser tidak tersedia."); } }}>Tutup Asesmen</Button></div></Dialog>}
+    {closing && <Dialog title="Tutup asesmen ini?" onClose={() => setClosing(null)}><p>Asesmen <strong>{closing.assessment.title}</strong> akan diubah statusnya menjadi tidak diterbitkan (ditutup).</p><div className="tg-actions"><Button tone="outline" onClick={() => setClosing(null)}>Batal</Button><Button tone="danger" disabled={closeMutation.loading} onClick={() => void confirmCloseAssessment()}>{closeMutation.loading ? "Menutup..." : "Tutup Asesmen"}</Button></div></Dialog>}
   </div>;
 }

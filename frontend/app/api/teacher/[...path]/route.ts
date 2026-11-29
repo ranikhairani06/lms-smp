@@ -4,18 +4,25 @@ import { BackendError, backendFetch, SESSION_COOKIE, sessionToken } from "@/lib/
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES } from "@/lib/uploadLimits";
 
 type Context = { params: Promise<{ path: string[] }> };
-type Endpoint = { pattern: RegExp; methods: string[]; upload?: boolean };
+type Endpoint = { pattern: RegExp; methods: string[]; upload?: boolean; optionalUpload?: boolean };
 
 const endpoints: Endpoint[] = [
   { pattern: /^dashboard$/, methods: ["GET"] },
   { pattern: /^courses$/, methods: ["GET", "POST"] },
-  { pattern: /^courses\/\d+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^courses\/\d+$/, methods: ["GET", "PUT", "PATCH", "DELETE"] },
+  { pattern: /^courses\/\d+\/progress$/, methods: ["GET"] },
   { pattern: /^courses\/\d+\/sections$/, methods: ["POST"] },
+  { pattern: /^sections\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
   { pattern: /^sections\/\d+\/materials$/, methods: ["POST"], upload: true },
+  { pattern: /^materials\/\d+$/, methods: ["PUT", "PATCH", "DELETE"], optionalUpload: true },
   { pattern: /^sections\/\d+\/assessments$/, methods: ["POST"] },
+  { pattern: /^assessments\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
   { pattern: /^assessments\/\d+\/questions$/, methods: ["POST"] },
+  { pattern: /^questions\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
   { pattern: /^submissions$/, methods: ["GET"] },
   { pattern: /^submissions\/\d+\/grade$/, methods: ["POST"] },
+  { pattern: /^grades\/report$/, methods: ["GET"] },
+  { pattern: /^grades\/export$/, methods: ["GET"] },
 ];
 
 const noStore = { "Cache-Control": "no-store" };
@@ -54,11 +61,13 @@ async function handle(request: NextRequest, context: Context) {
   if (!token) return jsonError("Sesi Anda telah berakhir. Silakan masuk kembali.", 401);
 
   let body: BodyInit | undefined;
+  let upstreamMethod = request.method;
   const headers = new Headers();
-  if (route.upload) {
+  const contentType = request.headers.get("content-type")?.toLowerCase() || "";
+  const isMultipartRequest = route.upload || (route.optionalUpload && request.method !== "GET" && request.method !== "DELETE" && contentType.startsWith("multipart/form-data"));
+  if (isMultipartRequest) {
     const contentLength = Number(request.headers.get("content-length") || 0);
     if (contentLength > MAX_UPLOAD_FILE_SIZE_BYTES + 64 * 1024) return jsonError("File terlalu besar untuk diunggah", 413);
-    const contentType = request.headers.get("content-type")?.toLowerCase() || "";
     if (!contentType.startsWith("multipart/form-data")) return jsonError("Pilih berkas materi yang valid.", 422);
     try {
       const form = await request.formData();
@@ -68,12 +77,16 @@ async function handle(request: NextRequest, context: Context) {
         if (!isAllowedUploadExtension(file.name, "teacherMaterial")) return jsonError("Format berkas tidak didukung.", 422);
         if (file.size > MAX_UPLOAD_FILE_SIZE_BYTES) return jsonError("File terlalu besar untuk diunggah", 413);
       }
+      if (request.method === "PUT" || request.method === "PATCH") {
+        form.set("_method", request.method);
+        upstreamMethod = "POST";
+      }
       body = form;
     } catch {
       return jsonError("Berkas materi tidak dapat dibaca.", 400);
     }
   } else if (request.method !== "GET" && request.method !== "DELETE") {
-    if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
+    if (!contentType.includes("application/json")) {
       return jsonError("Gunakan format JSON.", 415);
     }
     try {
@@ -88,12 +101,20 @@ async function handle(request: NextRequest, context: Context) {
 
   try {
     const response = await backendFetch(`teacher/${endpoint}${request.nextUrl.search}`, {
-      method: request.method,
+      method: upstreamMethod,
       headers,
       ...(body === undefined ? {} : { body }),
     }, token);
     if (response.status === 204) return new NextResponse(null, { status: 204, headers: noStore });
     if (response.status >= 500) return jsonError("Backend mengalami gangguan. Silakan coba lagi.", 502);
+    if (endpoint === "grades/export" && response.ok) {
+      const exportHeaders = new Headers(noStore);
+      const exportType = response.headers.get("content-type");
+      const exportDisposition = response.headers.get("content-disposition");
+      if (exportType) exportHeaders.set("Content-Type", exportType);
+      if (exportDisposition) exportHeaders.set("Content-Disposition", exportDisposition);
+      return new NextResponse(response.body, { status: response.status, headers: exportHeaders });
+    }
     const responseBody = await response.text();
     if (response.status === 401) (await cookies()).delete(SESSION_COOKIE);
     return new NextResponse(responseBody, {
@@ -111,4 +132,5 @@ async function handle(request: NextRequest, context: Context) {
 export const GET = handle;
 export const POST = handle;
 export const PUT = handle;
+export const PATCH = handle;
 export const DELETE = handle;

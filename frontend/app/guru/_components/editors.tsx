@@ -1,6 +1,6 @@
 "use client";
 import { Children, cloneElement, isValidElement, useId, useState, useRef, type FormEvent, type ReactNode, type ReactElement } from "react";
-import { Action, Badge, Button, Card, Heading, Notice } from "./ui";
+import { Action, Badge, Button, Card, Dialog, Heading, Notice } from "./ui";
 import { Solar } from "../../siswa/_components/icon";
 import { subjectUrl, type Subject } from "./data";
 import { type AssessmentKind, type SavedMaterial, type SavedAssessment, type Question } from "./store";
@@ -21,32 +21,43 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   const router = useRouter();
   const courseState = useTeacherCourse(subject); const sections = (courseState.course?.sections || []) as TeacherSection[];
   const createMaterial = useTeacherMutation("POST", "sections/0/materials", async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
-  const currentId = editId || "new"; const [modified, setModified] = useState<SavedMaterial | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [preview, setPreview] = useState(false); const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const updateMaterial = useTeacherMutation("PUT", `materials/${editId || 0}`, async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
+  const deleteMaterial = useTeacherMutation("DELETE", `materials/${editId || 0}`, async () => { await courseState.reload(); router.push(`${subjectUrl(subject.id)}/materi`); }, async () => { await courseState.reload(); });
+  const currentId = editId || "new"; const [modified, setModified] = useState<SavedMaterial | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [preview, setPreview] = useState(false); const [selectedFile, setSelectedFile] = useState<File | null>(null); const [confirmDelete, setConfirmDelete] = useState(false);
   const targetSubject = { ...subject, classes: [] };
   const apiMaterial = sections.flatMap(item => item.materials || []).find(item => String(item.id) === editId);
   const initial: SavedMaterial = { id: currentId, subject: subject.id, title: apiMaterial?.title || "", description: "", topic: "", content: apiMaterial?.body || "", targets: [], files: apiMaterial?.file_path ? [apiMaterial.file_path] : [], status: "—" };
   const form = modified || initial;
-  const submitError = error || fieldErrorMessage(createMaterial.fieldErrors) || createMaterial.error || "";
+  const submitError = error || fieldErrorMessage(createMaterial.fieldErrors) || createMaterial.error || fieldErrorMessage(updateMaterial.fieldErrors) || updateMaterial.error || deleteMaterial.error || "";
   const change = (values: Partial<SavedMaterial>) => { setModified({ ...form, ...values }); setMessage(""); };
   function persist() {
     setError(""); setMessage("");
-    if (editId) { setError("Perubahan materi tidak dapat disimpan karena API belum menyediakan endpoint edit materi."); return; }
     if (!form.title.trim()) { setError("Judul materi wajib diisi."); return; }
     const targetGrade = gradeFromSubject(subject);
     if (!targetGrade) { setError("Tingkat kelas materi tidak dapat ditentukan dari mata pelajaran ini."); return; }
-    if (sections.length > 1) { setError("Materi tidak dapat disimpan karena course memiliki lebih dari satu bagian."); return; }
+    if (!editId && sections.length > 1) { setError("Materi tidak dapat disimpan karena course memiliki lebih dari satu bagian."); return; }
     if (!courseState.course) { setError(courseState.error || "Course belum tersedia untuk menyimpan materi."); return; }
     const extension = selectedFile ? uploadFileExtension(selectedFile.name) : "";
     const fileTypes: Record<string, string> = { jpg: "file", jpeg: "file", png: "file", gif: "file", webp: "file", pdf: "pdf", mp3: "audio", wav: "audio", m4a: "audio", aac: "audio", ogg: "audio", mp4: "video", mov: "video", avi: "video", webm: "video", mkv: "video" };
     if (selectedFile && (!isAllowedUploadExtension(selectedFile.name, "teacherMaterial") || selectedFile.size > MAX_UPLOAD_FILE_SIZE_BYTES)) { setError(`Pilih berkas materi yang diizinkan dengan ukuran maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`); return; }
+    const keepExistingFile = Boolean(editId && !selectedFile && apiMaterial?.file_path && form.files.includes(apiMaterial.file_path));
+    const materialType = selectedFile ? fileTypes[extension] : keepExistingFile ? (apiMaterial?.type || "file") : "text";
     const formData = new FormData();
     formData.set("title", form.title.trim());
-    formData.set("type", selectedFile ? fileTypes[extension] : "text");
+    formData.set("type", materialType);
     formData.set("target_grade", String(targetGrade));
     if (form.content.trim()) formData.set("body", form.content);
     if (selectedFile) formData.set("file", selectedFile);
+    else if (keepExistingFile && apiMaterial?.file_path) formData.set("file_path", apiMaterial.file_path);
     void (async () => {
       try {
+        if (editId) {
+          const result = await updateMaterial.run(formData, `materials/${editId}`);
+          if (!result) return;
+          setMessage("Perubahan materi berhasil disimpan.");
+          setSelectedFile(null);
+          return;
+        }
         const sectionId = await ensureTeacherCourseSection(courseState.course!.id, courseState.course!.name, sections);
         const result = await createMaterial.run(formData, `sections/${sectionId}/materials`);
         if (!result) return;
@@ -60,7 +71,7 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
     })();
   }
   function addFiles(files: File[]) { if (files.length > 1) { setError("API hanya menerima satu berkas materi per permintaan."); return; } const file = files[0]; if (!file) return; if (!isAllowedUploadExtension(file.name, "teacherMaterial") || file.size > MAX_UPLOAD_FILE_SIZE_BYTES) { setError(`Pilih berkas materi yang diizinkan dengan ukuran maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`); return; } setError(""); setSelectedFile(file); change({ files: [file.name] }); }
-  return <><Heading title={editId ? "Edit Materi Pembelajaran" : "Publikasikan Materi Pembelajaran"} description="Susun materi ajar digital, lampiran pendukung, dan sasaran rombongan belajar." /><form className="tg-stack" onSubmit={(event: FormEvent) => { event.preventDefault(); persist(); }}><div className="tg-columns"><div className="tg-stack"><Card title="Informasi Dasar Materi" description="Identitas modul dan pemetaan capaian kurikulum"><div className="tg-stack"><Field label="Judul Materi Pembelajaran *"><input required maxLength={120} value={form.title} onChange={event => change({ title: event.target.value })} placeholder="Contoh: Pengantar Logika Percabangan & Flowchart" /></Field><div className="tg-form-grid"><Field label="Topik Pembelajaran"><select value={form.topic} onChange={event => change({ topic: event.target.value })}>{["Algoritma & Pemrograman", "Jaringan Komputer", "Sistem Komputer", "Berpikir Komputasional"].map(item => <option key={item}>{item}</option>)}</select></Field><Field label="Mata Pelajaran"><div className="tg-readonly">{courseState.course?.name || "—"}</div></Field></div><div><h3>Capaian Pembelajaran (CP)</h3><div className="tg-subcard tg-soft"><Badge>—</Badge><p className="tg-small">—</p><Badge>—</Badge><p className="tg-small">—</p></div></div><Field label="Deskripsi Singkat Pengantar *"><textarea required maxLength={300} value={form.description} onChange={event => change({ description: event.target.value })} /><small>{form.description.length} / 300 karakter</small></Field></div></Card><Card title="Isi Konten Pembelajaran" description="Susun penjelasan materi dan contoh kode" action={<Button type="button" tone="outline" onClick={() => setPreview(!preview)}>{preview ? "Edit Teks" : "Pratinjau"}</Button>}>{preview ? <article className="tg-document" style={{ whiteSpace: "pre-wrap" }}>{form.content || "Konten materi belum ditulis."}</article> : <Field label="Konten materi *"><textarea className="tg-editor" required value={form.content} onChange={event => change({ content: event.target.value })} placeholder="Tuliskan penjelasan materi di sini..." /></Field>}<p className="tg-small tg-divider">Total kata: {form.content.trim() ? form.content.trim().split(/\s+/).length : 0} · Karakter: {form.content.length}</p></Card></div><aside className="tg-stack"><Targets subject={targetSubject} selected={form.targets} change={targets => change({ targets })} /><Card title="Lampiran Berkas Pendukung" description="Bahan ajar, LKPD, atau panduan praktikum"><div className="tg-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addFiles([...event.dataTransfer.files]); }}><strong>Tarik berkas ke sini atau telusuri</strong><label className="tg-button tg-button-outline tg-file-picker">Telusuri Berkas<input aria-label="Pilih lampiran materi" type="file" multiple accept={uploadAccept("teacherMaterial")} onChange={event => { addFiles([...(event.target.files || [])]); event.target.value = ""; }} /></label><small>{`Format: ${uploadExtensionsLabel("teacherMaterial")} · Maks. ${MAX_UPLOAD_FILE_SIZE_LABEL}`}</small></div><div className="tg-stack tg-divider">{form.files.map(file => <div className="tg-between" key={file}><span className="tg-small" style={{ overflowWrap: "anywhere" }}>{file}</span><Button type="button" tone="ghost" onClick={() => { setSelectedFile(null); change({ files: form.files.filter(value => value !== file) }); }} aria-label={`Hapus ${file}`}>Hapus</Button></div>)}<p className="tg-small">Pratinjau menyimpan nama lampiran. Berkas belum diunggah ke server.</p></div></Card></aside></div>{submitError && <div role="alert"><Notice tone="error">{submitError}</Notice></div>}{message && <div role="status"><Notice tone="success">{message}</Notice></div>}<div className="tg-form-actions"><Action href={`${subjectUrl(subject.id)}/materi`} secondary>← Kembali ke Materi</Action><div className="tg-actions"><Button type="button" tone="outline" onClick={() => persist()}>Simpan sebagai Draf</Button><Button type="submit">Publikasikan Sekarang</Button></div></div></form></>;
+  return <><Heading title={editId ? "Edit Materi Pembelajaran" : "Publikasikan Materi Pembelajaran"} description="Susun materi ajar digital, lampiran pendukung, dan sasaran rombongan belajar." /><form className="tg-stack" onSubmit={(event: FormEvent) => { event.preventDefault(); persist(); }}><div className="tg-columns"><div className="tg-stack"><Card title="Informasi Dasar Materi" description="Identitas modul dan pemetaan capaian kurikulum"><div className="tg-stack"><Field label="Judul Materi Pembelajaran *"><input required maxLength={120} value={form.title} onChange={event => change({ title: event.target.value })} placeholder="Contoh: Pengantar Logika Percabangan & Flowchart" /></Field><div className="tg-form-grid"><Field label="Topik Pembelajaran"><select value={form.topic} onChange={event => change({ topic: event.target.value })}>{["Algoritma & Pemrograman", "Jaringan Komputer", "Sistem Komputer", "Berpikir Komputasional"].map(item => <option key={item}>{item}</option>)}</select></Field><Field label="Mata Pelajaran"><div className="tg-readonly">{courseState.course?.name || "—"}</div></Field></div><div><h3>Capaian Pembelajaran (CP)</h3><div className="tg-subcard tg-soft"><Badge>—</Badge><p className="tg-small">—</p><Badge>—</Badge><p className="tg-small">—</p></div></div><Field label="Deskripsi Singkat Pengantar *"><textarea required maxLength={300} value={form.description} onChange={event => change({ description: event.target.value })} /><small>{form.description.length} / 300 karakter</small></Field></div></Card><Card title="Isi Konten Pembelajaran" description="Susun penjelasan materi dan contoh kode" action={<Button type="button" tone="outline" onClick={() => setPreview(!preview)}>{preview ? "Edit Teks" : "Pratinjau"}</Button>}>{preview ? <article className="tg-document" style={{ whiteSpace: "pre-wrap" }}>{form.content || "Konten materi belum ditulis."}</article> : <Field label="Konten materi *"><textarea className="tg-editor" required value={form.content} onChange={event => change({ content: event.target.value })} placeholder="Tuliskan penjelasan materi di sini..." /></Field>}<p className="tg-small tg-divider">Total kata: {form.content.trim() ? form.content.trim().split(/\s+/).length : 0} · Karakter: {form.content.length}</p></Card></div><aside className="tg-stack"><Targets subject={targetSubject} selected={form.targets} change={targets => change({ targets })} /><Card title="Lampiran Berkas Pendukung" description="Bahan ajar, LKPD, atau panduan praktikum"><div className="tg-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addFiles([...event.dataTransfer.files]); }}><strong>Tarik berkas ke sini atau telusuri</strong><label className="tg-button tg-button-outline tg-file-picker">Telusuri Berkas<input aria-label="Pilih lampiran materi" type="file" multiple accept={uploadAccept("teacherMaterial")} onChange={event => { addFiles([...(event.target.files || [])]); event.target.value = ""; }} /></label><small>{`Format: ${uploadExtensionsLabel("teacherMaterial")} · Maks. ${MAX_UPLOAD_FILE_SIZE_LABEL}`}</small></div><div className="tg-stack tg-divider">{form.files.map(file => <div className="tg-between" key={file}><span className="tg-small" style={{ overflowWrap: "anywhere" }}>{file}</span><Button type="button" tone="ghost" onClick={() => { setSelectedFile(null); change({ files: form.files.filter(value => value !== file) }); }} aria-label={`Hapus ${file}`}>Hapus</Button></div>)}<p className="tg-small">Pratinjau menyimpan nama lampiran. Berkas belum diunggah ke server.</p></div></Card></aside></div>{submitError && <div role="alert"><Notice tone="error">{submitError}</Notice></div>}{message && <div role="status"><Notice tone="success">{message}</Notice></div>}<div className="tg-form-actions"><Action href={`${subjectUrl(subject.id)}/materi`} secondary>← Kembali ke Materi</Action><div className="tg-actions">{editId && <Button type="button" tone="danger" disabled={deleteMaterial.loading} onClick={() => setConfirmDelete(true)}>Hapus Materi</Button>}<Button type="button" tone="outline" disabled={createMaterial.loading || updateMaterial.loading} onClick={() => persist()}>Simpan sebagai Draf</Button><Button type="submit" disabled={createMaterial.loading || updateMaterial.loading}>{editId ? "Simpan Perubahan" : "Publikasikan Sekarang"}</Button></div></div></form>{confirmDelete && <Dialog title="Hapus materi ini?" onClose={() => setConfirmDelete(false)}><p>Materi yang dihapus tidak dapat dikembalikan.</p><div className="tg-actions"><Button type="button" tone="outline" onClick={() => setConfirmDelete(false)}>Batal</Button><Button type="button" tone="danger" disabled={deleteMaterial.loading} onClick={() => { void deleteMaterial.run(undefined, `materials/${editId}`).then(() => setConfirmDelete(false)); }}>Hapus Materi</Button></div></Dialog>}</>;
 }
 function assessmentDateLabel(value: string, includeYear = false) {
   const [year, month, day] = value.split("-").map(Number);
@@ -71,7 +82,10 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
   const router = useRouter(); const [currentId, setCurrentId] = useState(editId || "new"); const [modified, setModified] = useState<SavedAssessment | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState("");
   const courseState = useTeacherCourse(subject); const sections = (courseState.course?.sections || []) as TeacherSection[];
   const createAssessment = useTeacherMutation("POST", "sections/0/assessments", async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
-  const submitError = error || fieldErrorMessage(createAssessment.fieldErrors) || createAssessment.error || "";
+  const updateAssessment = useTeacherMutation("PUT", `assessments/${editId || 0}`, async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
+  const deleteAssessment = useTeacherMutation("DELETE", `assessments/${editId || 0}`, async () => { await courseState.reload(); router.push(`${subjectUrl(subject.id)}/asesmen`); }, async () => { await courseState.reload(); });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const submitError = error || fieldErrorMessage(createAssessment.fieldErrors) || createAssessment.error || fieldErrorMessage(updateAssessment.fieldErrors) || updateAssessment.error || deleteAssessment.error || "";
   const pendingAssessmentId = useRef<number | null>(null); const sentQuestions = useRef<Set<number>>(new Set()); const creationComplete = useRef(false); const creationInFlight = useRef(false);
   const apiAssessment = sections.flatMap(item => item.assessments || []).find(item => String(item.id) === editId);
   const assessmentSection = sections.find(section => section.id === apiAssessment?.section_id || section.assessments?.some(item => String(item.id) === editId));
@@ -84,7 +98,22 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
   const formKind = editId ? apiAssessment?.assessment_type === "practice" ? "kuis" : "tugas" : kind;
   const editing = Boolean(editId);
   const toLocalDateTime = (value?: string | null) => value ? new Date(new Date(value).getTime() - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-  const apiQuestions: Question[] = (apiAssessment?.questions || []).map(question => ({ id: question.id, type: question.type === "multiple_choice" ? "Pilihan Ganda" : question.type === "true_false" ? "Benar / Salah" : question.type === "file_upload" ? "Unggah Portofolio" : "Uraian", text: question.prompt, weight: question.points, options: (question.options || []).map(option => option.text), answer: String((question.options || []).findIndex(option => option.text === question.correct_answer)), explanation: question.explanation || "" }));
+  const apiQuestions: Question[] = (apiAssessment?.questions || []).map(question => {
+    const optionTexts = (question.options || []).map(option => option.option_text ?? option.text ?? "");
+    const mcIndex = (question.options || []).findIndex(option => option.is_correct || (option.option_text ?? option.text) === question.correct_answer);
+    const tfAnswer = question.type === "true_false"
+      ? (String(question.correct_answer).toLowerCase() === "true" ? "0" : String(question.correct_answer).toLowerCase() === "false" ? "1" : "")
+      : "";
+    return {
+      id: question.id,
+      type: question.type === "multiple_choice" ? "Pilihan Ganda" : question.type === "true_false" ? "Benar / Salah" : question.type === "file_upload" ? "Unggah Portofolio" : "Uraian",
+      text: question.prompt,
+      weight: Number(question.points),
+      options: question.type === "true_false" ? ["Benar", "Salah"] : optionTexts,
+      answer: question.type === "true_false" ? tfAnswer : mcIndex >= 0 ? String(mcIndex) : "",
+      explanation: question.explanation || "",
+    };
+  });
   const initial: SavedAssessment = { id: currentId, subject: subject.id, title: apiAssessment?.title || "", type: formKind === "tugas" ? "Tugas" : "Kuis", kind: formKind, instructions: apiAssessment?.description || "", targets: [], start: toLocalDateTime(apiAssessment?.start_at), end: toLocalDateTime(apiAssessment?.end_at), questions: apiQuestions, status: apiAssessment?.is_published ? "Diterbitkan" : "Draf", materialId: defaultMaterialId, durationMinutes: apiAssessment?.duration_minutes ?? 60, maximumAttempt: apiAssessment?.maximum_attempt ?? 1, showExplanationAfterSubmission: apiAssessment?.show_explanation_after_submission ?? false, shuffleQuestions: apiAssessment?.shuffle_questions ?? false, shuffleOptions: apiAssessment?.shuffle_options ?? false };
   const form = modified || initial;
   const targetSubject = { ...subject, classes: [] };
@@ -169,7 +198,6 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
   }).filter(group => group.count > 0);
   function persist(publish: boolean) {
     setError(""); setMessage("");
-    if (editing) { setError("Perubahan asesmen tidak dapat disimpan karena API belum menyediakan endpoint edit asesmen."); return; }
     if (!form.title.trim()) { setError("Judul asesmen wajib diisi."); return; }
     if (form.questions.some(question => !question.text.trim() || question.weight <= 0 || (["Pilihan Ganda", "Benar / Salah"].includes(question.type) && (question.options.some(option => !option.trim()) || question.answer === "")))) { setError("Lengkapi pertanyaan dan pilihan jawaban sebelum menyimpan."); return; }
     if (publish && (total !== 100 || !form.questions.length || !form.instructions.trim())) { setError("Lengkapi instruksi dan soal, serta pastikan total bobot tepat 100 poin."); return; }
@@ -177,72 +205,109 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     if (publish && (!form.start || !form.end || form.end <= form.start)) { setError("Batas akhir harus setelah tanggal mulai pengerjaan."); return; }
     if (formKind === "kuis" && (!Number.isInteger(form.durationMinutes) || (form.durationMinutes || 0) < 5 || (form.durationMinutes || 0) > 240)) { setError("Durasi kuis harus antara 5 sampai 240 menit."); return; }
     if (formKind === "kuis" && (!Number.isInteger(form.maximumAttempt) || (form.maximumAttempt || 0) < 1 || (form.maximumAttempt || 0) > 3)) { setError("Jatah token ujian harus antara 1 sampai 3 kali."); return; }
-    const assessmentType = assessmentTypeForUiLabel(form.type);
+    const assessmentType = editing && apiAssessment?.assessment_type ? apiAssessment.assessment_type : assessmentTypeForUiLabel(form.type);
     if (!assessmentType) { setError("Jenis asesmen ini belum memiliki padanan pada API."); return; }
     const selectedMaterial = availableMaterials.find(item => item.id === (form.materialId || defaultMaterialId));
-    if (formKind === "kuis" && !selectedMaterial) { setError("Pilih materi dari daftar materi mata pelajaran sebelum menyimpan kuis."); return; }
+    if (!editing && formKind === "kuis" && !selectedMaterial) { setError("Pilih materi dari daftar materi mata pelajaran sebelum menyimpan kuis."); return; }
     if (!courseState.course) { setError(courseState.error || "Course belum tersedia untuk menyimpan asesmen."); return; }
     const targetGrade = gradeFromSubject(subject);
     if (!targetGrade) { setError("Tingkat kelas asesmen tidak dapat ditentukan dari mata pelajaran ini."); return; }
-    if (!form.end || isAssessmentDeadlinePast(form.end)) { setError("Batas akhir asesmen harus berada setelah waktu sekarang."); return; }
-    if (creationComplete.current) { setMessage("Asesmen dan seluruh soal berhasil disimpan."); return; }
+    if (!form.end || (!editing && isAssessmentDeadlinePast(form.end))) { setError("Batas akhir asesmen harus berada setelah waktu sekarang."); return; }
+    if (!editing && creationComplete.current) { setMessage("Asesmen dan seluruh soal berhasil disimpan."); return; }
     if (creationInFlight.current) return;
     creationInFlight.current = true;
+    const assessmentPayload = {
+      title: form.title.trim(),
+      assessment_type: assessmentType,
+      target_grade: targetGrade,
+      ...(formKind === "kuis" && selectedMaterial ? { material_id: Number(selectedMaterial.id) } : {}),
+      is_published: publish,
+      duration_minutes: formKind === "kuis" ? form.durationMinutes ?? 60 : (apiAssessment?.duration_minutes ?? 60),
+      end_at: new Date(form.end).toISOString(),
+      start_at: form.start ? new Date(form.start).toISOString() : undefined,
+      description: form.instructions,
+      maximum_attempt: formKind === "kuis" ? form.maximumAttempt ?? 1 : (apiAssessment?.maximum_attempt ?? 1),
+      ...(formKind === "kuis" ? {
+        show_explanation_after_submission: form.showExplanationAfterSubmission ?? false,
+        shuffle_questions: form.shuffleQuestions ?? false,
+        shuffle_options: form.shuffleOptions ?? false,
+      } : {}),
+    };
+    const buildQuestionBody = (question: Question) => {
+      const type = question.type === "Pilihan Ganda" ? "multiple_choice" : question.type === "Benar / Salah" ? "true_false" : question.type === "Uraian" ? "essay" : question.type === "Unggah Portofolio" ? "file_upload" : null;
+      if (!type) return null;
+      const selectedIndex = Number(question.answer);
+      const options = question.type === "Pilihan Ganda"
+        ? question.options.map((text, index) => ({ text, is_correct: index === selectedIndex }))
+        : undefined;
+      const correctAnswer = question.type === "Benar / Salah"
+        ? (question.answer === "0" ? "true" : "false")
+        : question.type === "Pilihan Ganda" ? question.options[selectedIndex] : undefined;
+      return {
+        type,
+        prompt: question.text,
+        points: question.weight,
+        ...(correctAnswer === undefined ? {} : { correct_answer: correctAnswer }),
+        ...(form.showExplanationAfterSubmission && question.explanation?.trim() ? { explanation: question.explanation.trim() } : {}),
+        ...(options ? { options } : {}),
+      };
+    };
     void (async () => {
       try {
-      let assessmentId = pendingAssessmentId.current;
-      if (!assessmentId) {
-        const sectionId = selectedMaterial?.sectionId ?? await ensureTeacherCourseSection(courseState.course!.id, courseState.course!.name, sections);
-        const assessmentResult = await createAssessment.run({
-          title: form.title.trim(),
-          assessment_type: assessmentType,
-          target_grade: targetGrade,
-          ...(formKind === "kuis" && selectedMaterial ? { material_id: Number(selectedMaterial.id) } : {}),
-          is_published: publish,
-          duration_minutes: formKind === "kuis" ? form.durationMinutes ?? 60 : 60,
-          end_at: new Date(form.end).toISOString(),
-          start_at: form.start ? new Date(form.start).toISOString() : undefined,
-          description: form.instructions,
-          maximum_attempt: formKind === "kuis" ? form.maximumAttempt ?? 1 : 1,
-          ...(formKind === "kuis" ? {
-            show_explanation_after_submission: form.showExplanationAfterSubmission ?? false,
-            shuffle_questions: form.shuffleQuestions ?? false,
-            shuffle_options: form.shuffleOptions ?? false,
-          } : {}),
-        }, `sections/${sectionId}/assessments`) as { data?: { id?: number } } | undefined;
-        if (!assessmentResult?.data?.id) { setError(""); return; }
-        assessmentId = assessmentResult.data.id;
-        pendingAssessmentId.current = assessmentId;
-        setCurrentId(String(assessmentId));
-      }
-      for (const question of form.questions) {
-        if (sentQuestions.current.has(question.id)) continue;
-        const type = question.type === "Pilihan Ganda" ? "multiple_choice" : question.type === "Benar / Salah" ? "true_false" : question.type === "Uraian" ? "essay" : question.type === "Unggah Portofolio" ? "file_upload" : null;
-        if (!type) { setError(`Jenis soal ${question.type} tidak didukung API.`); return; }
-        const selectedIndex = Number(question.answer);
-        const options = ["Pilihan Ganda", "Benar / Salah"].includes(question.type)
-          ? question.options.map((text, index) => ({ text, is_correct: index === selectedIndex }))
-          : undefined;
-        const correctAnswer = question.type === "Benar / Salah"
-          ? question.answer === "0"
-          : question.type === "Pilihan Ganda" ? question.options[selectedIndex] : undefined;
-        let result: { data?: unknown } | undefined;
-        try {
-          result = await apiRequest<{ data?: unknown }>(`teacher/assessments/${assessmentId}/questions`, {
-            method: "POST",
-            body: JSON.stringify({ type, prompt: question.text, points: question.weight, ...(correctAnswer === undefined ? {} : { correct_answer: correctAnswer }), ...(form.showExplanationAfterSubmission && question.explanation?.trim() ? { explanation: question.explanation.trim() } : {}), ...(options ? { options } : {}) }),
-          });
-        } catch (cause) {
-          if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=teacher&reason=session-expired");
-          if (cause instanceof ApiError && cause.status === 404) await courseState.reload();
-          setError(cause instanceof ApiError && Object.keys(cause.fieldErrors).length ? fieldErrorMessage(cause.fieldErrors) : cause instanceof Error ? cause.message : "Soal belum dapat disimpan.");
+        if (editing && editId) {
+          const updated = await updateAssessment.run(assessmentPayload, `assessments/${editId}`);
+          if (!updated) return;
+          const existingIds = new Set((apiAssessment?.questions || []).map(q => q.id));
+          const currentIds = new Set(form.questions.map(q => q.id));
+          for (const existingId of existingIds) {
+            if (!currentIds.has(existingId)) {
+              await apiRequest(`teacher/questions/${existingId}`, { method: "DELETE" });
+            }
+          }
+          for (const question of form.questions) {
+            const payload = buildQuestionBody(question);
+            if (!payload) { setError(`Jenis soal ${question.type} tidak didukung API.`); return; }
+            if (existingIds.has(question.id)) {
+              await apiRequest(`teacher/questions/${question.id}`, { method: "PUT", body: JSON.stringify(payload) });
+            } else {
+              await apiRequest(`teacher/assessments/${editId}/questions`, { method: "POST", body: JSON.stringify(payload) });
+            }
+          }
+          await courseState.reload();
+          setModified(null);
+          setMessage(publish ? "Perubahan asesmen berhasil diterbitkan." : "Perubahan asesmen berhasil disimpan sebagai draf.");
           return;
         }
-        if (!result) return;
-        sentQuestions.current.add(question.id);
-      }
-      creationComplete.current = true;
-      setMessage(publish ? "Asesmen dan seluruh soal berhasil diterbitkan." : "Asesmen dan seluruh soal berhasil disimpan sebagai draf.");
+        let assessmentId = pendingAssessmentId.current;
+        if (!assessmentId) {
+          const sectionId = selectedMaterial?.sectionId ?? await ensureTeacherCourseSection(courseState.course!.id, courseState.course!.name, sections);
+          const assessmentResult = await createAssessment.run(assessmentPayload, `sections/${sectionId}/assessments`) as { data?: { id?: number } } | undefined;
+          if (!assessmentResult?.data?.id) { setError(""); return; }
+          assessmentId = assessmentResult.data.id;
+          pendingAssessmentId.current = assessmentId;
+          setCurrentId(String(assessmentId));
+        }
+        for (const question of form.questions) {
+          if (sentQuestions.current.has(question.id)) continue;
+          const payload = buildQuestionBody(question);
+          if (!payload) { setError(`Jenis soal ${question.type} tidak didukung API.`); return; }
+          let result: { data?: unknown } | undefined;
+          try {
+            result = await apiRequest<{ data?: unknown }>(`teacher/assessments/${assessmentId}/questions`, {
+              method: "POST",
+              body: JSON.stringify(payload),
+            });
+          } catch (cause) {
+            if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=teacher&reason=session-expired");
+            if (cause instanceof ApiError && cause.status === 404) await courseState.reload();
+            setError(cause instanceof ApiError && Object.keys(cause.fieldErrors).length ? fieldErrorMessage(cause.fieldErrors) : cause instanceof Error ? cause.message : "Soal belum dapat disimpan.");
+            return;
+          }
+          if (!result) return;
+          sentQuestions.current.add(question.id);
+        }
+        creationComplete.current = true;
+        setMessage(publish ? "Asesmen dan seluruh soal berhasil diterbitkan." : "Asesmen dan seluruh soal berhasil disimpan sebagai draf.");
       } catch (cause) {
         if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=teacher&reason=session-expired");
         if (cause instanceof ApiError && cause.status === 404) await courseState.reload();
@@ -252,7 +317,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       }
     })();
   }
-  return <form className={`tg-stack tg-assessment-builder ${editing ? "is-editing" : "is-creating"}`} onSubmit={event => { event.preventDefault(); persist(true); }}>
+  return <><form className={`tg-stack tg-assessment-builder ${editing ? "is-editing" : "is-creating"}`} onSubmit={event => { event.preventDefault(); persist(true); }}>
     <header className="tg-assessment-builder-title"><h1>{editing ? `Edit ${formKind === "tugas" ? "Tugas" : "Kuis"}` : `Publikasikan ${formKind === "tugas" ? "Tugas" : "Kuis"} Baru`}</h1></header>
     <div className="tg-assessment-builder-columns">
       <div className="tg-stack tg-assessment-main-column">
@@ -335,6 +400,6 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       </aside>
     </div>
     {submitError && <div role="alert"><Notice tone="error">{submitError}</Notice></div>}{message && <div role="status"><Notice tone="success">{message}</Notice></div>}
-    <div className="tg-form-actions tg-assessment-builder-actions"><Action href={`${subjectUrl(subject.id)}/asesmen`} secondary><Solar name="arrow-left" />Kembali</Action><div className="tg-actions"><Button type="button" tone="outline" onClick={() => persist(false)}><Solar name="clipboard-check" />Simpan sebagai Draf</Button><Button type="submit"><Solar name="check-circle" />Publikasikan Sekarang</Button></div></div>
-  </form>;
+    <div className="tg-form-actions tg-assessment-builder-actions"><Action href={`${subjectUrl(subject.id)}/asesmen`} secondary><Solar name="arrow-left" />Kembali</Action><div className="tg-actions">{editing && <Button type="button" tone="danger" disabled={deleteAssessment.loading} onClick={() => setConfirmDelete(true)}><Solar name="trash-bin-trash" />Hapus Asesmen</Button>}<Button type="button" tone="outline" disabled={createAssessment.loading || updateAssessment.loading} onClick={() => persist(false)}><Solar name="clipboard-check" />Simpan sebagai Draf</Button><Button type="submit" disabled={createAssessment.loading || updateAssessment.loading}><Solar name="check-circle" />{editing ? "Simpan Perubahan" : "Publikasikan Sekarang"}</Button></div></div>
+  </form>{confirmDelete && <Dialog title="Hapus asesmen ini?" onClose={() => setConfirmDelete(false)}><p>Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan.</p><div className="tg-actions"><Button type="button" tone="outline" onClick={() => setConfirmDelete(false)}>Batal</Button><Button type="button" tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${editId}`).then(() => setConfirmDelete(false)); }}>Hapus Asesmen</Button></div></Dialog>}</>;
 }

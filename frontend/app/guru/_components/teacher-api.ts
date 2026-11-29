@@ -8,12 +8,13 @@ export type TeacherSection = {
   assessments?: TeacherAssessment[];
 };
 export type TeacherMaterial = { id: number; title: string; type: string; target_grade: number; body?: string | null; file_path?: string | null; created_at?: string };
-export type TeacherQuestion = { id: number; type: string; prompt: string; points: number; correct_answer?: string | boolean | null; explanation?: string | null; options?: { id?: number; text: string; is_correct?: boolean }[] };
+export type TeacherQuestion = { id: number; type: string; prompt: string; points: number; correct_answer?: string | boolean | null; explanation?: string | null; options?: { id?: number; text?: string; option_text?: string; is_correct?: boolean }[] };
 export type TeacherAssessment = {
   id: number;
   title: string;
   assessment_type: "practice" | "midterm" | "final" | "daily_exam";
   target_grade: number;
+  is_exam?: boolean;
   is_published: boolean;
   duration_minutes: number;
   end_at: string;
@@ -34,18 +35,92 @@ export type TeacherCourse = {
   id: number;
   name: string;
   description?: string | null;
+  class_room_id?: number | null;
+  target_grade?: number | null;
   students_count?: number;
   sections?: TeacherSection[];
 };
 export type TeacherSubmission = {
   id: number;
+  status?: "in_progress" | "submitted" | "graded" | "auto_submitted" | string;
   created_at?: string;
+  submitted_at?: string | null;
   score?: number | null;
   feedback?: string | null;
-  student?: { id: number; nisn?: string; user?: { name?: string }; class_room?: { name?: string } | null };
-  assessment?: TeacherAssessment;
+  kktp_status?: "tuntas" | "belum_tuntas" | "belum_dinilai" | "tidak_ada_kktp" | string;
+  student?: { id: number; nisn?: string; user?: { name?: string }; class_room?: { id?: number; name?: string } | null };
+  assessment?: TeacherAssessment & { section?: { course?: TeacherCourse } };
   course?: TeacherCourse;
   answers?: unknown[];
+};
+export type TeacherCourseProgressStudent = {
+  student_id: number;
+  name: string | null;
+  nisn: string | null;
+  class_room: string | null;
+  materials_completed: number;
+  progress_percent: number;
+  submissions_count: number;
+  graded_count: number;
+};
+export type TeacherCourseProgress = {
+  course_id: number;
+  course_name: string;
+  materials_total: number;
+  assessments_total: number;
+  students: TeacherCourseProgressStudent[];
+};
+export type TeacherGradeReportClassRecap = {
+  class_room_id: number | null;
+  class_room_name: string;
+  grade_level: number | null;
+  total_submissions: number;
+  graded_count: number;
+  pending_grading_count: number;
+  average_score: number | null;
+  highest_score: number | null;
+  lowest_score: number | null;
+  passed_count: number;
+  failed_count: number;
+  pass_rate_percent: number | null;
+};
+export type TeacherGradeReportRow = {
+  submission_id: number;
+  student_id: number;
+  student_name: string | null;
+  nisn: string | null;
+  class_room_id: number | null;
+  class_room_name: string;
+  grade_level: number | null;
+  academic_year_id: number | null;
+  academic_year_name: string | null;
+  subject_id: number | null;
+  subject_name: string | null;
+  course_id: number | null;
+  course_name: string | null;
+  teacher_id: number | null;
+  teacher_name: string | null;
+  assessment_id: number | null;
+  assessment_title: string | null;
+  assessment_type: string | null;
+  attempt_no: number | null;
+  submitted_at: string | null;
+  score: number | null;
+  kktp: number | null;
+  kktp_status: string;
+  is_passed: boolean | null;
+  status: string;
+  feedback: string | null;
+};
+export type TeacherGradeReport = {
+  summary: {
+    total_submissions: number;
+    graded_count: number;
+    passed_count: number;
+    failed_count: number;
+  };
+  recap_by_class: TeacherGradeReportClassRecap[];
+  submissions: TeacherGradeReportRow[];
 };
 
 export function submissionClassName(submission: TeacherSubmission) {
@@ -142,4 +217,33 @@ export function displayDate(value?: string | null) {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+export async function downloadTeacherGradesExport(filters: Record<string, string | number | undefined> = {}, fallbackFilename = "rekap_nilai.xlsx") {
+  const query = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && String(value) !== "") query.set(key, String(value));
+  });
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  const response = await fetch(`/api/teacher/grades/export${suffix}`, {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { message?: string } | null;
+    throw new Error(payload?.message || "Rekap nilai Excel belum dapat diunduh.");
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+  const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename;
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -11,6 +11,11 @@ export type AuthUser = {
     nisn: string;
     class_room: { name: string } | null;
   } | null;
+  teacher?: {
+    id: number;
+    employee_no?: string | null;
+    phone?: string | null;
+  } | null;
 };
 
 export function portalPath(user: AuthUser): string {

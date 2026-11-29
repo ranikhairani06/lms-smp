@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
-import { courseForSubject, type TeacherCourse } from "./teacher-api";
+import { courseForSubject, unwrapData, type TeacherCourse, type TeacherCourseProgress } from "./teacher-api";
 import type { Subject } from "./data";
 
 type ResourceState<T> = {
@@ -101,4 +101,47 @@ export function useTeacherCourse(subject: Subject) {
   const course = list.data ? courseForSubject(list.data, subject) : undefined;
   const detail = useTeacherResource<TeacherCourse>(`courses/${course?.id ?? 0}`, Boolean(course));
   return { list, course: detail.data || course || null, loading: list.loading || (!!course && detail.loading), error: list.error || detail.error, reload: detail.reload };
+}
+
+export function useTeacherCoursesProgress(courseIds: number[]) {
+  const router = useRouter();
+  const key = [...courseIds].sort((a, b) => a - b).join(",");
+  const [data, setData] = useState<TeacherCourseProgress[]>([]);
+  const [loading, setLoading] = useState(Boolean(key));
+  const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
+
+  const reload = useCallback(async () => {
+    const ids = key ? key.split(",").map(Number).filter(Boolean) : [];
+    if (!ids.length) {
+      setData([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    const current = ++requestId.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const results = await Promise.all(
+        ids.map(async id => unwrapData<TeacherCourseProgress>(await apiRequest<unknown>(`teacher/courses/${id}/progress`))),
+      );
+      if (current !== requestId.current) return;
+      setData(results);
+    } catch (cause) {
+      if (current !== requestId.current) return;
+      redirectExpired(router, cause);
+      setError(cause instanceof Error ? cause.message : "Progres kelas belum dapat dimuat.");
+    } finally {
+      if (current === requestId.current) setLoading(false);
+    }
+  }, [key, router]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => active ? reload() : undefined);
+    return () => { active = false; requestId.current += 1; };
+  }, [reload]);
+
+  return { data, loading, error, reload };
 }

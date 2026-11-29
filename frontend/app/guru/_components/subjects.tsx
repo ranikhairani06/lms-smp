@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
 import { subjects, subjectUrl, classUrl, exportCsv, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
-import { useTeacherCourse, useTeacherResource } from "./useTeacherApi";
+import { useTeacherCourse, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { courseForSubject, displayDate, type TeacherAssessment, type TeacherCourse, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
@@ -119,7 +119,8 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
   </div>;
 }
 export function MaterialList({ subject }: { subject: Subject }) {
-  const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const [search, setSearch] = useState(""); const [status, setStatus] = useState("");
+  const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const [search, setSearch] = useState(""); const [status, setStatus] = useState(""); const [deletingId, setDeletingId] = useState<string | null>(null);
+  const deleteMaterial = useTeacherMutation("DELETE", "materials/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
   const list = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.materials || []) as TeacherMaterial[]).map(item => ({ id: String(item.id), title: item.title, description: "", progress: null as number | null, file: item.file_path || item.type, date: displayDate(item.created_at), status: "—" as string, content: item.body || "", files: item.file_path ? [item.file_path] : [] }));
   const availableGroups: string[] = [];
   const rows = list.filter(item => `${item.title} ${item.description}`.toLowerCase().includes(search.toLowerCase()) && (!status || item.status === status));
@@ -153,20 +154,23 @@ export function MaterialList({ subject }: { subject: Subject }) {
           <td><strong>{item.file}</strong><small>{item.date}</small></td>
           <td><div className="tg-material-groups">{availableGroups.map(group => <span key={group}>{group}</span>)}</div></td>
           <td>{item.status === "Diterbitkan" ? <Progress value={item.progress} label="Dibaca" tone="success" emptyLabel="—" /> : <em className="tg-material-no-data">– Belum Ada Data –</em>}</td>
-          <td><div className="tg-material-row-actions"><Action href={`${base}/materi/${item.id}/edit`} secondary>{item.status === "Draf" ? "Edit Konten" : "Edit"}</Action>{item.status === "Diterbitkan" && <span className="tg-material-check" aria-label="Telah diterbitkan"><Solar name="clipboard-check" /></span>}</div></td>
+          <td><div className="tg-material-row-actions"><Action href={`${base}/materi/${item.id}/edit`} secondary>{item.status === "Draf" ? "Edit Konten" : "Edit"}</Action><Button tone="danger" onClick={() => setDeletingId(item.id)}>Hapus</Button>{item.status === "Diterbitkan" && <span className="tg-material-check" aria-label="Telah diterbitkan"><Solar name="clipboard-check" /></span>}</div></td>
         </tr>)}
       </Table>
+      {deleteMaterial.error && <Notice tone="error">{deleteMaterial.error}</Notice>}
       {!rows.length && <Empty text={courseState.error || (courseState.loading ? "Memuat materi..." : undefined)} reset={() => { setSearch(""); setStatus(""); void courseState.reload(); }} />}
       <div className="tg-table-foot"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length} Modul</strong></span><div className="tg-pages" aria-label="Halaman daftar materi">
         {/* TODO-DATA: kontrol halaman mengikuti tampilan Figma; pagination belum tersedia. */}
         <span aria-hidden="true">‹</span><span aria-current="page">1</span><span aria-hidden="true">›</span>
       </div></div>
     </Card>
+    {deletingId && <Dialog title="Hapus materi ini?" onClose={() => setDeletingId(null)}><p>Materi yang dihapus tidak dapat dikembalikan.</p><div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteMaterial.loading} onClick={() => { void deleteMaterial.run(undefined, `materials/${deletingId}`); }}>Hapus Materi</Button></div></Dialog>}
   </div>;
 }
 export function AssessmentList({ subject }: { subject: Subject }) {
   const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const submissionsState = useTeacherResource<TeacherSubmission[]>("submissions"); const searchParams = useSearchParams(); const isTaskView = searchParams.get("tugas") !== null;
-  const [search, setSearch] = useState(""); const [type, setType] = useState(""); const [status, setStatus] = useState("");
+  const [search, setSearch] = useState(""); const [type, setType] = useState(""); const [status, setStatus] = useState(""); const [deletingId, setDeletingId] = useState<string | null>(null);
+  const deleteAssessment = useTeacherMutation("DELETE", "assessments/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
   const assessments = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.assessments || []) as TeacherAssessment[]);
   const assessmentList = assessments.map(item => ({ ...item, id: String(item.id), routeId: String(item.id), type: item.assessment_type, status: item.is_published ? "Diterbitkan" : "Draf" }));
   const taskList: typeof assessmentList = [];
@@ -218,14 +222,16 @@ export function AssessmentList({ subject }: { subject: Subject }) {
             </div>
             <div className="tg-assessment-groups">{groupPending.map(({ group, pending, students, missing, completed }, index) => <div className={`tg-assessment-group ${item.id === "tugas-01" && index === 0 || item.id === "kuis-01" && index === 1 ? "is-selected" : ""}`} key={group}><div><strong>Kelas {gradeRoman[group[0]] || group[0]}-{group.slice(1)}</strong><span>{students} Siswa • {missing ? `${missing} Belum Kumpul` : "100% Kumpul"}</span></div><div className="tg-assessment-group-status"><Badge tone="error">{pending} Tunggu</Badge><span className="tg-assessment-completed">{completed} Selesai</span></div></div>)}</div>
           </> : <div className="tg-quiz-metrics">{assessmentMetrics.map(metric => <div key={metric.label} className={`tg-quiz-metric tg-quiz-metric-${metric.tone}`}><strong>{metric.label}</strong><b>{metric.value}</b><span>{metric.note}</span></div>)}</div>}
-          <div className="tg-assessment-record-actions">{taskRecord ? <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Periksa Pengumpulan</Action></> : <Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action>}</div>
+          <div className="tg-assessment-record-actions"><Action href={`${base}/asesmen/${routeId}/edit`} secondary><Solar name="pen-new-square" />Edit</Action><Button tone="danger" onClick={() => setDeletingId(routeId)}>Hapus</Button>{taskRecord ? <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Periksa Pengumpulan</Action></> : <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Pengumpulan</Action></>}</div>
         </div>
       </Card>;
     })}
+    {deleteAssessment.error && <Notice tone="error">{deleteAssessment.error}</Notice>}
     {!rows.length && <Card><Empty text={courseState.error || submissionsState.error || (courseState.loading || submissionsState.loading ? "Memuat asesmen..." : undefined)} reset={() => { setSearch(""); setType(""); setStatus(""); void courseState.reload(); void submissionsState.reload(); }} /></Card>}
     <Card className="tg-assessment-pagination"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length}</strong> Asesmen Terdaftar</span><div className="tg-pages" aria-label="Halaman asesmen">
       {/* TODO-DATA: pagination belum tersedia; angka dan panah hanya mengikuti bentuk desain. */}
       <span className="is-disabled" aria-hidden="true">←</span><span aria-current="page">1</span><span>2</span><span>3</span><span aria-hidden="true">→</span>
     </div></Card>
+    {deletingId && <Dialog title="Hapus asesmen ini?" onClose={() => setDeletingId(null)}><p>Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan.</p><div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${deletingId}`); }}>Hapus Asesmen</Button></div></Dialog>}
   </div>;
 }

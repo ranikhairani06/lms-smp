@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import AppShell from "@/components/lms/shell/AppShell";
@@ -32,10 +33,15 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
   const [logout, setLogout] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const { data } = useTeacherData();
-  const notificationDashboard = useTeacherResource<{ alerts?: unknown[] }>("dashboard");
+  const notificationDashboard = useTeacherResource<{ alerts?: unknown[] | { submissions_need_grading?: number } }>("dashboard");
   const notificationCourses = useTeacherResource<TeacherCourse[]>("courses");
   const notificationSubmissions = useTeacherResource<TeacherSubmission[]>("submissions");
-  const alerts = Array.isArray(notificationDashboard.data?.alerts) ? notificationDashboard.data.alerts : [];
+  const rawAlerts = notificationDashboard.data?.alerts;
+  const alerts = Array.isArray(rawAlerts)
+    ? rawAlerts
+    : rawAlerts && typeof rawAlerts === "object" && typeof rawAlerts.submissions_need_grading === "number" && rawAlerts.submissions_need_grading > 0
+      ? [rawAlerts.submissions_need_grading]
+      : [];
   const unreadNotificationCount = alerts.filter((_, index) => !data.read.includes(`alert-${index}`)).length + (notificationSubmissions.data || []).filter(item => !data.read.includes(`submission-${item.id}`)).length;
   const active = menu.slice(1).find(item => path.startsWith(item.href)) || menu[0];
   const title = notificationRoute ? "Notifikasi" : active.label;
@@ -73,7 +79,7 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
   return <>
     <a className="tg-skip" href="#teacher-content">Lewati navigasi</a>
     <AppShell
-      brand={{ href: "/guru", icon: <Solar name="square-academic-cap" />, title: "EduSpace LMS", subtitle: "Portal Guru" }}
+      brand={{ href: "/guru", icon: <Image src="/brand/teacher-cap.png" alt="" width={40} height={40} />, title: "EduSpace LMS", subtitle: "Portal Guru" }}
       navigation={navigation}
       topbar={{
         title,

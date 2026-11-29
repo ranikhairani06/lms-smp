@@ -248,7 +248,7 @@
   line-height: var(--text-l12-line);
   font-weight: var(--font-weight-semibold);
 }
- 
+
 .tg-sidebar nav {
   display: flex;
   flex-direction: column;

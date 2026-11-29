@@ -64,6 +64,8 @@
 
 .brandText strong { display: block; font-size: var(--text-p16-size); line-height: var(--text-p16-line); font-weight: var(--font-weight-bold); white-space: nowrap; }
 .brandText small { display: block; margin-top: var(--space-xs); color: var(--color-primary-tint); font-size: var(--text-p12-size); line-height: var(--text-p12-line); font-weight: var(--font-weight-bold); }
+/* Subtitle merek portal guru tetap putih di atas latar biru. */
+.appShell:global(.teacher-app) .brandText small { color: var(--color-surface); }
 
 /* Sidebar navigation stays grouped at the top while logout remains anchored below. */
 .navigation {
