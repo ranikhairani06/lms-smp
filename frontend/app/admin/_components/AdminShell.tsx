@@ -33,7 +33,7 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
   const inUsers = pathname.startsWith("/admin/pengguna");
   const inMaster = pathname.startsWith("/admin/master-data");
   const inReports = pathname.startsWith("/admin/laporan");
-  const currentTitle = pathname === "/admin" ? "Dashboard" : inUsers ? "Manajemen Pengguna" : inMaster ? "Master Data" : inReports ? "Laporan" : pathname.includes("update-data") ? "Update Data" : "Profil";
+  const currentTitle = pathname === "/admin" ? "Dashboard" : inUsers ? "Manajemen Pengguna" : inMaster ? "Master Data" : inReports ? "Laporan" : "Profil";
 
   const navigation: AppNavigationItem[] = [
     { label: "Dashboard", href: "/admin", icon: <AdminIcon name="home-2-linear" size={24} />, active: pathname === "/admin" },
@@ -51,7 +51,6 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
       active: inMaster,
       children: inMaster ? masterLinks.map((item) => ({ ...item, active: pathname === item.href })) : undefined,
     },
-    { label: "Update Data", href: "/admin/update-data", icon: <AdminIcon name="clipboard-check-linear" size={24} />, active: pathname === "/admin/update-data" },
     {
       label: "Laporan",
       href: "/admin/laporan/aktivitas",
@@ -66,7 +65,6 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
     { label: "Beranda", href: "/admin", icon: <AdminIcon name="home-2-linear" size={18} />, active: pathname === "/admin" },
     { label: "Pengguna", href: "/admin/pengguna/siswa", icon: <AdminIcon name="users-group-rounded-linear" size={18} />, active: inUsers },
     { label: "Master", href: "/admin/master-data/tahun-ajaran", icon: <AdminIcon name="book-2-linear" size={18} />, active: inMaster },
-    { label: "Update", href: "/admin/update-data", icon: <AdminIcon name="clipboard-check-linear" size={18} />, active: pathname === "/admin/update-data" },
     { label: "Laporan", href: "/admin/laporan/aktivitas", icon: <AdminIcon name="chart-square-linear" size={18} />, active: inReports },
     { label: "Profil", href: "/admin/profil", icon: <AdminIcon name="user-circle-linear" size={18} />, active: pathname === "/admin/profil" },
   ];
