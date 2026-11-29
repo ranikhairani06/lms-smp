@@ -342,7 +342,6 @@ export default function RombelPage() {
             <tr>
               <th>Nama Kelas</th>
               <th>Tingkat</th>
-              <th>Wali Kelas &amp; NIP</th>
               <th>Tahun Ajaran</th>
               <th>Jumlah Siswa</th>
               <th>Aksi</th>
@@ -356,10 +355,6 @@ export default function RombelPage() {
                 </td>
                 <td>
                   <span className={s.levelTag}>{row.level}</span>
-                </td>
-                <td>
-                  {row.wali}
-                  <span className={s.tableSub}>NIP {row.nip}</span>
                 </td>
                 <td>{row.academicYearName}</td>
                 <td>{row.filled} Siswa</td>
@@ -380,7 +375,7 @@ export default function RombelPage() {
                 </td>
               </tr>
             ))}
-            {filtered.length === 0 && <TableEmpty colSpan={6} />}
+            {filtered.length === 0 && <TableEmpty colSpan={5} />}
           </tbody>
         </table>
         <Pagination

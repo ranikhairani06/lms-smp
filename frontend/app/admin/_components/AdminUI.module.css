@@ -1398,22 +1398,22 @@
   font-size: var(--text-p16-size);
   line-height: var(--text-p16-line);
 }
-.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statCard {
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(5)) .statCard {
   min-height: calc(var(--space-2xl) * 3 + var(--space-md));
   padding: var(--space-md);
   background: var(--color-surface);
   border-radius: var(--radius-l);
 }
-.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statIcon.tone_primary { color: var(--color-primary); background: var(--color-primary-tint); }
-.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statIcon.tone_info { color: var(--color-primary); background: var(--color-primary-tint); }
-.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statValue {
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(5)) .statIcon.tone_primary { color: var(--color-primary); background: var(--color-primary-tint); }
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(5)) .statIcon.tone_info { color: var(--color-primary); background: var(--color-primary-tint); }
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(5)) .statValue {
   color: var(--color-text-primary);
   font-size: var(--text-h4-size);
   line-height: var(--text-h4-line);
   font-weight: var(--font-weight-bold);
 }
-.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statDetail { color: var(--color-text-secondary); }
-.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(6)) .statCard:first-child .statDetail { min-height: 0; padding: var(--space-xs) var(--space-sm); background: var(--color-primary-tint); border: 0; border-radius: var(--radius-s); }
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(5)) .statDetail { color: var(--color-text-secondary); }
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(5)) .statCard:first-child .statDetail { min-height: 0; padding: var(--space-xs) var(--space-sm); background: var(--color-primary-tint); border: 0; border-radius: var(--radius-s); }
 .toolbar:has(+ .tableWrap .capacityBar) .searchField { background: var(--color-primary-tint); }
 .tableWrap:has(.capacityBar) { border-radius: var(--radius-m); }
 .tableWrap:has(.capacityBar) .dataTable td { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
@@ -1430,30 +1430,30 @@
 .tableWrap:has(.capacityBar) .pageControls button.pageCurrent { color: var(--color-surface); background: var(--color-primary); }
 
 /* Footer pagination rombel memakai latar lavender dan kontrol halaman seperti desain acuan. */
-.tableWrap:has(.dataTable th:nth-child(6)) .pagination {
+.tableWrap:has(.dataTable th:nth-child(5)) .pagination {
   margin-top: 0;
   padding: var(--space-sm) var(--space-md);
   background: var(--color-primary-tint);
   border-top: 0;
 }
-.tableWrap:has(.dataTable th:nth-child(6)) .pagination > span {
+.tableWrap:has(.dataTable th:nth-child(5)) .pagination > span {
   font-size: var(--text-p12-size);
   line-height: var(--text-p12-line);
 }
-.tableWrap:has(.dataTable th:nth-child(6)) .pageControls {
+.tableWrap:has(.dataTable th:nth-child(5)) .pageControls {
   gap: var(--space-xs);
   padding: var(--space-xs);
   background: var(--color-primary-tint);
   border-radius: var(--radius-m);
 }
-.tableWrap:has(.dataTable th:nth-child(6)) .pageControls button {
+.tableWrap:has(.dataTable th:nth-child(5)) .pageControls button {
   width: var(--space-xl);
   height: var(--space-xl);
   background: var(--color-surface);
   border-radius: var(--radius-s);
 }
-.tableWrap:has(.dataTable th:nth-child(6)) .pageControls button:disabled:first-child { display: none; }
-.tableWrap:has(.dataTable th:nth-child(6)) .pageControls button.pageCurrent {
+.tableWrap:has(.dataTable th:nth-child(5)) .pageControls button:disabled:first-child { display: none; }
+.tableWrap:has(.dataTable th:nth-child(5)) .pageControls button.pageCurrent {
   color: var(--color-surface);
   background: var(--color-primary);
 }
