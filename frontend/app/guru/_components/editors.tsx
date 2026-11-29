@@ -5,7 +5,7 @@ import { Solar } from "../../siswa/_components/icon";
 import { subjectUrl, type Subject } from "./data";
 import { type AssessmentKind, type SavedMaterial, type SavedAssessment, type Question } from "./store";
 import { useTeacherCourse, useTeacherMutation } from "./useTeacherApi";
-import { assessmentTypeForUiLabel, ensureTeacherCourseSection, fieldErrorMessage, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
+import { assessmentTypeForUiLabel, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
 import { ApiError, apiRequest } from "@/lib/api";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel, uploadFileExtension } from "@/lib/uploadLimits";
 import { useRouter } from "next/navigation";
@@ -26,7 +26,7 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   const currentId = editId || "new"; const [modified, setModified] = useState<SavedMaterial | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [preview, setPreview] = useState(false); const [selectedFile, setSelectedFile] = useState<File | null>(null); const [confirmDelete, setConfirmDelete] = useState(false);
   const targetSubject = { ...subject, classes: [] };
   const apiMaterial = sections.flatMap(item => item.materials || []).find(item => String(item.id) === editId);
-  const initial: SavedMaterial = { id: currentId, subject: subject.id, title: apiMaterial?.title || "", description: "", topic: "", content: apiMaterial?.body || "", targets: [], files: apiMaterial?.file_path ? [apiMaterial.file_path] : [], status: "—" };
+  const initial: SavedMaterial = { id: currentId, subject: subject.id, title: apiMaterial?.title || "", description: "", topic: "", content: apiMaterial?.body || "", targets: [], files: apiMaterial?.file_path ? [formatMaterialFileLabel(apiMaterial)] : [], status: "—" };
   const form = modified || initial;
   const submitError = error || fieldErrorMessage(createMaterial.fieldErrors) || createMaterial.error || fieldErrorMessage(updateMaterial.fieldErrors) || updateMaterial.error || deleteMaterial.error || "";
   const change = (values: Partial<SavedMaterial>) => { setModified({ ...form, ...values }); setMessage(""); };
@@ -40,7 +40,8 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
     const extension = selectedFile ? uploadFileExtension(selectedFile.name) : "";
     const fileTypes: Record<string, string> = { jpg: "file", jpeg: "file", png: "file", gif: "file", webp: "file", pdf: "pdf", mp3: "audio", wav: "audio", m4a: "audio", aac: "audio", ogg: "audio", mp4: "video", mov: "video", avi: "video", webm: "video", mkv: "video" };
     if (selectedFile && (!isAllowedUploadExtension(selectedFile.name, "teacherMaterial") || selectedFile.size > MAX_UPLOAD_FILE_SIZE_BYTES)) { setError(`Pilih berkas materi yang diizinkan dengan ukuran maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`); return; }
-    const keepExistingFile = Boolean(editId && !selectedFile && apiMaterial?.file_path && form.files.includes(apiMaterial.file_path));
+    const existingFileLabel = apiMaterial?.file_path ? formatMaterialFileLabel(apiMaterial) : "";
+    const keepExistingFile = Boolean(editId && !selectedFile && apiMaterial?.file_path && (form.files.includes(apiMaterial.file_path) || form.files.includes(existingFileLabel)));
     const materialType = selectedFile ? fileTypes[extension] : keepExistingFile ? (apiMaterial?.type || "file") : "text";
     const formData = new FormData();
     formData.set("title", form.title.trim());

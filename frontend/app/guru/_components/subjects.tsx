@@ -6,7 +6,7 @@ import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Pro
 import { subjectUrl, classUrl, exportCsv, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseClassName, displayDate, formatAcademicPeriod, gradeFromCourseOrSubject, subjectFromCourse, type TeacherAssessment, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { courseClassName, displayDate, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, subjectFromCourse, type TeacherAssessment, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
 
@@ -124,7 +124,7 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
 export function MaterialList({ subject }: { subject: Subject }) {
   const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const [search, setSearch] = useState(""); const [status, setStatus] = useState(""); const [deletingId, setDeletingId] = useState<string | null>(null);
   const deleteMaterial = useTeacherMutation("DELETE", "materials/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
-  const list = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.materials || []) as TeacherMaterial[]).map(item => ({ id: String(item.id), title: item.title, description: "", progress: null as number | null, file: item.file_path || item.type, date: displayDate(item.created_at), status: "—" as string, content: item.body || "", files: item.file_path ? [item.file_path] : [] }));
+  const list = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.materials || []) as TeacherMaterial[]).map(item => ({ id: String(item.id), title: item.title, description: "", progress: null as number | null, file: formatMaterialFileLabel(item), date: displayDate(item.created_at), status: "—" as string, content: item.body || "", files: item.file_path ? [item.file_path] : [] }));
   const classLabel = courseClassName(courseState.course);
   const availableGroups: string[] = classLabel ? [classLabel] : [];
   const rows = list.filter(item => `${item.title} ${item.description}`.toLowerCase().includes(search.toLowerCase()) && (!status || item.status === status));

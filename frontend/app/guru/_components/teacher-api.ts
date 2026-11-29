@@ -7,7 +7,7 @@ export type TeacherSection = {
   materials?: TeacherMaterial[];
   assessments?: TeacherAssessment[];
 };
-export type TeacherMaterial = { id: number; title: string; type: string; target_grade: number; body?: string | null; file_path?: string | null; created_at?: string };
+export type TeacherMaterial = { id: number; title: string; type: string; target_grade: number; body?: string | null; file_path?: string | null; file_name?: string | null; original_name?: string | null; created_at?: string };
 export type TeacherQuestion = { id: number; type: string; prompt: string; points: number; correct_answer?: string | boolean | null; explanation?: string | null; options?: { id?: number; text?: string; option_text?: string; is_correct?: boolean }[] };
 export type TeacherAssessment = {
   id: number;
@@ -285,6 +285,24 @@ const assessmentTypeByUiLabel: Record<string, TeacherAssessmentType> = {
 
 export function assessmentTypeForUiLabel(label: string) {
   return assessmentTypeByUiLabel[label];
+}
+
+export function formatMaterialFileLabel(material: Pick<TeacherMaterial, "type" | "file_path" | "file_name" | "original_name">): string {
+  const explicitName = material.original_name?.trim() || material.file_name?.trim();
+  if (explicitName) return explicitName;
+  if (!material.file_path) {
+    return material.type === "text" ? "Materi Teks" : material.type.toUpperCase();
+  }
+  const baseName = material.file_path.split(/[\\/]/).pop()?.split("?")[0] || "";
+  const extMatch = baseName.match(/\.([a-z0-9]+)$/i);
+  const ext = extMatch ? extMatch[1].toUpperCase() : "";
+  const isHashedFilename = /^[A-Za-z0-9]{28,}\.[a-z0-9]+$/i.test(baseName);
+  if (baseName && !isHashedFilename) return baseName;
+  if (ext === "PDF" || material.type === "pdf") return "Dokumen PDF";
+  if (material.type === "video") return ext ? `Video (${ext})` : "Video";
+  if (material.type === "audio") return ext ? `Audio (${ext})` : "Audio";
+  if (["JPG", "JPEG", "PNG", "GIF", "WEBP"].includes(ext)) return `Gambar (${ext})`;
+  return ext ? `Berkas (${ext})` : "Berkas Digital";
 }
 
 export function displayDate(value?: string | null) {
