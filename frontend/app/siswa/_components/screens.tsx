@@ -2961,14 +2961,6 @@ export function Profile() {
     ["Semester Berjalan", "Informasi tidak tersedia dari API"],
   ];
 
-  const parent = [
-    ["Nama Ayah / Wali", "Informasi tidak tersedia dari API siswa"],
-    ["Nomor WhatsApp Terdaftar", "Informasi tidak tersedia dari API siswa"],
-    ["Email Orang Tua", "Informasi tidak tersedia dari API siswa"],
-    ["Status Hubungan", "Informasi tidak tersedia dari API siswa"],
-    ["Alamat Tinggal Sesuai KK", "Informasi tidak tersedia dari API siswa"],
-  ];
-
   return (
     <div className="es-sp">
       <div className="es-sp-heading">
@@ -3074,39 +3066,6 @@ export function Profile() {
           </div>
         </Card>
       </div>
-
-      <Card className="es-sp-parent">
-        <div className="es-sp-section-heading">
-          <span className="es-sp-heading-icon is-yellow">
-            <Solar name="users-group-rounded" />
-          </span>
-
-          <div>
-            <h2>Data Orang Tua / Wali Murid Terhubung</h2>
-            <p>
-              Koneksi wali siswa untuk notifikasi rapor & presensi
-            </p>
-          </div>
-        </div>
-
-        <div className="es-sp-fields es-sp-parent-fields">
-          {parent.map(([label, value]) => (
-            <div
-              className={`es-sp-field ${
-                label === "Alamat Tinggal Sesuai KK"
-                  ? "es-sp-address"
-                  : ""
-              }`}
-              key={label}
-            >
-              <span>{label}</span>
-              <div className="es-sp-field-value">
-                <span>{value}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
     </div>
   );
 }
