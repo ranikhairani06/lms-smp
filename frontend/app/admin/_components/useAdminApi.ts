@@ -69,6 +69,7 @@ export function useAdminResource<T, R = unknown>(path: string): ResourceState<T,
 type MutationMethod = "POST" | "PUT" | "DELETE";
 type MutationState<T> = {
   run: (body?: unknown) => Promise<T | undefined>;
+  reset: () => void;
   loading: boolean;
   error: string | null;
   fieldErrors: Record<string, string[]>;
@@ -87,6 +88,12 @@ export function useAdminMutation<T = unknown>(
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [status, setStatus] = useState<number | null>(null);
+
+  const reset = useCallback(() => {
+    setError(null);
+    setFieldErrors({});
+    setStatus(null);
+  }, []);
 
   const run = useCallback(async (body?: unknown) => {
     setLoading(true);
@@ -114,5 +121,5 @@ export function useAdminMutation<T = unknown>(
     }
   }, [method, onNotFound, onSuccess, path, router]);
 
-  return { run, loading, error, fieldErrors, status };
+  return { run, reset, loading, error, fieldErrors, status };
 }
