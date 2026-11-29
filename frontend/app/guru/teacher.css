@@ -2635,7 +2635,7 @@
 .tg-material-table-card tr.is-warning td { background: var(--color-warning-tint); }
 .tg-material-table-card td strong { color: var(--color-text-primary); font-weight: var(--font-weight-bold); }
 .tg-material-table-card td small { display: block; color: var(--color-text-secondary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
-.tg-material-table-card td .tg-badge { display: inline-flex; margin-top: var(--space-xs); }
+.tg-material-table-card td .tg-badge { display: inline-flex; }
 .tg-material-groups, .tg-material-row-actions { display: flex; align-items: center; gap: var(--space-xs); }
 .tg-material-groups span { padding: var(--space-xs) var(--space-sm); color: var(--color-primary-dark); background: var(--color-primary-tint); border-radius: var(--radius-xs); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
 .tg-material-no-data { color: var(--color-text-secondary); }

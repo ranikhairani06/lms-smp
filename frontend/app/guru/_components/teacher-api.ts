@@ -7,7 +7,7 @@ export type TeacherSection = {
   materials?: TeacherMaterial[];
   assessments?: TeacherAssessment[];
 };
-export type TeacherMaterial = { id: number; title: string; type: string; target_grade: number; body?: string | null; file_path?: string | null; file_name?: string | null; original_name?: string | null; created_at?: string };
+export type TeacherMaterial = { id: number; title: string; type: string; target_grade: number; is_published?: boolean; body?: string | null; file_path?: string | null; file_name?: string | null; original_name?: string | null; created_at?: string };
 export type TeacherQuestion = { id: number; type: string; prompt: string; points: number; correct_answer?: string | boolean | null; explanation?: string | null; options?: { id?: number; text?: string; option_text?: string; is_correct?: boolean }[] };
 export type TeacherAssessment = {
   id: number;

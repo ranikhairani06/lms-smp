@@ -124,11 +124,12 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
 export function MaterialList({ subject }: { subject: Subject }) {
   const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const [search, setSearch] = useState(""); const [status, setStatus] = useState(""); const [deletingId, setDeletingId] = useState<string | null>(null);
   const deleteMaterial = useTeacherMutation("DELETE", "materials/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
-  const list = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.materials || []) as TeacherMaterial[]).map(item => ({ id: String(item.id), title: item.title, description: "", progress: null as number | null, file: formatMaterialFileLabel(item), date: displayDate(item.created_at), status: "—" as string, content: item.body || "", files: item.file_path ? [item.file_path] : [] }));
+  const list = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.materials || []) as TeacherMaterial[]).map(item => ({ id: String(item.id), title: item.title, description: "", progress: null as number | null, file: formatMaterialFileLabel(item), date: displayDate(item.created_at), status: item.is_published === false ? "Draf" : "Diterbitkan", content: item.body || "", files: item.file_path ? [item.file_path] : [] }));
   const classLabel = courseClassName(courseState.course);
   const availableGroups: string[] = classLabel ? [classLabel] : [];
   const rows = list.filter(item => `${item.title} ${item.description}`.toLowerCase().includes(search.toLowerCase()) && (!status || item.status === status));
-  const published = "—";
+  const published = courseState.loading && !courseState.course ? "—" : list.filter(item => item.status === "Diterbitkan").length;
+  const draftCount = courseState.loading && !courseState.course ? "—" : list.filter(item => item.status === "Draf").length;
   const draft = list.find(item => item.status === "Draf");
   return <div className="tg-material-list">
     <Heading title={`Detail Mata Pelajaran ${courseState.course?.name || "—"}`} action={<Action href={`${base}/materi/baru`}><Solar name="book-2" />Tambah Modul Materi</Action>} />
@@ -140,21 +141,20 @@ export function MaterialList({ subject }: { subject: Subject }) {
     </section>}
     <Stats variant="compact" items={[
       { label: "MODUL DITERBITKAN", value: <><span>{published}</span><small>Modul Diunggah</small></>, note: "", icon: "clipboard-check" },
-      { label: "DRAF BELUM RILIS", value: <><span>—</span><small>Modul Disiapkan</small></>, note: "", icon: "calendar", warning: true },
-      { label: "RATA-RATA KETERBACAAN", value: <><span>—</span><small>Tingkat Interaksi</small></>, note: "", icon: "users-group-rounded" },
+      { label: "DRAF BELUM RILIS", value: <><span>{draftCount}</span><small>Modul Disiapkan</small></>, note: "", icon: "calendar", warning: true },
     ]} />
     <Card className="tg-material-filter-card"><div className="tg-toolbar">
-      <Search value={search} onChange={setSearch} placeholder="Cari nama mata pelajaran atau kode..." />
-      <select aria-label="Filter status materi" value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option>Diterbitkan</option><option>Draf</option></select>
-      <Button tone="outline" onClick={() => exportCsv("daftar-materi", [["Judul", "Status", "Keterbacaan"], ...rows.map(row => [row.title, row.status, row.progress ?? "—"])])}>Ekspor CSV</Button>
+      <Search value={search} onChange={setSearch} placeholder="Cari nama mata pelajaran..." />
+      <select aria-label="Filter status materi" value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option value="Diterbitkan">Diterbitkan</option><option value="Draf">Draf</option></select>
+      <Button tone="outline" onClick={() => exportCsv("daftar-materi", [["Judul", "Status"], ...rows.map(row => [row.title, row.status])])}>Ekspor CSV</Button>
     </div></Card>
     <Card className="tg-material-table-card" title="Daftar Materi Pokok & Modul Ajar">
-      <Table label="Daftar materi dan modul ajar" headers={["Bab & Judul Modul", "Berkas Digital", "Sasaran Rombel", "Keterbacaan Siswa", "Aksi Guru"]}>
+      <Table label="Daftar materi dan modul ajar" headers={["Bab & Judul Modul", "Berkas Digital", "Sasaran Rombel", "Status", "Aksi Guru"]}>
         {rows.map(item => <tr key={item.id} className={item.status === "Draf" ? "is-warning" : ""}>
-          <td><strong>{item.title}</strong><small>{item.description}</small>{item.status === "Draf" && <Badge tone="warning">Siap Terbit</Badge>}</td>
+          <td><strong>{item.title}</strong><small>{item.description}</small></td>
           <td><strong>{item.file}</strong><small>{item.date}</small></td>
           <td><div className="tg-material-groups">{availableGroups.map(group => <span key={group}>{group}</span>)}</div></td>
-          <td>{item.status === "Diterbitkan" ? <Progress value={item.progress} label="Dibaca" tone="success" emptyLabel="—" /> : <em className="tg-material-no-data">– Belum Ada Data –</em>}</td>
+          <td><Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}>{item.status}</Badge></td>
           <td><div className="tg-material-row-actions"><Action href={`${base}/materi/${item.id}/edit`} secondary>{item.status === "Draf" ? "Edit Konten" : "Edit"}</Action><Button tone="danger" onClick={() => setDeletingId(item.id)}>Hapus</Button>{item.status === "Diterbitkan" && <span className="tg-material-check" aria-label="Telah diterbitkan"><Solar name="clipboard-check" /></span>}</div></td>
         </tr>)}
       </Table>
