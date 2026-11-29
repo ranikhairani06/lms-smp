@@ -2952,9 +2952,6 @@ export function Profile() {
     ["Nama Lengkap", user.name],
     ["Tempat, Tanggal Lahir", birthDateLabel],
     ["NIS / NISN", studentRecord.nisn],
-    ["Jenis Kelamin", "Informasi tidak tersedia dari API"],
-    ["Agama", "Informasi tidak tersedia dari API"],
-    ["NIK Siswa", "Informasi tidak tersedia dari API"],
   ];
 
   const academic = [
@@ -2962,7 +2959,6 @@ export function Profile() {
     ["Tingkat & Kelas", `Kelas ${className}`],
     ["Status Keaktifan", studentRecord.is_active ? "Aktif" : "Tidak aktif"],
     ["Semester Berjalan", "Informasi tidak tersedia dari API"],
-    ["Wali Kelas", "Informasi tidak tersedia dari API"],
   ];
 
   const parent = [
@@ -3007,14 +3003,6 @@ export function Profile() {
             <span className="es-sp-class">
               Rombongan Belajar: Kelas {className}
             </span>
-
-            <p className="es-sp-homeroom">
-              <Solar name="user" />
-              <span>
-                Wali Kelas:{" "}
-                <strong>Informasi tidak tersedia dari API.</strong>
-              </span>
-            </p>
           </div>
         </div>
 
@@ -3023,7 +3011,6 @@ export function Profile() {
             <Solar name="check-circle" />
             {studentRecord.is_active ? "Siswa Aktif" : "Tidak Aktif"}
           </span>
-          <p>Tingkat {dashboard.expected_grade ?? "—"}</p>
         </div>
       </Card>
 
@@ -3043,9 +3030,6 @@ export function Profile() {
 
                 <div className="es-sp-field-value">
                   <span>{value}</span>
-                  {label === "NIK Siswa" && (
-                    <Solar name="eye-closed" />
-                  )}
                 </div>
               </div>
             ))}
