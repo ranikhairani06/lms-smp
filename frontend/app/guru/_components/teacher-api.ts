@@ -276,7 +276,7 @@ export async function ensureTeacherCourseSection(courseId: number, courseName: s
 
 const assessmentTypeByUiLabel: Record<string, TeacherAssessmentType> = {
   Latihan: "practice",
-  Kuis: "practice",
+  Kuis: "daily_exam",
   Tugas: "practice",
   "Tugas & Kuis Campuran": "practice",
   UTS: "midterm",

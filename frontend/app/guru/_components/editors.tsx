@@ -103,7 +103,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     : assessmentSection?.materials?.[0]
       ? String(assessmentSection.materials[0].id)
       : availableMaterials[0]?.id || "";
-  const formKind: AssessmentKind = requestedKind === "tugas" ? "tugas" : requestedKind === "kuis" ? "kuis" : editId ? (apiAssessment?.assessment_type === "practice" ? "kuis" : "tugas") : kind;
+  const formKind: AssessmentKind = requestedKind === "tugas" ? "tugas" : requestedKind === "kuis" ? "kuis" : editId ? (apiAssessment?.assessment_type === "practice" ? "tugas" : "kuis") : kind;
   const editing = Boolean(activeEditId);
   const toLocalDateTime = (value?: string | null) => value ? new Date(new Date(value).getTime() - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
   const apiQuestions: Question[] = (apiAssessment?.questions || []).map(question => {

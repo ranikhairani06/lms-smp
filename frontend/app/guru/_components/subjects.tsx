@@ -1,4 +1,4 @@
-"use client";
+ "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -174,8 +174,9 @@ export function AssessmentList({ subject }: { subject: Subject }) {
   const deleteAssessment = useTeacherMutation("DELETE", "assessments/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
   const assessments = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.assessments || []) as TeacherAssessment[]);
   const assessmentList = assessments.map(item => ({ ...item, id: String(item.id), routeId: String(item.id), type: item.assessment_type, status: item.is_published ? "Diterbitkan" : "Draf" }));
-  const taskList = assessmentList.filter(item => !item.is_exam);
-  const list = isTaskView ? taskList : assessmentList;
+  const taskList = assessmentList.filter(item => item.assessment_type === "practice");
+  const quizAssessmentList = assessmentList.filter(item => item.assessment_type !== "practice");
+  const list = isTaskView ? taskList : quizAssessmentList;
   const selectedApiType = type ? assessmentTypeForUiLabel(type) || type : "";
   const rows = list.filter(item => item.title.toLowerCase().includes(search.toLowerCase()) && (!selectedApiType || item.type === selectedApiType) && (!status || item.status === status));
   const groupPending: { group: string; pending: number; students: number; missing: number; completed: number }[] = [];
@@ -190,8 +191,8 @@ export function AssessmentList({ subject }: { subject: Subject }) {
     <SubjectTabs subject={subject} tab={isTaskView ? "/asesmen?tugas" : "/asesmen"} />
     {!isTaskView && <div className="tg-assessment-overview">
       {/* TODO-DATA: ringkasan aktif dan terjadwal belum bersumber dari data backend. */}
-      <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon"><Solar name="clipboard-list" /></span><span>TOTAL ASESMEN AKTIF</span></div><strong>{assessmentList.filter(item => item.is_published).length} Asesmen</strong></Card>
-      <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon tg-assessment-summary-scheduled"><Solar name="calendar" /></span><span>ASESMEN TERJADWAL</span></div><strong>{assessmentList.filter(item => item.start_at).length} Asesmen</strong></Card>
+      <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon"><Solar name="clipboard-list" /></span><span>TOTAL ASESMEN AKTIF</span></div><strong>{quizAssessmentList.filter(item => item.is_published).length} Asesmen</strong></Card>
+      <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon tg-assessment-summary-scheduled"><Solar name="calendar" /></span><span>ASESMEN TERJADWAL</span></div><strong>{quizAssessmentList.filter(item => item.start_at).length} Asesmen</strong></Card>
     </div>}
     <Card className="tg-assessment-filter-card"><div className="tg-toolbar">
       <Search value={search} onChange={setSearch} placeholder={isTaskView ? "Cari judul tugas..." : "Cari judul asesmen..."} />
