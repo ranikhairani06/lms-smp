@@ -3,16 +3,16 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import AppShell from "@/components/lms/shell/AppShell";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import LogoutButton from "@/components/lms/LogoutButton";
+import { apiRequest } from "@/lib/api";
 import { initials, type AuthUser } from "@/lib/auth-types";
 import { Solar } from "../../siswa/_components/icon";
 import { Dialog } from "./ui";
 import { subjects, subjectUrl, classUrl } from "./data";
 import { courseForSubject, type TeacherCourse, type TeacherSubmission } from "./teacher-api";
-import { useTeacherData } from "./store";
 import { useTeacherResource } from "./useTeacherApi";
 
 const menu = [
@@ -32,17 +32,29 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
   const notificationRoute = path === "/guru/notifikasi";
   const [logout, setLogout] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const { data } = useTeacherData();
-  const notificationDashboard = useTeacherResource<{ alerts?: unknown[] | { submissions_need_grading?: number } }>("dashboard");
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const notificationCourses = useTeacherResource<TeacherCourse[]>("courses");
   const notificationSubmissions = useTeacherResource<TeacherSubmission[]>("submissions");
-  const rawAlerts = notificationDashboard.data?.alerts;
-  const alerts = Array.isArray(rawAlerts)
-    ? rawAlerts
-    : rawAlerts && typeof rawAlerts === "object" && typeof rawAlerts.submissions_need_grading === "number" && rawAlerts.submissions_need_grading > 0
-      ? [rawAlerts.submissions_need_grading]
-      : [];
-  const unreadNotificationCount = alerts.filter((_, index) => !data.read.includes(`alert-${index}`)).length + (notificationSubmissions.data || []).filter(item => !data.read.includes(`submission-${item.id}`)).length;
+  useEffect(() => {
+    let active = true;
+    const fetchUnread = async () => {
+      try {
+        const res = await apiRequest<{ unread_count?: number; count?: number; data?: { unread_count?: number; count?: number } }>("notifications/unread-count");
+        if (!active) return;
+        const count = res?.unread_count ?? res?.count ?? res?.data?.unread_count ?? res?.data?.count ?? 0;
+        setUnreadNotificationCount(typeof count === "number" ? count : 0);
+      } catch {
+        // Ignore transient unread count errors in shell
+      }
+    };
+    void fetchUnread();
+    const handler = () => { void fetchUnread(); };
+    window.addEventListener("teacher-notifications-updated", handler);
+    return () => {
+      active = false;
+      window.removeEventListener("teacher-notifications-updated", handler);
+    };
+  }, [path]);
   const active = menu.slice(1).find(item => path.startsWith(item.href)) || menu[0];
   const title = notificationRoute ? "Notifikasi" : active.label;
   const parts = path.split("/").filter(Boolean);

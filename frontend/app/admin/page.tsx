@@ -45,7 +45,6 @@ export default function AdminDashboardPage() {
     return item.is_active && matchText && matchLevel;
   }), [dashboard?.classes, keyword, level]);
   const displayedClasses = visibleClasses.slice(0, 5);
-  const classUpdateCount = dashboard?.alerts?.students_need_class_update;
   const availableAccountTotal = dashboard ? dashboard.students + dashboard.parents + dashboard.teachers : 0;
   const activeClassCount = dashboard?.classes.filter((item) => item.is_active).length;
 
@@ -94,24 +93,6 @@ export default function AdminDashboardPage() {
         </Panel>
 
         <div>
-          <Panel>
-            <div className={s.panelTitle}><div><h2>Data yang Perlu Ditindaklanjuti</h2><p>Penyimpangan data &amp; validasi administratif</p></div></div>
-            <div className={`${s.attentionItem} ${s.attentionWarning}`}>
-              <span className={s.attentionIcon}><AdminIcon name="danger-triangle-linear" size={19} color="var(--color-warning-dark)" /></span>
-              <div className={s.attentionText}>
-                <strong>{classUpdateCount === undefined ? "8 data siswa belum terverifikasi" : `${classUpdateCount.toLocaleString("id-ID")} siswa perlu memperbarui kelas`}</strong>
-                {classUpdateCount === undefined && <small>NISN dan identitas siswa perlu divalidasi.</small>}
-              </div>
-              <Link href="/admin/pengguna/siswa" className={s.attentionButton}>Tinjau</Link>
-            </div>
-            <div className={`${s.attentionItem} ${s.attentionDanger}`}>
-              <span className={s.attentionIcon}><AdminIcon name="users-group-rounded-linear" size={19} color="var(--color-error)" /></span>
-              <div className={s.attentionText}><strong>2 rombel melebihi kapasitas</strong><small>Rombel 9C &amp; 9D terisi lebih dari 36 siswa.</small></div>
-              <Link href="/admin/master-data/rombel" className={`${s.attentionButton} ${s.attentionButtonDanger}`}>Lihat</Link>
-            </div>
-            <div className={s.pagination}><span /> <Link href="/admin/laporan/aktivitas" className={s.textLink}>Buka Riwayat Lengkap <AdminIcon name="arrow-right-linear" size={13} /></Link></div>
-          </Panel>
-
           <Panel>
             <div className={s.panelTitle}><div><h2>Distribusi Akun per Peran</h2><p>Total {dashboard ? availableAccountTotal.toLocaleString("id-ID") : "—"} akun</p></div></div>
             <div className={s.distributionBar} aria-hidden="true">

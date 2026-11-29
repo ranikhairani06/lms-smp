@@ -60,7 +60,7 @@ export function useTeacherResource<T>(path: string, enabled = true): ResourceSta
   return { data, loading, error, empty, reload };
 }
 
-type MutationMethod = "POST" | "PUT" | "DELETE";
+type MutationMethod = "POST" | "PUT" | "PATCH" | "DELETE";
 export function useTeacherMutation<T = unknown>(method: MutationMethod, path: string, onSuccess?: (result: T | undefined) => void | Promise<void>, onNotFound?: () => void | Promise<void>) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);

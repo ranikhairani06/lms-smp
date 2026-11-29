@@ -12,8 +12,8 @@ import styles from "./page.module.css";
 
 type Submission = { submission_id: number; student_id: number; student_name?: string | null; nisn?: string | null; class_room_id?: number | null; class_room_name?: string | null; grade_level?: number | null; academic_year_id?: number | null; subject_id?: number | null; subject_name?: string | null; teacher_name?: string | null; assessment_id?: number | null; assessment_title?: string | null; assessment_type?: string | null; submitted_at?: string | null; score?: number | null; kktp?: number | null; kktp_status?: string | null };
 type Report = { summary?: { total_submissions?: number; graded_count?: number; passed_count?: number; failed_count?: number }; submissions?: Submission[] };
-type AcademicYear = { id: number; name: string; start_year: number; is_active: boolean };
-type Semester = { id: number; academic_year_id: number; semester_number: number; name: string; start_date?: string | null; end_date?: string | null; is_active: boolean; academicYear?: { id: number; name: string; start_year: number } };
+type AcademicYear = { id: number; name: string; start_year: number; is_active: boolean; is_deleted?: boolean };
+type Semester = { id: number; academic_year_id: number; semester_number: number; name: string; start_date?: string | null; end_date?: string | null; is_active: boolean; is_deleted?: boolean; academic_year?: { id: number; name: string; start_year: number }; academicYear?: { id: number; name: string; start_year: number } };
 type ClassRoom = { id: number; name: string; grade_level?: number };
 type Subject = { id: number; name: string; code?: string };
 
@@ -48,10 +48,15 @@ export default function LaporanNilaiPage() {
   useEffect(() => { void Promise.resolve().then(() => loadReport()); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const activeYears = useMemo(() => (years.data ?? []).filter((item) => !item.is_deleted), [years.data]);
+  const activeSemesters = useMemo(
+    () => (semesters.data ?? []).filter((semester) => !semester.is_deleted && activeYears.some((item) => item.id === semester.academic_year_id)),
+    [semesters.data, activeYears],
+  );
   const allRows = useMemo(() => report?.submissions ?? [], [report]);
   const filtered = useMemo(() => allRows.filter((row) => {
     const [yearId, semesterId] = applied.year === "all" ? ["all", "all"] : applied.year.split(":");
-    const selectedSemester = semesters.data?.find((item) => String(item.id) === semesterId);
+    const selectedSemester = activeSemesters.find((item) => String(item.id) === semesterId);
     const yearMatch = yearId === "all" || String(row.academic_year_id ?? "") === yearId;
     const submittedDate = row.submitted_at?.slice(0, 10);
     const semesterMatch = !selectedSemester || !submittedDate || ((!selectedSemester.start_date || submittedDate >= selectedSemester.start_date.slice(0, 10)) && (!selectedSemester.end_date || submittedDate <= selectedSemester.end_date.slice(0, 10)));
@@ -59,7 +64,7 @@ export default function LaporanNilaiPage() {
     const classMatch = applied.rombel === "all" || String(row.class_room_id ?? "") === applied.rombel;
     const subjectMatch = applied.subject === "all" || String(row.subject_id ?? "") === applied.subject;
     return yearMatch && semesterMatch && levelMatch && classMatch && subjectMatch;
-  }), [allRows, applied, semesters.data]);
+  }), [allRows, applied, activeSemesters]);
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentRows = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -80,7 +85,10 @@ export default function LaporanNilaiPage() {
 
   const queryString = () => {
     const params = new URLSearchParams();
-    if (applied.year !== "all") params.set("academic_year_id", applied.year);
+    if (applied.year !== "all") {
+      const [yearId] = applied.year.split(":");
+      if (yearId && yearId !== "all") params.set("academic_year_id", yearId);
+    }
     if (applied.rombel !== "all") params.set("class_room_id", applied.rombel);
     if (applied.subject !== "all") params.set("subject_id", applied.subject);
     return params.toString();
@@ -109,7 +117,7 @@ export default function LaporanNilaiPage() {
   return <>
     <PageHeading className={styles.pageHeader} breadcrumbs={["LMS", "Laporan"]} title="Laporan Nilai & Ketercapaian Hasil Belajar" description="Rekapitulasi nilai formatif, UTS, UAS, dan capaian KKTP. Data terhubung otomatis dengan data kelas dan siswa." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={() => void exportReport()}>Ekspor Log (XLS)</Button>} />
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={13} /> Tahun Ajaran</span><span className={styles.selectWrap}><select value={year} onChange={(event) => setYear(event.target.value)}><option value="all">Semua Tahun Ajaran</option>{(semesters.data ?? []).map((semester) => { const yearName = semester.academicYear?.name || years.data?.find((item) => item.id === semester.academic_year_id)?.name || "—"; return <option key={semester.id} value={`${semester.academic_year_id}:${semester.id}`}>{yearName} {semester.name}</option>; })}{(years.data ?? []).filter((item) => !(semesters.data ?? []).some((semester) => semester.academic_year_id === item.id)).map((item) => <option key={`year-${item.id}`} value={`${item.id}:all`}>{item.name}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={13} /> Tahun Ajaran</span><span className={styles.selectWrap}><select value={year} onChange={(event) => setYear(event.target.value)}><option value="all">Semua Tahun Ajaran</option>{activeSemesters.map((semester) => { const yearName = semester.academic_year?.name || semester.academicYear?.name || activeYears.find((item) => item.id === semester.academic_year_id)?.name || "—"; return <option key={semester.id} value={`${semester.academic_year_id}:${semester.id}`}>{yearName} – {semester.name}</option>; })}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="buildings-2-linear" size={13} /> Tingkat</span><span className={styles.selectWrap}><select value={level} onChange={(event) => setLevel(event.target.value)}><option value="all">Semua Tingkat</option>{[7, 8, 9].map((value) => <option key={value} value={value}>Kelas {value === 7 ? "VII" : value === 8 ? "VIII" : "IX"}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="users-group-rounded-linear" size={13} /> Rombongan Belajar</span><span className={styles.selectWrap}><select value={rombel} onChange={(event) => setRombel(event.target.value)}><option value="all">Semua Rombel</option>{(classes.data ?? []).filter((item) => level === "all" || String(item.grade_level) === level).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="widget-2-linear" size={13} /> Mata Pelajaran</span><span className={styles.selectWrap}><select value={subject} onChange={(event) => setSubject(event.target.value)}><option value="all">Semua Mapel</option>{(subjectsResource.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>

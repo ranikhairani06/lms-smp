@@ -224,7 +224,10 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   const targetSubject = { ...subject, classes: currentCourseClass ? [currentCourseClass] : subject.classes };
   const initialTargets = currentCourseClass ? [currentCourseClass] : [];
   const apiMaterial = sections.flatMap(item => item.materials || []).find(item => String(item.id) === editId);
-  const initial: SavedMaterial = { id: currentId, subject: subject.id, title: apiMaterial?.title || "", description: "", topic: "", content: apiMaterial?.body || "", targets: initialTargets, files: apiMaterial?.file_path ? [formatMaterialFileLabel(apiMaterial)] : [], status: apiMaterial?.is_published === false ? "Draf" : "Diterbitkan" };
+  const resolvedMaterialTargets = Array.isArray(apiMaterial?.target_classes) && apiMaterial.target_classes.length > 0
+    ? apiMaterial.target_classes
+    : initialTargets;
+  const initial: SavedMaterial = { id: currentId, subject: subject.id, title: apiMaterial?.title || "", description: apiMaterial?.description || "", topic: "", content: apiMaterial?.body || "", targets: resolvedMaterialTargets, files: apiMaterial?.file_path ? [formatMaterialFileLabel(apiMaterial)] : [], status: apiMaterial?.is_published === false ? "Draf" : "Diterbitkan" };
   const form = modified || initial;
   const submitError = error || fieldErrorMessage(createMaterial.fieldErrors) || createMaterial.error || fieldErrorMessage(updateMaterial.fieldErrors) || updateMaterial.error || deleteMaterial.error || "";
   const change = (values: Partial<SavedMaterial>) => { setModified({ ...form, ...values }); setMessage(""); };
@@ -242,9 +245,13 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
     const materialType = selectedFile ? fileTypes[extension] : keepExistingFile ? (apiMaterial?.type || "file") : "text";
     const formData = new FormData();
     formData.set("title", form.title.trim());
+    if (form.description.trim()) formData.set("description", form.description.trim());
     formData.set("type", materialType);
     formData.set("target_grade", String(targetGrade));
     formData.set("is_published", publish ? "1" : "0");
+    form.targets.forEach(group => {
+      if (group.trim()) formData.append("target_classes[]", group.trim());
+    });
     if (form.content.trim()) formData.set("body", form.content);
     if (selectedFile) formData.set("file", selectedFile);
     else if (keepExistingFile && apiMaterial?.file_path) formData.set("file_path", apiMaterial.file_path);
@@ -349,6 +356,9 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     isExam: apiAssessment?.is_exam ?? false,
     requireFullscreen: apiAssessment?.require_fullscreen ?? false,
     antiCopyPaste: apiAssessment?.anti_copy_paste ?? false,
+    allowLateSubmission: apiAssessment?.allow_late_submission ?? false,
+    latePenaltyPerDay: apiAssessment?.late_penalty_per_day ?? 5,
+    gradesPublished: apiAssessment?.grades_published ?? false,
     showExplanationAfterSubmission: apiAssessment?.show_explanation_after_submission ?? false,
     shuffleQuestions: apiAssessment?.shuffle_questions ?? false,
     shuffleOptions: apiAssessment?.shuffle_options ?? false,
@@ -476,6 +486,9 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       description: form.instructions,
       maximum_attempt: formKind === "kuis" ? form.maximumAttempt ?? 1 : (apiAssessment?.maximum_attempt ?? 1),
       passing_score: typeof form.passingScore === "number" && !Number.isNaN(form.passingScore) ? form.passingScore : null,
+      allow_late_submission: form.allowLateSubmission ?? false,
+      late_penalty_per_day: typeof form.latePenaltyPerDay === "number" && !Number.isNaN(form.latePenaltyPerDay) ? form.latePenaltyPerDay : 5,
+      grades_published: form.gradesPublished ?? false,
       ...(formKind === "kuis" ? {
         is_exam: form.isExam ?? false,
         require_fullscreen: form.requireFullscreen ?? false,
@@ -516,11 +529,12 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
               await apiRequest(`teacher/questions/${existingId}`, { method: "DELETE" });
             }
           }
-          for (const question of questionsToSave) {
+          for (let qIndex = 0; qIndex < questionsToSave.length; qIndex += 1) {
+            const question = questionsToSave[qIndex];
             const payload = buildQuestionBody(question);
             if (!payload) { setError(`Jenis soal ${question.type} tidak didukung API.`); return; }
             if (existingIds.has(question.id)) {
-              await apiRequest(`teacher/questions/${question.id}`, { method: "PUT", body: JSON.stringify(payload) });
+              await apiRequest(`teacher/questions/${question.id}`, { method: "PUT", body: JSON.stringify({ ...payload, position: qIndex + 1 }) });
             } else {
               await apiRequest(`teacher/assessments/${activeEditId}/questions`, { method: "POST", body: JSON.stringify(payload) });
             }
@@ -610,7 +624,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
         <Card className={`tg-assessment-question-card ${index > 0 ? "tg-assessment-question-card-secondary" : ""}`}>
           <div className="tg-assessment-question-top">
             <div className="tg-inline">
-              <span className="tg-assessment-drag" aria-label="Seret untuk mengubah urutan" draggable={!editing} onDragStart={event => { if (!editing) { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(question.id)); setDraggedQuestionId(question.id); } }} onDragEnd={() => { setDraggedQuestionId(null); setDropTargetQuestionId(null); }}>⠿</span>
+              <span className="tg-assessment-drag" aria-label="Seret untuk mengubah urutan" draggable onDragStart={event => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(question.id)); setDraggedQuestionId(question.id); }} onDragEnd={() => { setDraggedQuestionId(null); setDropTargetQuestionId(null); }}>⠿</span>
               <Badge>{String(index + 1).padStart(2, "0")}</Badge>
               <select
                 className={`tg-assessment-type ${questionTypeClass(question.type)}`}
@@ -761,7 +775,17 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
                 </div>
               </div>
             </Field>
-            {formKind === "tugas" && <div className="tg-assessment-toggle-row"><span><strong>Izinkan Unggah Terlambat</strong><small>Tandai otomatis penalti -5 poin/hari</small></span><span className="tg-assessment-switch" aria-hidden="true" /></div>}
+            {formKind === "tugas" && <>
+              <label className="tg-assessment-static-toggle">
+                <span><strong>Izinkan Unggah Terlambat</strong><small>Tandai otomatis penalti -{form.latePenaltyPerDay ?? 5} poin/hari</small></span>
+                <input className="tg-assessment-switch-control" type="checkbox" checked={form.allowLateSubmission ?? false} onChange={event => change({ allowLateSubmission: event.target.checked })} />
+              </label>
+              {form.allowLateSubmission && (
+                <Field label="Penalti Keterlambatan (poin / hari)">
+                  <input type="number" min={0} max={100} value={form.latePenaltyPerDay ?? 5} onChange={event => change({ latePenaltyPerDay: Math.max(0, Math.min(100, Number(event.target.value))) })} />
+                </Field>
+              )}
+            </>}
           </div>
         </Card>
         {formKind === "kuis" && <>

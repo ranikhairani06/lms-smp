@@ -8,8 +8,23 @@ export type TeacherSection = {
   materials?: TeacherMaterial[];
   assessments?: TeacherAssessment[];
 };
-export type TeacherMaterial = { id: number; title: string; type: string; target_grade: number; is_published?: boolean; body?: string | null; file_path?: string | null; file_name?: string | null; original_name?: string | null; created_at?: string };
-export type TeacherQuestion = { id: number; type: string; prompt: string; points: number; correct_answer?: string | boolean | null; explanation?: string | null; options?: { id?: number; text?: string; option_text?: string; is_correct?: boolean }[] };
+export type TeacherMaterial = {
+  id: number;
+  title: string;
+  description?: string | null;
+  type: string;
+  target_grade: number;
+  target_classes?: string[] | null;
+  is_published?: boolean;
+  body?: string | null;
+  file_path?: string | null;
+  file_name?: string | null;
+  original_name?: string | null;
+  completed_students_count?: number;
+  total_students_count?: number;
+  created_at?: string;
+};
+export type TeacherQuestion = { id: number; type: string; prompt: string; points: number; position?: number; correct_answer?: string | boolean | null; explanation?: string | null; options?: { id?: number; text?: string; option_text?: string; is_correct?: boolean }[] };
 export type TeacherAssessment = {
   id: number;
   title: string;
@@ -20,6 +35,10 @@ export type TeacherAssessment = {
   is_published: boolean;
   require_fullscreen?: boolean;
   anti_copy_paste?: boolean;
+  allow_late_submission?: boolean;
+  late_penalty_per_day?: number | null;
+  grades_published?: boolean;
+  grades_published_at?: string | null;
   duration_minutes: number;
   end_at: string;
   passing_score?: number | null;
@@ -53,10 +72,140 @@ export type TeacherClassRoom = {
   grade_level?: number | null;
   academic_year_id?: number | null;
 };
+export type TeacherSyllabus = {
+  id?: number;
+  course_id?: number;
+  cp_code?: string | null;
+  cp_description?: string | null;
+  phase?: string | null;
+};
+export type TeacherLearningObjective = {
+  id: number;
+  course_id?: number;
+  code: string;
+  title: string;
+  description?: string | null;
+  jp_hours?: number | null;
+  semester_number?: number | null;
+  position?: number | null;
+  status?: "planned" | "in_progress" | "completed" | string;
+};
+export type TeacherSyllabusResponse = {
+  course_id: number;
+  syllabus?: TeacherSyllabus | null;
+  learning_objectives?: TeacherLearningObjective[];
+};
+export type TeacherSchedule = {
+  id: number;
+  course_id?: number;
+  class_room_id?: number | null;
+  day_of_week: number;
+  day_name?: string | null;
+  start_time: string;
+  end_time: string;
+  room_name?: string | null;
+  notes?: string | null;
+  course_name?: string | null;
+  class_room_name?: string | null;
+};
+export type TeacherClassAgenda = {
+  id: number;
+  class_room_id?: number | null;
+  course_id?: number | null;
+  title: string;
+  description?: string | null;
+  scheduled_at: string;
+  end_at?: string | null;
+  agenda_type?: "learning" | "exam" | "assignment" | "event" | string;
+  room_name?: string | null;
+  status?: string | null;
+};
+export type TeacherClassSummary = {
+  id: number;
+  name: string;
+  grade_level?: number | null;
+  room_name?: string | null;
+  homeroom_teacher?: { id?: number; nip?: string | null; name?: string | null } | null;
+  students_count?: number;
+  courses?: { id?: number; name?: string; subject_code?: string | null }[];
+  schedules?: TeacherSchedule[];
+  next_agenda?: TeacherClassAgenda | null;
+};
+export type TeacherGradeLedgerComponent = {
+  key: string;
+  label: string;
+};
+export type TeacherGradeLedgerStudent = {
+  student_id: number;
+  attendance_number?: number | string | null;
+  nisn?: string | null;
+  name?: string | null;
+  gender?: string | null;
+  class_room_name?: string | null;
+  components?: Record<string, number | null>;
+  average_score?: number | null;
+  predicate?: string | null;
+};
+export type TeacherGradeLedger = {
+  course_id: number;
+  course_name?: string | null;
+  components: (TeacherGradeLedgerComponent | string)[];
+  students: TeacherGradeLedgerStudent[];
+};
+export type TeacherTroubledModule = {
+  id?: number;
+  type?: string;
+  title: string;
+  completion_percent?: number | null;
+  average_score?: number | null;
+  pass_rate_percent?: number | null;
+  troubled_students_count?: number | null;
+  reason?: string | null;
+};
+export type TeacherCourseDiagnostics = {
+  total_students?: number;
+  materials?: TeacherTroubledModule[];
+  assessments?: TeacherTroubledModule[];
+  troubled_modules?: TeacherTroubledModule[];
+};
+export type TeacherAssessmentQuestionDiagnostic = {
+  question_id: number;
+  position?: number | null;
+  type?: string;
+  prompt: string;
+  points?: number;
+  total_answered?: number;
+  correct_count?: number;
+  average_score?: number | null;
+  mastery_percent?: number | null;
+  difficulty_level?: string | null;
+};
+export type TeacherAssessmentDiagnostics = {
+  assessment_id: number;
+  title?: string | null;
+  grades_published?: boolean;
+  grades_published_at?: string | null;
+  summary?: Record<string, unknown>;
+  questions?: TeacherAssessmentQuestionDiagnostic[];
+};
+export type TeacherNotification = {
+  id: number;
+  type?: string | null;
+  title: string;
+  message?: string | null;
+  body?: string | null;
+  href?: string | null;
+  data?: Record<string, unknown> | null;
+  read_at?: string | null;
+  is_read?: boolean;
+  created_at?: string | null;
+};
 export type TeacherCourseClass = {
   course_id: number;
   class_room_id?: number | null;
   class_room_name?: string | null;
+  room_name?: string | null;
+  homeroom_teacher?: { id?: number; nip?: string | null; name?: string | null } | null;
   students_count?: number;
 };
 export type TeacherCourse = {
@@ -75,6 +224,12 @@ export type TeacherCourse = {
   target_grade?: number | null;
   is_active?: boolean;
   students_count?: number;
+  materials_count?: number;
+  material_progress_percent?: number | null;
+  last_updated_at?: string | null;
+  syllabus?: TeacherSyllabus | null;
+  learning_objectives?: TeacherLearningObjective[];
+  teaching_schedules?: TeacherSchedule[];
   sections?: TeacherSection[];
 };
 export type TeacherCoursesResponse = {
@@ -123,6 +278,13 @@ export type TeacherSubmissionAnswer = {
   points_awarded?: number | null;
   question?: TeacherQuestion | null;
 };
+export type TeacherRubricScore = {
+  question_id?: number;
+  criteria?: string;
+  score?: number;
+  max_score?: number;
+  comment?: string;
+};
 export type TeacherSubmission = {
   id: number;
   status?: "in_progress" | "submitted" | "graded" | "auto_submitted" | string;
@@ -130,8 +292,17 @@ export type TeacherSubmission = {
   submitted_at?: string | null;
   score?: number | null;
   feedback?: string | null;
+  is_draft_grade?: boolean;
+  rubric_scores?: TeacherRubricScore[] | null;
   kktp_status?: "tuntas" | "belum_tuntas" | "belum_dinilai" | "tidak_ada_kktp" | string;
-  student?: { id: number; nisn?: string; user?: { name?: string }; class_room?: { id?: number; name?: string } | null };
+  student?: {
+    id: number;
+    nisn?: string;
+    attendance_number?: number | string | null;
+    gender?: string | null;
+    user?: { name?: string };
+    class_room?: { id?: number; name?: string } | null;
+  };
   assessment?: TeacherAssessment & { section?: { course?: TeacherCourse } };
   course?: TeacherCourse;
   answers?: TeacherSubmissionAnswer[];
@@ -387,7 +558,7 @@ export function subjectFromCourse(course: TeacherCourse): Subject {
     classes: courseClassNames(course),
     students: course.students_count ?? 0,
     sessions: null,
-    progress: null,
+    progress: typeof course.material_progress_percent === "number" ? Math.round(course.material_progress_percent) : null,
     target: null,
   };
 }
@@ -483,6 +654,30 @@ export async function downloadTeacherGradesExport(filters: Record<string, string
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { message?: string } | null;
     throw new Error(payload?.message || "Rekap nilai Excel belum dapat diunduh.");
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+  const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename;
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadTeacherSchedulesExport(fallbackFilename = "rekap_jadwal_mengajar.xlsx") {
+  const response = await fetch("/api/teacher/schedules/export", {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { message?: string } | null;
+    throw new Error(payload?.message || "Rekap jadwal mengajar Excel belum dapat diunduh.");
   }
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") || "";

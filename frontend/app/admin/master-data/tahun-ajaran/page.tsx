@@ -306,7 +306,7 @@ export default function TahunAjaranPage() {
 
     <section className={s.yearHero}>
       <div>
-        <div className={s.heroTags}><span>TAHUN AJARAN BERJALAN</span><span>STATUS: {activeYear ? "AKTIF" : "—"}</span><span>ID: {activeYear?.id ?? "—"}</span></div>
+        <div className={s.heroTags}><span>TAHUN AJARAN BERJALAN</span></div>
         <h2>{activeYear?.name ?? "—"}{activeSemester ? ` – ${activeSemester.name}` : ""}</h2>
         <div className={s.heroTags}>
           <span><AdminIcon name="calendar-linear" size={12} /> {activeSemester ? `${displayDate(activeSemester.start_date)} – ${displayDate(activeSemester.end_date)}` : "—"}</span>

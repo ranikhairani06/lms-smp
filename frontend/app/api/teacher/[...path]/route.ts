@@ -8,9 +8,22 @@ type Endpoint = { pattern: RegExp; methods: string[]; upload?: boolean; optional
 
 const endpoints: Endpoint[] = [
   { pattern: /^dashboard$/, methods: ["GET"] },
+  { pattern: /^exams$/, methods: ["GET"] },
   { pattern: /^courses$/, methods: ["GET", "POST"] },
   { pattern: /^courses\/\d+$/, methods: ["GET", "PUT", "PATCH", "DELETE"] },
   { pattern: /^courses\/\d+\/progress$/, methods: ["GET"] },
+  { pattern: /^courses\/\d+\/syllabus$/, methods: ["GET", "PUT", "PATCH"] },
+  { pattern: /^courses\/\d+\/learning-objectives$/, methods: ["POST"] },
+  { pattern: /^learning-objectives\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
+  { pattern: /^courses\/\d+\/grade-ledger$/, methods: ["GET", "PUT", "PATCH"] },
+  { pattern: /^courses\/\d+\/diagnostics$/, methods: ["GET"] },
+  { pattern: /^courses\/\d+\/remind$/, methods: ["POST"] },
+  { pattern: /^classes$/, methods: ["GET"] },
+  { pattern: /^classes\/\d+\/agendas$/, methods: ["GET", "POST"] },
+  { pattern: /^agendas\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
+  { pattern: /^schedules$/, methods: ["GET", "POST"] },
+  { pattern: /^schedules\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
+  { pattern: /^schedules\/export$/, methods: ["GET"] },
   { pattern: /^courses\/\d+\/sections$/, methods: ["POST"] },
   { pattern: /^sections\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
   { pattern: /^sections\/\d+\/materials$/, methods: ["POST"], upload: true },
@@ -18,6 +31,9 @@ const endpoints: Endpoint[] = [
   { pattern: /^sections\/\d+\/assessments$/, methods: ["POST"] },
   { pattern: /^assessments\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
   { pattern: /^assessments\/\d+\/questions$/, methods: ["POST"] },
+  { pattern: /^assessments\/\d+\/remind$/, methods: ["POST"] },
+  { pattern: /^assessments\/\d+\/diagnostics$/, methods: ["GET"] },
+  { pattern: /^assessments\/\d+\/publish-grades$/, methods: ["PATCH", "PUT"] },
   { pattern: /^questions\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
   { pattern: /^submissions$/, methods: ["GET"] },
   { pattern: /^submissions\/\d+\/grade$/, methods: ["POST"] },
@@ -107,7 +123,7 @@ async function handle(request: NextRequest, context: Context) {
     }, token);
     if (response.status === 204) return new NextResponse(null, { status: 204, headers: noStore });
     if (response.status >= 500) return jsonError("Backend mengalami gangguan. Silakan coba lagi.", 502);
-    if (endpoint === "grades/export" && response.ok) {
+    if ((endpoint === "grades/export" || endpoint === "schedules/export") && response.ok) {
       const exportHeaders = new Headers(noStore);
       const exportType = response.headers.get("content-type");
       const exportDisposition = response.headers.get("content-disposition");
