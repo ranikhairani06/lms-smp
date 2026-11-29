@@ -44,6 +44,11 @@ export function QuizIntro() {
   if (resource.status === "empty") return <StudentEmpty title="Asesmen belum tersedia." />;
   const { assessment, can_attempt: canAttempt } = resource.data;
   const title = assessment.title;
+  const nowMs = Date.now();
+  const notStartedYet = Boolean(assessment.start_at && nowMs < new Date(assessment.start_at).getTime());
+  const deadlinePassed = Boolean(assessment.end_at && nowMs >= new Date(assessment.end_at).getTime());
+  const withinSchedule = !notStartedYet && !deadlinePassed;
+  const canStartNow = canAttempt && withinSchedule;
 
   const rules = [
     {
@@ -115,9 +120,9 @@ export function QuizIntro() {
           },
           {
             label: "PERCOBAAN",
-            value: `${assessment.maximum_attempt}x Kesempatan`,
+            value: assessment.maximum_attempt >= 999 ? "Berulang Kali" : `${assessment.maximum_attempt}x Kesempatan`,
             icon: "restart",
-            hint: "Batas kesempatan pada asesmen.",
+            hint: assessment.maximum_attempt >= 999 ? "Dapat dikerjakan berulang kali selama jadwal aktif." : "Batas kesempatan pada asesmen.",
             tone: "yellow",
           },
         ].map((item) => (
@@ -199,7 +204,7 @@ export function QuizIntro() {
             </div>
 
             <div className="es-qi-start">
-              {canAttempt ? (
+              {canStartNow ? (
                 <Link
                   href={`${b}/kerjakan`}
                   className="es-button es-button-primary es-qi-button"
@@ -222,7 +227,11 @@ export function QuizIntro() {
                   className="es-qi-button"
                   disabled
                 >
-                  Mulai Ujian Sekarang
+                  {notStartedYet
+                    ? "Kuis Belum Dibuka"
+                    : deadlinePassed
+                      ? "Batas Waktu Berakhir"
+                      : "Mulai Ujian Sekarang"}
                   <Solar name="alt-arrow-right" />
                 </button>
               )}

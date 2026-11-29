@@ -14,6 +14,7 @@ export type TeacherAssessment = {
   title: string;
   assessment_type: "practice" | "midterm" | "final" | "daily_exam";
   target_grade: number;
+  target_classes?: string[] | null;
   is_exam?: boolean;
   is_published: boolean;
   duration_minutes: number;

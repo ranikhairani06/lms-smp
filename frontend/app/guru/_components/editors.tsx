@@ -4,8 +4,8 @@ import { Action, Badge, Button, Card, Dialog, Heading, Notice } from "./ui";
 import { Solar } from "../../siswa/_components/icon";
 import { subjectUrl, type Subject } from "./data";
 import { type AssessmentKind, type SavedMaterial, type SavedAssessment, type Question } from "./store";
-import { useTeacherCourse, useTeacherMutation } from "./useTeacherApi";
-import { assessmentTypeForUiLabel, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
+import { useTeacherCourse, useTeacherCourses, useTeacherMutation } from "./useTeacherApi";
+import { assessmentTypeForUiLabel, courseClassName, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel, uploadFileExtension } from "@/lib/uploadLimits";
@@ -21,8 +21,189 @@ function defaultDraftEndAt(startValue?: string) {
   const baseTime = startValue && isValidDateTime(startValue) ? Math.max(Date.now(), new Date(startValue).getTime()) : Date.now();
   return new Date(baseTime + 7 * 24 * 60 * 60 * 1000).toISOString();
 }
-// TODO-DATA: lokasi ruang kelas meniru sampel Figma karena model rombel belum membawa nama ruang.
-function Targets({ subject, selected, change, description = "Alokasikan materi ke kelas binaan", className = "", summaryLabel, shuffle = false, showSelectAll = true, compactLabels = false }: { subject: Subject; selected: string[]; change: (value: string[]) => void; description?: string; className?: string; summaryLabel?: string; shuffle?: boolean; showSelectAll?: boolean; compactLabels?: boolean }) { const studentCount = subject.classes.length ? selected.reduce((sum, group) => sum + (subject.classes.indexOf(group) === 0 ? 34 : 32), 0) : null; return <Card className={className} title="Target Rombongan Belajar" description={description} action={showSelectAll ? <Button type="button" tone="ghost" onClick={() => change(selected.length === subject.classes.length ? [] : subject.classes)}>Pilih Semua</Button> : undefined}><div className="tg-stack">{subject.classes.map((group, index) => <label className="tg-check-row" key={group}><input type="checkbox" checked={selected.includes(group)} onChange={event => change(event.target.checked ? [...selected, group] : selected.filter(value => value !== group))} /><span><strong>Kelas {group}{compactLabels ? "" : " (Reguler)"}</strong><small style={{ display: "block" }}>{compactLabels ? (index === 2 ? "Ruang Multimedia" : `Ruang Lab Komputer ${index + 1}`) : `Lab Komputer ${index + 1}`}</small></span><Badge>{index === 0 ? 34 : 32} Siswa</Badge></label>)}{summaryLabel ? <div className="tg-assessment-target-total"><span><Solar name="users-group-rounded" />{summaryLabel}</span><strong>{studentCount ?? "—"} Siswa</strong></div> : <Notice>{selected.length} rombongan belajar terpilih</Notice>}{shuffle && <div className="tg-assessment-toggle-row tg-assessment-shuffle"><span><strong>Acak nomor urut soal per siswa</strong></span><span className="tg-assessment-switch" aria-hidden="true" /></div>}</div></Card>; }
+function toLocalDateTimeInput(date: Date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+function defaultStartLocalDateTime() {
+  const start = new Date();
+  start.setHours(8, 0, 0, 0);
+  return toLocalDateTimeInput(start);
+}
+function defaultEndLocalDateTime() {
+  const end = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+  end.setHours(23, 59, 0, 0);
+  return toLocalDateTimeInput(end);
+}
+function scheduleStatusBadge(start: string, end: string): { label: string; tone: "warning" | "danger" | "success" } {
+  const hasStart = isValidDateTime(start);
+  const hasEnd = isValidDateTime(end);
+  if (!hasStart || !hasEnd) return { label: "Jadwal belum lengkap", tone: "warning" };
+  const startMs = new Date(start).getTime();
+  const endMs = new Date(end).getTime();
+  if (endMs <= startMs) return { label: "Jadwal tidak valid", tone: "danger" };
+  const diffMs = endMs - Date.now();
+  if (diffMs <= 0) return { label: "Sudah berakhir", tone: "danger" };
+  const diffDays = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
+  if (diffDays >= 1) return { label: `Sisa ${diffDays} Hari`, tone: "warning" };
+  const diffHours = Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000)));
+  return { label: `Sisa ${diffHours} Jam`, tone: "warning" };
+}
+function openDatePicker(container: HTMLElement) {
+  const input = container.querySelector("input") as (HTMLInputElement & { showPicker?: () => void }) | null;
+  if (!input) return;
+  input.focus();
+  try {
+    input.showPicker?.();
+  } catch {
+    // Fallback to native input click/focus
+  }
+}
+function Targets({
+  subject,
+  selected,
+  change,
+  description = "Alokasikan materi ke kelas binaan",
+  className = "",
+  summaryLabel,
+  shuffle = false,
+  showSelectAll = true,
+  compactLabels = false,
+  allowAddClass = false,
+  classStudentCounts = {},
+  suggestedClasses = [],
+}: {
+  subject: Subject;
+  selected: string[];
+  change: (value: string[]) => void;
+  description?: string;
+  className?: string;
+  summaryLabel?: string;
+  shuffle?: boolean;
+  showSelectAll?: boolean;
+  compactLabels?: boolean;
+  allowAddClass?: boolean;
+  classStudentCounts?: Record<string, number>;
+  suggestedClasses?: string[];
+}) {
+  const [customClasses, setCustomClasses] = useState<string[]>([]);
+  const [addingClass, setAddingClass] = useState(false);
+  const [newClassName, setNewClassName] = useState("");
+  const allClasses = [...new Set([...subject.classes, ...customClasses, ...selected])];
+  const remainingSuggested = suggestedClasses.filter(group => !allClasses.includes(group));
+  const knownSelectedCounts = selected
+    .map(group => classStudentCounts[group])
+    .filter((count): count is number => typeof count === "number" && count > 0);
+  const studentCount = knownSelectedCounts.length > 0
+    ? knownSelectedCounts.reduce((sum, count) => sum + count, 0)
+    : null;
+
+  function addClasses(rawValue: string) {
+    const entries = rawValue
+      .split(",")
+      .map(item => item.replace(/^Kelas\s+/i, "").trim())
+      .filter(Boolean);
+    if (!entries.length) return;
+    setCustomClasses(current => [...new Set([...current, ...entries])]);
+    change([...new Set([...selected, ...entries])]);
+    setNewClassName("");
+    setAddingClass(false);
+  }
+
+  return (
+    <Card
+      className={className}
+      title="Target Rombongan Belajar"
+      description={description}
+      action={showSelectAll && allClasses.length > 0 ? (
+        <Button type="button" tone="ghost" onClick={() => change(selected.length === allClasses.length ? [] : allClasses)}>
+          {selected.length === allClasses.length ? "Hapus Semua" : "Pilih Semua"}
+        </Button>
+      ) : undefined}
+    >
+      <div className="tg-stack">
+        {allClasses.length > 0 ? allClasses.map(group => {
+          const count = classStudentCounts[group];
+          return (
+            <label className="tg-check-row" key={group}>
+              <input
+                type="checkbox"
+                checked={selected.includes(group)}
+                onChange={event => change(event.target.checked ? [...selected, group] : selected.filter(value => value !== group))}
+              />
+              <span>
+                <strong>Kelas {group}{compactLabels ? "" : " (Reguler)"}</strong>
+                <small style={{ display: "block" }}>Rombongan belajar target</small>
+              </span>
+              <Badge>{typeof count === "number" && count > 0 ? `${count} Siswa` : "— Siswa"}</Badge>
+            </label>
+          );
+        }) : (
+          <p className="tg-small">Belum ada kelas target dipilih. Tambahkan kelas di bawah ini.</p>
+        )}
+
+        {allowAddClass && (
+          <div className="tg-assessment-add-class">
+            {!addingClass ? (
+              <Button type="button" tone="outline" className="tg-assessment-add-class-trigger" onClick={() => setAddingClass(true)}>
+                <Solar name="add-circle" />
+                Tambah Kelas Target
+              </Button>
+            ) : (
+              <div className="tg-assessment-add-class-form">
+                {remainingSuggested.length > 0 && (
+                  <div className="tg-assessment-add-class-chips">
+                    {remainingSuggested.map(group => (
+                      <button
+                        key={group}
+                        type="button"
+                        className="tg-assessment-class-chip"
+                        onClick={() => addClasses(group)}
+                      >
+                        + Kelas {group}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="tg-assessment-add-class-row">
+                  <input
+                    type="text"
+                    aria-label="Nama kelas target"
+                    value={newClassName}
+                    onChange={event => setNewClassName(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addClasses(newClassName);
+                      }
+                    }}
+                    placeholder="Contoh: 8A, 8B, 8C"
+                  />
+                  <Button type="button" onClick={() => addClasses(newClassName)}>Tambah</Button>
+                  <Button type="button" tone="ghost" onClick={() => { setAddingClass(false); setNewClassName(""); }}>Batal</Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {summaryLabel ? (
+          <div className="tg-assessment-target-total">
+            <span><Solar name="users-group-rounded" />{summaryLabel}</span>
+            <strong>{studentCount ?? "—"} Siswa</strong>
+          </div>
+        ) : (
+          <Notice>{selected.length} rombongan belajar terpilih</Notice>
+        )}
+        {shuffle && (
+          <div className="tg-assessment-toggle-row tg-assessment-shuffle">
+            <span><strong>Acak nomor urut soal per siswa</strong></span>
+            <span className="tg-assessment-switch" aria-hidden="true" />
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
 export function MaterialEditor({ subject, editId }: { subject: Subject; editId?: string }) {
   const router = useRouter();
   const courseState = useTeacherCourse(subject); const sections = (courseState.course?.sections || []) as TeacherSection[];
@@ -90,22 +271,17 @@ function assessmentDateLabel(value: string, includeYear = false) {
 }
 export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: Subject; editId?: string; kind?: AssessmentKind }) {
   const router = useRouter(); const searchParams = useSearchParams(); const requestedKind = searchParams.get("jenis"); const [currentId, setCurrentId] = useState(editId || "new"); const [modified, setModified] = useState<SavedAssessment | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState("");
+  const [defaultStart] = useState(() => defaultStartLocalDateTime());
+  const [defaultEnd] = useState(() => defaultEndLocalDateTime());
   useAutoDismiss(message, () => setMessage(""));
   useAutoDismiss(error, () => setError(""));
-  const courseState = useTeacherCourse(subject); const sections = (courseState.course?.sections || []) as TeacherSection[];
+  const courseState = useTeacherCourse(subject); const allCourses = useTeacherCourses(); const sections = (courseState.course?.sections || []) as TeacherSection[];
   const createAssessment = useTeacherMutation("POST", "sections/0/assessments", async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
   const updateAssessment = useTeacherMutation("PUT", `assessments/${editId || 0}`, async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const pendingAssessmentId = useRef<number | null>(null); const sentQuestions = useRef<Set<number>>(new Set()); const creationInFlight = useRef(false);
   const activeEditId = editId || (pendingAssessmentId.current ? String(pendingAssessmentId.current) : undefined);
   const apiAssessment = sections.flatMap(item => item.assessments || []).find(item => String(item.id) === activeEditId);
-  const assessmentSection = sections.find(section => section.id === apiAssessment?.section_id || section.assessments?.some(item => String(item.id) === activeEditId));
-  const availableMaterials = sections.flatMap(section => (section.materials || []).map(material => ({ id: String(material.id), material, sectionId: section.id })));
-  const defaultMaterialId = apiAssessment?.material_id
-    ? String(apiAssessment.material_id)
-    : assessmentSection?.materials?.[0]
-      ? String(assessmentSection.materials[0].id)
-      : availableMaterials[0]?.id || "";
   const formKind: AssessmentKind = requestedKind === "tugas" ? "tugas" : requestedKind === "kuis" ? "kuis" : editId ? (apiAssessment?.assessment_type === "practice" ? "tugas" : "kuis") : kind;
   const targetListHref = formKind === "tugas" ? `${subjectUrl(subject.id)}/asesmen?tugas` : `${subjectUrl(subject.id)}/asesmen`;
   const deleteAssessment = useTeacherMutation("DELETE", `assessments/${editId || 0}`, async () => { await courseState.reload(); router.push(targetListHref); }, async () => { await courseState.reload(); });
@@ -123,65 +299,88 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       type: question.type === "multiple_choice" ? "Pilihan Ganda" : question.type === "true_false" ? "Benar / Salah" : question.type === "file_upload" ? "Unggah Portofolio" : "Uraian",
       text: question.prompt,
       weight: Number(question.points),
-      options: question.type === "true_false" ? ["Benar", "Salah"] : optionTexts,
+      options: question.type === "true_false" ? ["Benar", "Salah"] : (optionTexts.length ? optionTexts : ["", "", "", ""]),
       answer: question.type === "true_false" ? tfAnswer : mcIndex >= 0 ? String(mcIndex) : "",
       explanation: question.explanation || "",
     };
   });
-  const initial: SavedAssessment = { id: currentId, subject: subject.id, title: apiAssessment?.title || "", type: formKind === "tugas" ? "Tugas" : "Kuis", kind: formKind, instructions: apiAssessment?.description || "", targets: [], start: toLocalDateTime(apiAssessment?.start_at), end: toLocalDateTime(apiAssessment?.end_at), questions: apiQuestions, status: apiAssessment?.is_published ? "Diterbitkan" : "Draf", materialId: defaultMaterialId, durationMinutes: apiAssessment?.duration_minutes ?? 60, maximumAttempt: apiAssessment?.maximum_attempt ?? 1, showExplanationAfterSubmission: apiAssessment?.show_explanation_after_submission ?? false, shuffleQuestions: apiAssessment?.shuffle_questions ?? false, shuffleOptions: apiAssessment?.shuffle_options ?? false };
+  const classStudentCounts: Record<string, number> = {};
+  (allCourses.data || []).forEach(course => {
+    const name = courseClassName(course);
+    if (name && typeof course.students_count === "number") {
+      classStudentCounts[name] = Math.max(classStudentCounts[name] || 0, course.students_count);
+    }
+  });
+  const currentCourseClass = courseClassName(courseState.course);
+  if (currentCourseClass && typeof courseState.course?.students_count === "number") {
+    classStudentCounts[currentCourseClass] = Math.max(classStudentCounts[currentCourseClass] || 0, courseState.course.students_count);
+  }
+  const availableTeacherClasses = [...new Set([
+    ...(currentCourseClass ? [currentCourseClass] : []),
+    ...subject.classes,
+    ...(allCourses.data || []).map(course => courseClassName(course)).filter(Boolean),
+  ])];
+  const initialTargets = Array.isArray(apiAssessment?.target_classes) && apiAssessment.target_classes.length > 0
+    ? apiAssessment.target_classes
+    : currentCourseClass
+      ? [currentCourseClass]
+      : [];
+  const initial: SavedAssessment = {
+    id: currentId,
+    subject: subject.id,
+    title: apiAssessment?.title || "",
+    type: formKind === "tugas" ? "Tugas" : "Kuis",
+    kind: formKind,
+    instructions: apiAssessment?.description || "",
+    targets: initialTargets,
+    start: editing ? toLocalDateTime(apiAssessment?.start_at) : defaultStart,
+    end: editing ? toLocalDateTime(apiAssessment?.end_at) : defaultEnd,
+    questions: apiQuestions,
+    status: apiAssessment?.is_published ? "Diterbitkan" : "Draf",
+    durationMinutes: apiAssessment?.duration_minutes ?? 60,
+    maximumAttempt: apiAssessment?.maximum_attempt ?? 1,
+    showExplanationAfterSubmission: apiAssessment?.show_explanation_after_submission ?? false,
+    shuffleQuestions: apiAssessment?.shuffle_questions ?? false,
+    shuffleOptions: apiAssessment?.shuffle_options ?? false,
+  };
   const form = modified || initial;
-  const targetSubject = { ...subject, classes: [] };
-  const [startDate, startTime = "08:00"] = form.start.split("T");
-  const [endDate, endTime = "23:59"] = form.end.split("T");
+  const targetGradeLabel = gradeFromCourseOrSubject(courseState.course, subject);
+  const targetSubject = { ...subject, classes: currentCourseClass ? [currentCourseClass] : subject.classes };
+  const [startDate = "", startTime = "08:00"] = form.start.split("T");
+  const [endDate = "", endTime = "23:59"] = form.end.split("T");
   const [expandedQuestions, setExpandedQuestions] = useState<number[]>([]);
   const [draggedQuestionId, setDraggedQuestionId] = useState<number | null>(null);
   const [dropTargetQuestionId, setDropTargetQuestionId] = useState<number | null>(null);
   const [previousQuestionOrderIds, setPreviousQuestionOrderIds] = useState<number[] | null>(null);
   const [reorderMessage, setReorderMessage] = useState<string | null>(null);
-  const instructionsRef = useRef<HTMLTextAreaElement | null>(null);
   const change = (values: Partial<SavedAssessment>) => { setModified({ ...form, ...values }); setMessage(""); };
   const updateQuestion = (id: number, values: Partial<Question>) => change({ questions: form.questions.map(question => question.id === id ? { ...question, ...values } : question) });
-  function applyInstructionFormat(format: "bold" | "italic" | "underline" | "unordered" | "ordered" | "link" | "strike") {
-    const input = instructionsRef.current;
-    if (!input) return;
-    const value = form.instructions;
-    let start = input.selectionStart;
-    let end = input.selectionEnd;
-    let replacement = value;
-    if (format === "unordered" || format === "ordered") {
-      const blockStart = value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
-      const nextBreak = value.indexOf("\n", end);
-      const blockEnd = nextBreak < 0 ? value.length : nextBreak;
-      const block = value.slice(blockStart, blockEnd);
-      const prefix = format === "unordered" ? "- " : "1. ";
-      const lines = block.split("\n");
-      const hasPrefix = lines.every(line => format === "unordered" ? /^\s*-\s/.test(line) : /^\s*\d+\.\s/.test(line));
-      const formatted = lines.map((line, index) => hasPrefix ? line.replace(format === "unordered" ? /^\s*-\s/ : /^\s*\d+\.\s/, "") : `${format === "ordered" ? `${index + 1}. ` : prefix}${line}`).join("\n");
-      replacement = `${value.slice(0, blockStart)}${formatted}${value.slice(blockEnd)}`;
-      start = blockStart;
-      end = blockStart + formatted.length;
-    } else {
-      const selected = value.slice(start, end);
-      let before = "";
-      let after = "";
-      let content = selected;
-      if (format === "link") {
-        const url = window.prompt("Masukkan alamat tautan (https:// atau mailto:)");
-        if (!url) return;
-        if (!/^(https?:\/\/|mailto:)/i.test(url)) { setError("Tautan harus diawali https:// atau mailto:"); return; }
-        before = "["; after = `](${url})`; content ||= url;
-      } else {
-        before = format === "bold" ? "**" : format === "italic" ? "*" : format === "underline" ? "__" : "~~";
-        after = before;
-        content ||= format === "bold" ? "teks tebal" : format === "italic" ? "teks miring" : format === "underline" ? "teks bergaris bawah" : "teks dicoret";
-      }
-      const inserted = `${before}${content}${after}`;
-      replacement = `${value.slice(0, start)}${inserted}${value.slice(end)}`;
-      start += before.length;
-      end = start + content.length;
+  function handleQuestionTypeChange(question: Question, nextType: string) {
+    let nextOptions = question.options;
+    if (nextType === "Benar / Salah") {
+      nextOptions = ["Benar", "Salah"];
+    } else if (nextType === "Pilihan Ganda") {
+      const wasTrueFalse = question.type === "Benar / Salah" || (question.options.length === 2 && question.options[0] === "Benar" && question.options[1] === "Salah");
+      nextOptions = wasTrueFalse || question.options.length !== 4 ? ["", "", "", ""] : question.options;
     }
-    change({ instructions: replacement });
-    requestAnimationFrame(() => { input.focus(); input.setSelectionRange(start, end); });
+    updateQuestion(question.id, { type: nextType, options: nextOptions, answer: "" });
+  }
+  function questionTypeClass(type: string) {
+    if (type === "Benar / Salah") return "tg-assessment-type-tf";
+    if (type === "Uraian") return "tg-assessment-type-short";
+    if (type === "Unggah Portofolio") return "tg-assessment-type-file";
+    return "tg-assessment-type-mc";
+  }
+  function handleAddQuestion() {
+    const nextId = Math.max(0, ...form.questions.map(question => question.id)) + 1;
+    const defaultWeight = formKind === "kuis" ? 5 : 10;
+    change({
+      questions: [
+        ...form.questions,
+        { id: nextId, type: "Uraian", text: "", weight: defaultWeight, options: ["", "", "", ""], answer: "" },
+      ],
+    });
+    setExpandedQuestions(current => current.includes(nextId) ? current : [...current, nextId]);
   }
   function moveQuestion(draggedId: number, targetId: number | null) {
     const fromIndex = form.questions.findIndex(question => question.id === draggedId);
@@ -210,11 +409,24 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     const questions = form.questions.filter(question => question.type === type);
     return { type, count: questions.length, weight: questions.reduce((sum, question) => sum + question.weight, 0) };
   }).filter(group => group.count > 0);
+  const isCompleteQuestion = (question: Question) => Boolean(question.text.trim()) && (!["Pilihan Ganda", "Benar / Salah"].includes(question.type) || (question.options.every(option => Boolean(option.trim())) && question.answer !== ""));
+  const hasValidSchedule = isValidDateTime(form.start) && isValidDateTime(form.end) && new Date(form.end).getTime() > new Date(form.start).getTime() && (editing || !isAssessmentDeadlinePast(form.end));
+  const scheduleBadge = scheduleStatusBadge(form.start, form.end);
+  const selectedStudentTotal = (() => {
+    const counts = form.targets.map(group => classStudentCounts[group]).filter((count): count is number => typeof count === "number" && count > 0);
+    return counts.length > 0 ? counts.reduce((sum, count) => sum + count, 0) : null;
+  })();
+  const randomizationSummary = form.shuffleQuestions && form.shuffleOptions
+    ? "Acak soal & opsi aktif"
+    : form.shuffleQuestions
+      ? "Acak urutan soal aktif"
+      : form.shuffleOptions
+        ? "Acak urutan opsi aktif"
+        : "Pengacakan tidak aktif";
   function persist(publish: boolean) {
     setError(""); setMessage("");
     const itemLabel = formKind === "tugas" ? "tugas" : "asesmen";
     if (!form.title.trim()) { setError(`Judul ${itemLabel} wajib diisi.`); return; }
-    const isCompleteQuestion = (question: Question) => Boolean(question.text.trim()) && (!["Pilihan Ganda", "Benar / Salah"].includes(question.type) || (question.options.every(option => Boolean(option.trim())) && question.answer !== ""));
     if (publish && form.questions.some(question => !isCompleteQuestion(question) || question.weight <= 0)) { setError("Lengkapi pertanyaan, bobot poin, dan pilihan jawaban sebelum menerbitkan."); return; }
     if (publish && (total !== 100 || !form.questions.length || !form.instructions.trim())) { setError("Lengkapi instruksi dan soal, serta pastikan total bobot tepat 100 poin."); return; }
     if (publish && formKind === "kuis" && form.showExplanationAfterSubmission && form.questions.some(question => !question.explanation?.trim())) { setError("Isi pembahasan untuk setiap soal atau nonaktifkan tampilan pembahasan setelah siswa selesai."); return; }
@@ -225,7 +437,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     if (!publish && hasValidStart && hasValidEnd && new Date(form.end).getTime() <= new Date(form.start).getTime()) { setError("Batas akhir harus setelah tanggal mulai pengerjaan."); return; }
     if (!publish && hasValidEnd && !editing && isAssessmentDeadlinePast(form.end)) { setError(`Batas akhir ${itemLabel} harus berada setelah waktu sekarang.`); return; }
     if (formKind === "kuis" && (!Number.isInteger(form.durationMinutes) || (form.durationMinutes || 0) < 5 || (form.durationMinutes || 0) > 240)) { setError("Durasi kuis harus antara 5 sampai 240 menit."); return; }
-    if (formKind === "kuis" && (!Number.isInteger(form.maximumAttempt) || (form.maximumAttempt || 0) < 1 || (form.maximumAttempt || 0) > 3)) { setError("Jatah token ujian harus antara 1 sampai 3 kali."); return; }
+    if (formKind === "kuis" && (!Number.isInteger(form.maximumAttempt) || (form.maximumAttempt || 0) < 1)) { setError("Jatah token ujian minimal 1 kali."); return; }
     const resolvedUiType = assessmentTypeForUiLabel(form.type);
     const assessmentType = formKind === "tugas"
       ? "practice"
@@ -235,8 +447,6 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
           ? resolvedUiType
           : "daily_exam";
     if (!assessmentType) { setError("Jenis asesmen ini belum memiliki padanan pada API."); return; }
-    const selectedMaterial = availableMaterials.find(item => item.id === (form.materialId || defaultMaterialId));
-    if (!editing && formKind === "kuis" && !selectedMaterial) { setError("Pilih materi dari daftar materi mata pelajaran sebelum menyimpan kuis."); return; }
     if (!courseState.course) { setError(courseState.error || "Course belum tersedia untuk menyimpan asesmen."); return; }
     const targetGrade = gradeFromCourseOrSubject(courseState.course, subject);
     if (!targetGrade) { setError("Tingkat kelas asesmen tidak dapat ditentukan dari mata pelajaran ini."); return; }
@@ -248,7 +458,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       title: form.title.trim(),
       assessment_type: assessmentType,
       target_grade: targetGrade,
-      ...(formKind === "kuis" && selectedMaterial ? { material_id: Number(selectedMaterial.id) } : {}),
+      target_classes: form.targets,
       is_published: publish,
       duration_minutes: formKind === "kuis" ? form.durationMinutes ?? 60 : (apiAssessment?.duration_minutes ?? 60),
       end_at: resolvedEndAt,
@@ -307,7 +517,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
           router.push(targetListHref);
           return;
         }
-        const sectionId = selectedMaterial?.sectionId ?? sections[0]?.id ?? await ensureTeacherCourseSection(courseState.course!.id, courseState.course!.name, sections);
+        const sectionId = sections[0]?.id ?? await ensureTeacherCourseSection(courseState.course!.id, courseState.course!.name, sections);
         const assessmentResult = await createAssessment.run(assessmentPayload, `sections/${sectionId}/assessments`) as { data?: { id?: number } } | undefined;
         if (!assessmentResult?.data?.id) { setError(""); return; }
         const assessmentId = assessmentResult.data.id;
@@ -349,21 +559,18 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     <header className="tg-assessment-builder-title"><h1>{editing ? `Edit ${formKind === "tugas" ? "Tugas" : "Kuis"}` : `Publikasikan ${formKind === "tugas" ? "Tugas" : "Kuis"} Baru`}</h1></header>
     <div className="tg-assessment-builder-columns">
       <div className="tg-stack tg-assessment-main-column">
-    <Card className="tg-assessment-basic" title={formKind === "tugas" ? "Informasi Dasar Tugas" : "Informasi Dasar"} description={formKind === "kuis" ? "Identitas materi, durasi pengerjaan, dan pembatasan token ujian." : undefined} action={formKind === "tugas" ? <span className="tg-assessment-required">* Wajib diisi lengkap</span> : undefined}>
+    <Card className="tg-assessment-basic" title={formKind === "tugas" ? "Informasi Dasar Tugas" : "Informasi Dasar"} description={formKind === "kuis" ? "Identitas asesmen, durasi pengerjaan, dan pembatasan token ujian." : undefined} action={formKind === "tugas" ? <span className="tg-assessment-required">* Wajib diisi lengkap</span> : undefined}>
       <div className="tg-stack">
-        <Field label={formKind === "tugas" ? "Judul Tugas *" : "Judul Asesmen *"}><input required maxLength={120} value={form.title} onChange={event => change({ title: event.target.value })} /></Field>
-        <div className="tg-form-grid tg-assessment-basic-grid">
-          {formKind === "tugas" ? <><Field label="Tipe Tugas *"><select value={form.type} onChange={event => change({ type: event.target.value })}><option>Tugas</option><option>Latihan</option><option>Tugas & Kuis Campuran</option></select></Field><Field label="Capaian Pembelajaran"><div className="tg-readonly tg-assessment-cp"><Badge>CP-JIK-02</Badge><span>Merancang Konfigurasi Topologi Jaringan</span><span aria-hidden="true">×</span></div></Field></> : <>
-            <Field label="Materi *"><select required value={form.materialId || defaultMaterialId} disabled={courseState.loading || availableMaterials.length === 0} onChange={event => change({ materialId: event.target.value })}><option value="">{courseState.loading ? "Memuat materi..." : "Pilih materi"}</option>{availableMaterials.map(item => <option key={item.id} value={item.id}>{item.material.title} · {sections.find(section => section.id === item.sectionId)?.title || "Materi"}</option>)}</select>{!courseState.loading && !availableMaterials.length && <small>{courseState.error || "Belum ada materi di mata pelajaran ini."}</small>}</Field>
-          </>}
-        </div>
+        <Field label={formKind === "tugas" ? "Judul Tugas *" : "Judul Asesmen *"}><input required maxLength={120} value={form.title} onChange={event => change({ title: event.target.value })} placeholder={formKind === "tugas" ? "Contoh: Latihan Pemrograman Dasar" : "Contoh: Kuis Bab 1 Besaran & Satuan"} /></Field>
+        {formKind === "tugas" && (
+          <div className="tg-form-grid tg-assessment-basic-grid">
+            <Field label="Tipe Tugas *"><select value={form.type} onChange={event => change({ type: event.target.value })}><option>Tugas</option><option>Latihan</option><option>Tugas & Kuis Campuran</option></select></Field>
+            <Field label="Capaian Pembelajaran"><div className="tg-readonly tg-assessment-cp"><Badge>CP-JIK-02</Badge><span>Merancang Konfigurasi Topologi Jaringan</span><span aria-hidden="true">×</span></div></Field>
+          </div>
+        )}
         <Field label={formKind === "tugas" ? "Petunjuk & Instruksi Pengerjaan Siswa *" : "Instruksi Pengerjaan Siswa"}>
           <div className="tg-assessment-editor">
-            <div className="tg-assessment-toolbar" aria-label="Pemformatan teks">
-              <button type="button" aria-label="Tebalkan" title="Tebalkan" onClick={() => applyInstructionFormat("bold")}><Solar name="text-bold" /></button><button type="button" aria-label="Miringkan" title="Miringkan" onClick={() => applyInstructionFormat("italic")}><Solar name="text-italic" /></button><button type="button" aria-label="Garis bawah" title="Garis bawah" onClick={() => applyInstructionFormat("underline")}><Solar name="text-underline" /></button><i />
-              <button type="button" aria-label="Daftar bullet" title="Daftar bullet" onClick={() => applyInstructionFormat("unordered")}><Solar name="list" /></button><button type="button" aria-label="Daftar bernomor" title="Daftar bernomor" onClick={() => applyInstructionFormat("ordered")}><Solar name="list-ordered" /></button><i /><button type="button" aria-label="Sisipkan tautan" title="Sisipkan tautan" onClick={() => applyInstructionFormat("link")}><Solar name="link" /></button><button type="button" aria-label="Coret teks" title="Coret teks" onClick={() => applyInstructionFormat("strike")}><Solar name="text-cross" /></button>
-            </div>
-            <textarea ref={instructionsRef} required value={form.instructions} onChange={event => change({ instructions: event.target.value })} placeholder="Tuliskan instruksi untuk siswa..." />
+            <textarea required value={form.instructions} onChange={event => change({ instructions: event.target.value })} placeholder="Tuliskan instruksi untuk siswa..." />
           </div>
         </Field>
       </div>
@@ -371,46 +578,197 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     <div className="tg-assessment-quiz-settings">
       <div className="tg-assessment-quiz-settings-grid">
         <section><h3>Durasi Pengerjaan</h3><div className="tg-assessment-duration"><button type="button" aria-label="Kurangi durasi" disabled={(form.durationMinutes ?? 60) <= 5} onClick={() => change({ durationMinutes: Math.max(5, (form.durationMinutes ?? 60) - 5) })}>−</button><strong>{form.durationMinutes ?? 60} <small>Menit</small></strong><button type="button" aria-label="Tambah durasi" disabled={(form.durationMinutes ?? 60) >= 240} onClick={() => change({ durationMinutes: Math.min(240, (form.durationMinutes ?? 60) + 5) })}>+</button></div></section>
-        <section><h3>Jatah Token Ujian</h3><div className="tg-assessment-token-options"><button type="button" className={(form.maximumAttempt ?? 1) === 1 ? "is-selected" : ""} aria-pressed={(form.maximumAttempt ?? 1) === 1} onClick={() => change({ maximumAttempt: 1 })}>1 Kali Ujian</button><button type="button" className={(form.maximumAttempt ?? 1) > 1 ? "is-selected" : ""} aria-pressed={(form.maximumAttempt ?? 1) > 1} onClick={() => change({ maximumAttempt: 3 })}>Beberapa Kali (3x)</button></div></section>
+        <section><h3>Jatah Token Ujian</h3><div className="tg-assessment-token-options"><button type="button" className={(form.maximumAttempt ?? 1) === 1 ? "is-selected" : ""} aria-pressed={(form.maximumAttempt ?? 1) === 1} onClick={() => change({ maximumAttempt: 1 })}>1 Kali Ujian</button><button type="button" className={(form.maximumAttempt ?? 1) > 1 ? "is-selected" : ""} aria-pressed={(form.maximumAttempt ?? 1) > 1} onClick={() => change({ maximumAttempt: 999 })}>Berulang Kali</button></div></section>
       </div>
-      <p className="tg-assessment-token-note">*Siswa mendapat {form.maximumAttempt ?? 1} kesempatan mengerjakan kuis.</p>
+      <p className="tg-assessment-token-note">{(form.maximumAttempt ?? 1) > 1 ? "*Siswa dapat mengerjakan kuis berulang kali selama masih dalam jadwal." : "*Siswa mendapat 1 kesempatan mengerjakan kuis."}</p>
       <label className="tg-assessment-feedback-setting"><span><strong>Tampilkan pembahasan setelah siswa selesai</strong><small>Jika aktif, pembahasan soal yang diisi guru tampil pada halaman hasil.</small></span><input className="tg-assessment-switch-control" type="checkbox" checked={form.showExplanationAfterSubmission ?? false} onChange={event => change({ showExplanationAfterSubmission: event.target.checked })} /></label>
     </div>
     </>}
     </Card>
       <Card className={`tg-stack tg-assessment-question-list ${formKind === "tugas" ? "tg-assessment-question-list-edit" : ""}`}>
-        <div className="tg-assessment-question-heading"><div><h2>Daftar Soal</h2><Badge>{formKind === "tugas" ? `${form.questions.length} Butir Tersusun` : `${form.questions.length} butir`}</Badge></div><Button type="button" className="tg-assessment-add-question" onClick={() => change({ questions: [...form.questions, { id: Math.max(0, ...form.questions.map(question => question.id)) + 1, type: "Uraian", text: "", weight: 0, options: ["", "", "", ""], answer: "" }] })}><Solar name="add-circle" />{formKind === "tugas" ? "Tambah Butir Soal" : "Tambah Soal"}</Button></div>
+        <div className="tg-assessment-question-heading"><div><h2>Daftar Soal</h2><Badge>{formKind === "tugas" ? `${form.questions.length} Butir Tersusun` : `${form.questions.length} butir`}</Badge></div><Button type="button" className="tg-assessment-add-question" onClick={handleAddQuestion}><Solar name="add-circle" />{formKind === "tugas" ? "Tambah Butir Soal" : "Tambah Soal"}</Button></div>
         {formKind === "kuis" && <div className={`tg-assessment-reorder-hint ${draggedQuestionId !== null ? "is-drop-target" : ""}`} onDragOver={event => { if (draggedQuestionId !== null) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; } }} onDrop={event => { event.preventDefault(); const draggedId = Number(event.dataTransfer.getData("text/plain")) || draggedQuestionId; if (draggedId !== null) moveQuestion(draggedId, null); setDraggedQuestionId(null); setDropTargetQuestionId(null); }}><Solar name="sort" />Lepaskan Soal di Sini untuk Mengubah Urutan</div>}
-        {form.questions.map((question, index) => <div className={`tg-assessment-question-dnd ${dropTargetQuestionId === question.id ? "is-drop-target" : ""}`} key={question.id} onDragOver={event => { if (formKind === "kuis" && draggedQuestionId !== null) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDropTargetQuestionId(question.id); } }} onDrop={event => { if (formKind === "kuis") { event.preventDefault(); const draggedId = Number(event.dataTransfer.getData("text/plain")) || draggedQuestionId; if (draggedId !== null) moveQuestion(draggedId, question.id); setDraggedQuestionId(null); setDropTargetQuestionId(null); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTargetQuestionId(null); }}>
+        {form.questions.map((question, index) => {
+          const basePointOptions = Array.from({ length: 20 }, (_, pointIndex) => (pointIndex + 1) * 5);
+          const pointOptions = basePointOptions.includes(question.weight) || question.weight <= 0
+            ? basePointOptions
+            : [...basePointOptions, question.weight].sort((a, b) => a - b);
+          return (
+        <div className={`tg-assessment-question-dnd ${dropTargetQuestionId === question.id ? "is-drop-target" : ""}`} key={question.id} onDragOver={event => { if (formKind === "kuis" && draggedQuestionId !== null) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDropTargetQuestionId(question.id); } }} onDrop={event => { if (formKind === "kuis") { event.preventDefault(); const draggedId = Number(event.dataTransfer.getData("text/plain")) || draggedQuestionId; if (draggedId !== null) moveQuestion(draggedId, question.id); setDraggedQuestionId(null); setDropTargetQuestionId(null); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTargetQuestionId(null); }}>
         <Card className={`tg-assessment-question-card ${index > 0 ? "tg-assessment-question-card-secondary" : ""}`}>
-          <div className="tg-assessment-question-top"><div className="tg-inline"><span className="tg-assessment-drag" aria-label="Seret untuk mengubah urutan" draggable={formKind === "kuis" && !editing} onDragStart={event => { if (formKind === "kuis" && !editing) { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(question.id)); setDraggedQuestionId(question.id); } }} onDragEnd={() => { setDraggedQuestionId(null); setDropTargetQuestionId(null); }}>⠿</span><Badge>{String(formKind === "tugas" ? index + 1 : question.id).padStart(2, "0")}</Badge><select className={`tg-assessment-type tg-assessment-type-${index}`} aria-label={`Jenis soal ${index + 1}`} value={question.type} onChange={event => updateQuestion(question.id, { type: event.target.value, options: event.target.value === "Benar / Salah" ? ["Benar", "Salah"] : question.options.length ? question.options : ["", "", "", ""], answer: "" })}><option value="Pilihan Ganda">Pilihan Ganda</option>{formKind === "kuis" && <option value="Benar / Salah">Benar / Salah</option>}<option value="Uraian">Jawaban Singkat</option><option value="Unggah Portofolio">Unggah Berkas</option></select></div><div className="tg-inline">{formKind === "tugas" ? <label className="tg-assessment-weight">Bobot: <input className="tg-grade-input" aria-label={`Bobot soal ${index + 1}`} type="number" min={0} max={10} step={1} value={question.weight / 10} onChange={event => updateQuestion(question.id, { weight: Math.min(100, Math.max(0, Number(event.target.value) * 10)) })} /> Poin</label> : <div className="tg-assessment-point-control"><select aria-label={`Bobot soal ${question.id}`} value={question.weight} onChange={event => updateQuestion(question.id, { weight: Number(event.target.value) })}>{Array.from({ length: 20 }, (_, pointIndex) => (pointIndex + 1) * 5).map(points => <option value={points} key={points}>{points} Poin</option>)}</select><Solar name="alt-arrow-down" /></div>}{formKind === "kuis" && <Button type="button" tone="ghost" aria-label={expandedQuestions.includes(question.id) ? `Ciutkan soal ${index + 1}` : `Buka soal ${index + 1}`} aria-expanded={expandedQuestions.includes(question.id)} onClick={() => setExpandedQuestions(current => current.includes(question.id) ? current.filter(id => id !== question.id) : [...current, question.id])}><Solar name={expandedQuestions.includes(question.id) ? "alt-arrow-up" : "alt-arrow-down"} /></Button>}<Button type="button" tone="ghost" aria-label={`Hapus soal ${index + 1}`} onClick={() => change({ questions: form.questions.filter(item => item.id !== question.id) })}><Solar name="trash-bin-trash" /></Button></div></div>
+          <div className="tg-assessment-question-top">
+            <div className="tg-inline">
+              <span className="tg-assessment-drag" aria-label="Seret untuk mengubah urutan" draggable={formKind === "kuis" && !editing} onDragStart={event => { if (formKind === "kuis" && !editing) { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(question.id)); setDraggedQuestionId(question.id); } }} onDragEnd={() => { setDraggedQuestionId(null); setDropTargetQuestionId(null); }}>⠿</span>
+              <Badge>{String(index + 1).padStart(2, "0")}</Badge>
+              <select
+                className={`tg-assessment-type ${questionTypeClass(question.type)}`}
+                aria-label={`Jenis soal ${index + 1}`}
+                value={question.type}
+                onChange={event => handleQuestionTypeChange(question, event.target.value)}
+              >
+                <option value="Pilihan Ganda">Pilihan Ganda</option>
+                {formKind === "kuis" && <option value="Benar / Salah">Benar / Salah</option>}
+                <option value="Uraian">Jawaban Singkat</option>
+                <option value="Unggah Portofolio">Unggah Berkas</option>
+              </select>
+            </div>
+            <div className="tg-inline">
+              {formKind === "tugas" ? (
+                <label className="tg-assessment-weight">Bobot: <input className="tg-grade-input" aria-label={`Bobot soal ${index + 1}`} type="number" min={0} max={10} step={1} value={question.weight / 10} onChange={event => updateQuestion(question.id, { weight: Math.min(100, Math.max(0, Number(event.target.value) * 10)) })} /> Poin</label>
+              ) : (
+                <div className="tg-assessment-point-control">
+                  <select aria-label={`Bobot soal ${question.id}`} value={question.weight} onChange={event => updateQuestion(question.id, { weight: Number(event.target.value) })}>
+                    {pointOptions.map(points => <option value={points} key={points}>{points} Poin</option>)}
+                  </select>
+                </div>
+              )}
+              {formKind === "kuis" && (
+                <Button type="button" tone="ghost" aria-label={expandedQuestions.includes(question.id) ? `Ciutkan soal ${index + 1}` : `Buka soal ${index + 1}`} aria-expanded={expandedQuestions.includes(question.id)} onClick={() => setExpandedQuestions(current => current.includes(question.id) ? current.filter(id => id !== question.id) : [...current, question.id])}>
+                  <Solar name={expandedQuestions.includes(question.id) ? "alt-arrow-up" : "alt-arrow-down"} />
+                </Button>
+              )}
+              <Button type="button" tone="ghost" aria-label={`Hapus soal ${index + 1}`} onClick={() => change({ questions: form.questions.filter(item => item.id !== question.id) })}>
+                <Solar name="trash-bin-trash" />
+              </Button>
+            </div>
+          </div>
           {(formKind === "tugas" || expandedQuestions.includes(question.id)) ? <div className="tg-assessment-question-detail">
-          <Field label={`Pertanyaan ${index + 1} *`}><textarea className="tg-assessment-question-text" rows={3} required value={question.text} onChange={event => updateQuestion(question.id, { text: event.target.value })} /></Field>
+          <Field label={`Pertanyaan ${index + 1} *`}><textarea className="tg-assessment-question-text" rows={3} required value={question.text} onChange={event => updateQuestion(question.id, { text: event.target.value })} placeholder="Tuliskan pertanyaan soal di sini..." /></Field>
           {question.type === "Unggah Portofolio" && <span className="tg-assessment-format-note"><Solar name="info-circle" />{`Format diterima: ${uploadExtensionsLabel("studentAssessment")} (Maks. ${MAX_UPLOAD_FILE_SIZE_LABEL})`}</span>}
-          {question.type === "Pilihan Ganda" || question.type === "Benar / Salah" ? <><fieldset className="tg-assessment-options"><legend className="tg-sr-only">Pilihan jawaban, pilih satu kunci yang benar</legend><div className="tg-form-grid">{question.options.map((option, optionIndex) => <label className={`tg-assessment-option ${question.answer === String(optionIndex) ? "is-correct" : ""}`} key={optionIndex}><input aria-label={`Kunci soal ${index + 1}: ${question.type === "Benar / Salah" ? option : String.fromCharCode(65 + optionIndex)}`} type="radio" name={`answer-${question.id}`} checked={question.answer === String(optionIndex)} onChange={() => updateQuestion(question.id, { answer: String(optionIndex) })} /><span className="tg-assessment-option-letter">{question.type === "Benar / Salah" ? option : String.fromCharCode(65 + optionIndex)}</span><textarea required rows={question.answer === String(optionIndex) ? 2 : 1} aria-label={`Soal ${index + 1}, pilihan ${String.fromCharCode(65 + optionIndex)}`} value={option} onChange={event => updateQuestion(question.id, { options: question.options.map((text, i) => i === optionIndex ? event.target.value : text) })} />{question.answer === String(optionIndex) && <small><Solar name="check-circle" />Kunci Jawaban</small>}</label>)}</div></fieldset></> : null}
+          {question.type === "Benar / Salah" ? (
+            <fieldset className="tg-assessment-options">
+              <legend className="tg-sr-only">Pilihan jawaban Benar atau Salah, pilih satu kunci yang benar</legend>
+              <div className="tg-form-grid">
+                {["Benar", "Salah"].map((label, optionIndex) => {
+                  const isCorrect = question.answer === String(optionIndex);
+                  return (
+                    <label className={`tg-assessment-option tg-assessment-option-tf ${isCorrect ? "is-correct" : ""}`} key={label}>
+                      <input
+                        aria-label={`Kunci soal ${index + 1}: ${label}`}
+                        type="radio"
+                        name={`answer-${question.id}`}
+                        checked={isCorrect}
+                        onChange={() => updateQuestion(question.id, { answer: String(optionIndex), options: ["Benar", "Salah"] })}
+                      />
+                      <span className="tg-assessment-option-letter">{optionIndex === 0 ? "B" : "S"}</span>
+                      <span className="tg-assessment-option-tf-label">{label}</span>
+                      {isCorrect && <small><Solar name="check-circle" />Kunci Jawaban</small>}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : question.type === "Pilihan Ganda" ? (
+            <fieldset className="tg-assessment-options">
+              <legend className="tg-sr-only">Pilihan jawaban, pilih satu kunci yang benar</legend>
+              <div className="tg-form-grid">
+                {question.options.map((option, optionIndex) => {
+                  const letter = String.fromCharCode(65 + optionIndex);
+                  const isCorrect = question.answer === String(optionIndex);
+                  return (
+                    <div className={`tg-assessment-option tg-assessment-option-mc ${isCorrect ? "is-correct" : ""}`} key={optionIndex}>
+                      <label className="tg-assessment-option-pick" title={`Jadikan opsi ${letter} sebagai kunci jawaban`}>
+                        <input
+                          aria-label={`Kunci soal ${index + 1}: ${letter}`}
+                          type="radio"
+                          name={`answer-${question.id}`}
+                          checked={isCorrect}
+                          onChange={() => updateQuestion(question.id, { answer: String(optionIndex) })}
+                        />
+                        <span className="tg-assessment-option-letter">{letter}</span>
+                      </label>
+                      <textarea
+                        required
+                        rows={isCorrect ? 2 : 1}
+                        aria-label={`Soal ${index + 1}, pilihan ${letter}`}
+                        placeholder={`Tuliskan pilihan ${letter}...`}
+                        value={option}
+                        onChange={event => updateQuestion(question.id, { options: question.options.map((text, i) => i === optionIndex ? event.target.value : text) })}
+                      />
+                      {isCorrect && <small><Solar name="check-circle" />Kunci</small>}
+                    </div>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : null}
           {formKind === "kuis" && form.showExplanationAfterSubmission && <Field label="Pembahasan untuk Siswa"><textarea rows={3} value={question.explanation || ""} onChange={event => updateQuestion(question.id, { explanation: event.target.value })} placeholder="Jelaskan kunci atau konsep jawaban untuk siswa..." /></Field>}
-          </div> : <p className="tg-assessment-question-preview">{question.text}</p>}
-        </Card></div>)}
+          </div> : <p className="tg-assessment-question-preview">{question.text || "Klik ikon panah di kanan atas untuk menulis pertanyaan..."}</p>}
+        </Card></div>);
+        })}
         {formKind === "kuis" && reorderMessage && <div className="tg-assessment-reorder-status"><span><Solar name="sort" />{reorderMessage}</span><Button type="button" tone="ghost" disabled={!previousQuestionOrderIds} onClick={undoQuestionReorder}>Urungkan</Button></div>}
       </Card>
       </div>
       <aside className="tg-stack tg-assessment-builder-aside">
-        <Targets className="tg-assessment-targets" subject={targetSubject} selected={form.targets} change={targets => change({ targets })} description="Tentukan rombel jenjang kelas 8 yang menerima notifikasi tugas:" summaryLabel="Total Akumulasi Siswa" shuffle={formKind === "tugas"} showSelectAll={false} compactLabels />
+        <Targets
+          className="tg-assessment-targets"
+          subject={targetSubject}
+          selected={form.targets}
+          change={targets => change({ targets })}
+          description={`Tentukan rombel jenjang kelas ${targetGradeLabel ?? "—"} yang menerima ${formKind === "tugas" ? "tugas" : "kuis"}:`}
+          summaryLabel="Total Akumulasi Siswa"
+          shuffle={formKind === "tugas"}
+          showSelectAll={false}
+          compactLabels
+          allowAddClass
+          classStudentCounts={classStudentCounts}
+          suggestedClasses={availableTeacherClasses}
+        />
         {formKind === "kuis" && <>
         <Card className="tg-assessment-randomization" title="Pengacakan Soal">
           <label className="tg-assessment-static-toggle"><span><strong>Acak nomor urut soal</strong><small>Setiap siswa melihat urutan butir yang berlainan saat asesmen.</small></span><input className="tg-assessment-switch-control" type="checkbox" checked={form.shuffleQuestions ?? false} onChange={event => change({ shuffleQuestions: event.target.checked })} /></label>
           <label className="tg-assessment-static-toggle"><span><strong>Acak urutan opsi (A–D)</strong><small>Pilihan ganda diacak secara mandiri di perangkat siswa.</small></span><input className="tg-assessment-switch-control" type="checkbox" checked={form.shuffleOptions ?? false} onChange={event => change({ shuffleOptions: event.target.checked })} /></label>
         </Card>
         </>}
-        <Card className="tg-assessment-schedule" title="Jadwal & Batas Waktu" action={formKind === "kuis" ? <Badge tone="warning">Sisa 3 Hari</Badge> : undefined}>
-          <div className="tg-stack"><Field label={formKind === "tugas" ? "Tanggal Mulai Pengerjaan" : "Waktu Mulai Buka"}><div className="tg-assessment-date-pair"><div className="tg-assessment-date"><Solar name="calendar" /><span>{assessmentDateLabel(startDate, formKind === "kuis")}</span><input aria-label="Tanggal mulai pengerjaan" type="date" required value={startDate} onChange={event => change({ start: `${event.target.value}T${startTime}` })} /></div><div className="tg-assessment-date"><Solar name="clock-circle" /><span>{startTime} WIB</span><input aria-label="Waktu mulai pengerjaan" type="time" required value={startTime} onChange={event => change({ start: `${startDate}T${event.target.value}` })} /></div></div></Field><Field label="Batas Akhir (Tenggat)"><div className="tg-assessment-date-pair"><div className="tg-assessment-date tg-assessment-date-deadline"><Solar name="calendar" /><span>{assessmentDateLabel(endDate, formKind === "kuis")}</span><input aria-label="Tanggal batas akhir" type="date" required min={startDate} value={endDate} onChange={event => change({ end: `${event.target.value}T${endTime}` })} /></div><div className="tg-assessment-date tg-assessment-date-deadline"><Solar name="clock-circle" /><span>{endTime} WIB</span><input aria-label="Waktu batas akhir" type="time" required min={endDate === startDate ? startTime : undefined} value={endTime} onChange={event => change({ end: `${endDate}T${event.target.value}` })} /></div></div></Field>
+        <Card className="tg-assessment-schedule" title="Jadwal & Batas Waktu" action={formKind === "kuis" ? <Badge tone={scheduleBadge.tone}>{scheduleBadge.label}</Badge> : undefined}>
+          <div className="tg-stack">
+            <Field label={formKind === "tugas" ? "Tanggal Mulai Pengerjaan" : "Waktu Mulai Buka"}>
+              <div className="tg-assessment-date-pair">
+                <div className="tg-assessment-date" onClick={event => openDatePicker(event.currentTarget)}>
+                  <Solar name="calendar" />
+                  <span>{startDate ? assessmentDateLabel(startDate, formKind === "kuis") : "Pilih tanggal"}</span>
+                  <input aria-label="Tanggal mulai pengerjaan" type="date" required value={startDate} onChange={event => change({ start: event.target.value ? `${event.target.value}T${startTime}` : "" })} />
+                </div>
+                <div className="tg-assessment-date" onClick={event => openDatePicker(event.currentTarget)}>
+                  <Solar name="clock-circle" />
+                  <span>{startTime} WIB</span>
+                  <input aria-label="Waktu mulai pengerjaan" type="time" required value={startTime} onChange={event => change({ start: `${startDate || defaultStart.split("T")[0]}T${event.target.value}` })} />
+                </div>
+              </div>
+            </Field>
+            <Field label="Batas Akhir (Tenggat)">
+              <div className="tg-assessment-date-pair">
+                <div className="tg-assessment-date tg-assessment-date-deadline" onClick={event => openDatePicker(event.currentTarget)}>
+                  <Solar name="calendar" />
+                  <span>{endDate ? assessmentDateLabel(endDate, formKind === "kuis") : "Pilih tanggal"}</span>
+                  <input aria-label="Tanggal batas akhir" type="date" required min={startDate || undefined} value={endDate} onChange={event => change({ end: event.target.value ? `${event.target.value}T${endTime}` : "" })} />
+                </div>
+                <div className="tg-assessment-date tg-assessment-date-deadline" onClick={event => openDatePicker(event.currentTarget)}>
+                  <Solar name="clock-circle" />
+                  <span>{endTime} WIB</span>
+                  <input aria-label="Waktu batas akhir" type="time" required min={endDate && endDate === startDate ? startTime : undefined} value={endTime} onChange={event => change({ end: `${endDate || defaultEnd.split("T")[0]}T${event.target.value}` })} />
+                </div>
+              </div>
+            </Field>
             {formKind === "tugas" && <div className="tg-assessment-toggle-row"><span><strong>Izinkan Unggah Terlambat</strong><small>Tandai otomatis penalti -5 poin/hari</small></span><span className="tg-assessment-switch" aria-hidden="true" /></div>}
           </div>
         </Card>
         {formKind === "kuis" && <>
-        {/* TODO-DATA: ringkasan validasi publikasi belum menjadi model tersimpan. */}
         <Card className="tg-assessment-publish-checklist" title="Publikasi Asesmen">
-          {["Judul & instruksi terisi", `${form.questions.length} butir soal lengkap`, `Total akumulasi ${total} poin`, "Token: 1 kali ujian", `${form.targets.length} rombel dipilih (${subject.classes.length ? form.targets.reduce((sum, group) => sum + (subject.classes.indexOf(group) === 0 ? 34 : 32), 0) : "—"} siswa)`, "Jadwal & batas waktu valid"].map(item => <div key={item}><Solar name="check-circle" />{item}</div>)}
+          {[
+            { label: "Judul & instruksi terisi", ok: Boolean(form.title.trim() && form.instructions.trim()) },
+            { label: `${form.questions.filter(isCompleteQuestion).length} dari ${form.questions.length} butir soal lengkap`, ok: form.questions.length > 0 && form.questions.every(isCompleteQuestion) },
+            { label: `Total akumulasi ${total} poin`, ok: total === 100 },
+            { label: `Token: ${(form.maximumAttempt ?? 1) > 1 ? "Berulang kali" : "1 kali ujian"}`, ok: true },
+            { label: randomizationSummary, ok: Boolean(form.shuffleQuestions || form.shuffleOptions) },
+            { label: `${form.targets.length} rombel dipilih (${selectedStudentTotal ?? "—"} siswa)`, ok: form.targets.length > 0 },
+            { label: hasValidSchedule ? "Jadwal & batas waktu valid" : "Jadwal & batas waktu belum valid", ok: hasValidSchedule },
+          ].map(item => (
+            <div key={item.label} className={item.ok ? "is-ready" : "is-pending"}>
+              <Solar name={item.ok ? "check-circle" : "info-circle"} />
+              {item.label}
+            </div>
+          ))}
         </Card>
         </>}
         {formKind === "tugas" ? <Card className="tg-assessment-points" title="Bobot Poin" action={<Badge tone="success">BAGIAN 03</Badge>}>

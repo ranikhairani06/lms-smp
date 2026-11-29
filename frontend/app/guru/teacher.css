@@ -2913,23 +2913,32 @@
 .tg-assessment-option small { display: inline-flex; align-items: center; gap: var(--space-xs); color: var(--color-primary); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
 .tg-assessment-option small svg { width: var(--space-sm); height: var(--space-sm); }
 /* Kartu pilihan ganda: overrides the generic teacher form controls only inside question cards. */
-.tg-assessment-question-card .tg-assessment-question-top select.tg-assessment-type { appearance: none; min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); border: 0; border-radius: var(--radius-pill); color: var(--color-primary); background: var(--color-primary-tint); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
-.tg-assessment-question-card .tg-assessment-question-top select.tg-assessment-type-1 { color: var(--color-warning-dark); background: var(--color-warning-tint); }
-.tg-assessment-question-card .tg-assessment-question-top select.tg-assessment-type-2 { color: var(--color-primary); background: var(--color-primary-tint); }
-.tg-assessment-question-card .tg-assessment-question-text { min-height: var(--space-2xl); padding: 0; border: 0; background: transparent; font-size: var(--text-p12-size); line-height: var(--text-p12-line); resize: none; }
+.tg-assessment-question-card .tg-assessment-question-top select.tg-assessment-type { appearance: auto; min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); border: 0; border-radius: var(--radius-pill); color: var(--color-primary); background: var(--color-primary-tint); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); }
+.tg-assessment-question-card .tg-assessment-question-top select.tg-assessment-type-mc { color: var(--color-primary); background: var(--color-primary-tint); }
+.tg-assessment-question-card .tg-assessment-question-top select.tg-assessment-type-tf { color: var(--color-warning-dark); background: var(--color-warning-tint); }
+.tg-assessment-question-card .tg-assessment-question-top select.tg-assessment-type-short { color: var(--color-info-dark); background: var(--color-info-tint); }
+.tg-assessment-question-card .tg-assessment-question-top select.tg-assessment-type-file { color: var(--color-success-dark); background: var(--color-success-tint); }
+.tg-assessment-question-card .tg-assessment-question-text { min-height: 76px; padding: var(--space-sm) var(--space-md); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-s); background: var(--color-surface); font-size: var(--text-p12-size); line-height: var(--text-p16-line); resize: vertical; }
 .tg-assessment-question-card .tg-assessment-weight input.tg-grade-input { width: var(--space-2xl); min-height: var(--space-xl); padding: 0 var(--space-xs); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-s); background: var(--color-surface); font-size: var(--text-p12-size); line-height: var(--text-p12-line); text-align: center; }
-.tg-assessment-question-card .tg-assessment-option { position: relative; grid-template-columns: var(--space-md) minmax(0, 1fr) auto; }
-.tg-assessment-question-card .tg-assessment-option > input[type="radio"] { position: absolute; z-index: 1; width: var(--space-lg); height: var(--space-lg); opacity: 0; cursor: pointer; }
+.tg-assessment-question-card .tg-assessment-option { position: relative; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.tg-assessment-question-card .tg-assessment-option-tf { cursor: pointer; min-height: var(--space-2xl); padding: var(--space-sm) var(--space-md); }
+.tg-assessment-question-card .tg-assessment-option-tf > input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.tg-assessment-question-card .tg-assessment-option-tf-label { color: var(--color-text-primary); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); }
+.tg-assessment-question-card .tg-assessment-option-tf.is-correct .tg-assessment-option-tf-label { color: var(--color-primary); }
+.tg-assessment-question-card .tg-assessment-option-pick { position: relative; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: 0 0 auto; }
+.tg-assessment-question-card .tg-assessment-option-pick > input[type="radio"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.tg-assessment-question-card .tg-assessment-option-letter { width: var(--space-lg); height: var(--space-lg); flex: 0 0 var(--space-lg); font-weight: var(--font-weight-semibold); }
 .tg-assessment-question-card .tg-assessment-option:has(input[type="radio"]:focus-visible) { outline: var(--border-width-m) solid var(--color-primary); outline-offset: var(--border-width-xs); }
-.tg-assessment-question-card .tg-assessment-option > textarea { width: 100%; min-width: 0; min-height: var(--text-p12-line); padding: 0; border: 0; background: transparent; font-size: var(--text-p12-size); line-height: var(--text-p12-line); resize: none; overflow: hidden; }
-.tg-assessment-question-card .tg-assessment-option.is-correct { min-height: var(--space-2xl); padding: var(--space-sm) var(--space-md); grid-template-columns: var(--space-lg) minmax(0, 1fr) auto; }
-.tg-assessment-question-card .tg-assessment-option.is-correct .tg-assessment-option-letter { width: var(--space-lg); height: var(--space-lg); font-size: var(--text-l16-size); line-height: var(--text-l16-line); }
-.tg-assessment-question-card .tg-assessment-option.is-correct > textarea { min-height: var(--text-p12-line); color: var(--color-primary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); font-weight: var(--font-weight-semibold); }
-.tg-assessment-question-card .tg-assessment-option.is-correct small { font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); }
+.tg-assessment-question-card .tg-assessment-option > textarea { width: 100%; min-width: 0; min-height: var(--text-p16-line); padding: var(--space-xs) 0; border: 0; background: transparent; font-size: var(--text-p12-size); line-height: var(--text-p16-line); resize: none; }
+.tg-assessment-question-card .tg-assessment-option > textarea:focus { outline: none; }
+.tg-assessment-question-card .tg-assessment-option.is-correct { min-height: var(--space-2xl); padding: var(--space-sm) var(--space-md); grid-template-columns: auto minmax(0, 1fr) auto; }
+.tg-assessment-question-card .tg-assessment-option.is-correct .tg-assessment-option-letter { width: var(--space-lg); height: var(--space-lg); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
+.tg-assessment-question-card .tg-assessment-option.is-correct > textarea { min-height: var(--text-p16-line); color: var(--color-primary); font-size: var(--text-p12-size); line-height: var(--text-p16-line); font-weight: var(--font-weight-semibold); }
+.tg-assessment-question-card .tg-assessment-option.is-correct small { font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); white-space: nowrap; }
 .tg-assessment-question-card .tg-assessment-option.is-correct small svg { width: var(--space-md); height: var(--space-md); }
 .tg-assessment-question-card-secondary { gap: var(--space-sm); padding: var(--space-md); }
 .tg-assessment-question-card-secondary .tg-assessment-question-top .tg-badge { color: var(--color-text-primary); background: var(--color-primary-tint); }
-.tg-assessment-question-card-secondary .tg-assessment-question-text { height: calc(var(--text-p12-line) * 3); min-height: calc(var(--text-p12-line) * 3); overflow: hidden; line-height: var(--text-p12-line); }
+.tg-assessment-question-card-secondary .tg-assessment-question-text { min-height: 76px; line-height: var(--text-p16-line); }
 .tg-assessment-format-note { display: inline-flex; align-items: center; gap: var(--space-xs); width: max-content; max-width: 100%; padding: var(--space-xs) var(--space-sm); color: var(--color-text-secondary); background: var(--color-primary-tint); border-radius: var(--radius-s); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
 .tg-assessment-format-note svg { width: var(--space-sm); height: var(--space-sm); }
 .tg-assessment-builder-aside { gap: var(--space-lg); }
@@ -3044,16 +3053,28 @@
 .tg-assessment-static-toggle strong { color: var(--color-text-primary); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); }
 .tg-assessment-feedback-setting small,
 .tg-assessment-static-toggle small { color: var(--color-text-secondary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
-.tg-assessment-switch-control { position: relative; flex: 0 0 calc(var(--space-2xl) - var(--space-xs)); width: calc(var(--space-2xl) - var(--space-xs)); height: var(--space-lg); margin: 0; appearance: none; background: var(--color-border); border: 0; border-radius: var(--radius-pill); cursor: pointer; transition: background-color 160ms ease; }
-.tg-assessment-switch-control::after { position: absolute; top: var(--border-width-xs); left: var(--border-width-xs); width: calc(var(--space-md) + var(--space-xs)); height: calc(var(--space-md) + var(--space-xs)); content: ""; background: var(--color-surface); border-radius: var(--radius-circle); transition: transform 160ms ease; }
-.tg-assessment-switch-control:checked { background: var(--color-primary); }
-.tg-assessment-switch-control:checked::after { transform: translateX(var(--space-md)); }
-.tg-assessment-switch-control:focus-visible { outline: var(--border-width-m) solid var(--color-primary); outline-offset: var(--border-width-xs); }
+.teacher-app input[type="checkbox"].tg-assessment-switch-control { position: relative; flex: 0 0 44px; width: 44px; height: 24px; min-width: 44px; min-height: 24px; margin: 0; padding: 0; appearance: none; -webkit-appearance: none; background: var(--color-border); border: 0; border-radius: var(--radius-pill); cursor: pointer; transition: background-color 160ms ease; }
+.teacher-app input[type="checkbox"].tg-assessment-switch-control::after { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; content: ""; background: var(--color-surface); border-radius: var(--radius-circle); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2); transition: transform 160ms ease; }
+.teacher-app input[type="checkbox"].tg-assessment-switch-control:checked { background: var(--color-primary); }
+.teacher-app input[type="checkbox"].tg-assessment-switch-control:checked::after { transform: translateX(20px); }
+.teacher-app input[type="checkbox"].tg-assessment-switch-control:focus-visible { outline: var(--border-width-m) solid var(--color-primary); outline-offset: var(--border-width-xs); }
 .tg-assessment-static-toggle { cursor: pointer; }
-.tg-assessment-feedback-setting input { flex: 0 0 auto; }
+.tg-assessment-feedback-setting input { flex: 0 0 44px; }
 .tg-assessment-randomization > .tg-card-heading { margin-bottom: var(--space-sm); }
 .tg-assessment-static-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) 0; }
 .tg-assessment-static-toggle + .tg-assessment-static-toggle { border-top: var(--border-width-xs) solid var(--color-border); }
+.tg-assessment-add-class { display: flex; flex-direction: column; gap: var(--space-sm); }
+.tg-assessment-add-class-trigger { width: 100%; justify-content: center; gap: var(--space-xs); }
+.tg-assessment-add-class-trigger svg { width: var(--space-md); height: var(--space-md); }
+.tg-assessment-add-class-form { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-sm); background: var(--color-background); border: var(--border-width-xs) dashed var(--color-border); border-radius: var(--radius-s); }
+.tg-assessment-add-class-chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.tg-assessment-class-chip { padding: var(--space-xs) var(--space-sm); color: var(--color-primary); background: var(--color-primary-tint); border: var(--border-width-xs) solid transparent; border-radius: var(--radius-pill); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); cursor: pointer; }
+.tg-assessment-class-chip:hover { border-color: var(--color-primary); }
+.tg-assessment-add-class-row { display: flex; align-items: center; gap: var(--space-xs); }
+.tg-assessment-add-class-row input { flex: 1 1 auto; min-width: 0; min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); font-size: var(--text-p12-size); }
+.tg-assessment-add-class-row .tg-button { min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); font-size: var(--text-l12-size); }
+.tg-assessment-publish-checklist > div.is-pending { color: var(--color-text-secondary); }
+.tg-assessment-publish-checklist > div.is-pending svg { color: var(--color-warning-dark); }
 .tg-assessment-switch-off { background: var(--color-border); }
 .tg-assessment-switch-off::after { right: auto; left: var(--border-width-xs); }
 .tg-assessment-schedule .tg-card-heading { margin-bottom: var(--space-md); }
@@ -3098,9 +3119,8 @@
 .tg-assessment-builder.is-creating .tg-assessment-drag { cursor: grab; touch-action: none; }
 .tg-assessment-builder.is-creating .tg-assessment-drag:active { cursor: grabbing; }
 .tg-assessment-builder.is-creating .tg-assessment-question-top { min-height: var(--space-xl); }
-.tg-assessment-builder.is-creating .tg-assessment-point-control { display: inline-flex; align-items: center; gap: var(--space-xs); color: var(--color-text-primary); }
-.tg-assessment-builder.is-creating .tg-assessment-point-control select { appearance: none; min-width: 0; min-height: 0; padding: 0; color: inherit; background: transparent; border: 0; font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); cursor: pointer; }
-.tg-assessment-builder.is-creating .tg-assessment-point-control svg { width: var(--space-md); height: var(--space-md); flex: 0 0 auto; }
+.tg-assessment-builder.is-creating .tg-assessment-point-control { display: inline-flex; align-items: center; color: var(--color-text-primary); }
+.tg-assessment-builder.is-creating .tg-assessment-point-control select { min-width: 0; min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); color: inherit; background: var(--color-background); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-s); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); cursor: pointer; }
 .tg-assessment-builder.is-creating .tg-assessment-question-preview { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--color-text-primary); font-size: var(--text-p12-size); line-height: var(--text-p16-line); }
 .tg-assessment-builder.is-creating .tg-assessment-question-detail { display: flex; flex-direction: column; gap: var(--space-md); }
 .tg-assessment-builder.is-creating .tg-assessment-reorder-hint { display: flex; align-items: center; justify-content: center; gap: var(--space-sm); min-height: var(--space-xl); padding: var(--space-sm); color: var(--color-primary); background: var(--color-primary-tint); border-radius: var(--radius-s); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); }
