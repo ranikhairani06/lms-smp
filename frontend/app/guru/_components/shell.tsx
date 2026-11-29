@@ -58,13 +58,14 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
     const base = subjectUrl(subjectIdPart);
     crumbs.push({ label: dynamicCourse?.name || legacySubject?.name || "—", href: base });
     const newAssessmentRoute = parts[3] === "asesmen" && parts[4] === "baru";
+    const isTaskForm = searchParams.get("jenis") === "tugas";
     const manualGradingRoute = parts[3] === "asesmen" && parts[5] === "nilai" && Boolean(parts[6]);
     if (parts[3] && !newAssessmentRoute && !manualGradingRoute) crumbs.push({ label: parts[3] === "materi" ? "Daftar Materi" : taskListRoute ? "Daftar Tugas" : "Daftar Asesmen", href: taskListRoute ? `${base}/asesmen?tugas` : `${base}/${parts[3]}` });
     if (manualGradingRoute) {
       const assessmentTitle = notificationSubmissions.data?.find(item => String(item.assessment?.id) === parts[4])?.assessment?.title;
       crumbs.push({ label: assessmentTitle || "—", href: `${base}/asesmen/${parts[4]}/pengumpulan` });
     }
-    if (parts[4] && !manualGradingRoute) crumbs.push({ label: newAssessmentRoute ? "Tambah Asesmen" : parts[4] === "baru" ? "Tambah Baru" : parts[3] === "materi" ? "Edit Materi" : parts[5] === "edit" ? "Edit Asesmen" : parts[5] === "pengumpulan" ? "Pengumpulan" : parts[5] === "analisis" ? "Analisis Hasil" : "Penilaian", href: path });
+    if (parts[4] && !manualGradingRoute) crumbs.push({ label: newAssessmentRoute ? (isTaskForm ? "Tambah Tugas" : "Tambah Asesmen") : parts[4] === "baru" ? "Tambah Baru" : parts[3] === "materi" ? "Edit Materi" : parts[5] === "edit" ? (isTaskForm ? "Edit Tugas" : "Edit Asesmen") : parts[5] === "pengumpulan" ? "Pengumpulan" : parts[5] === "analisis" ? "Analisis Hasil" : "Penilaian", href: path });
     if (manualGradingRoute) crumbs.push({ label: "Nilai Asesmen Manual", href: path });
   } else if (parts[1] === "kelas" && parts[2]) {
     crumbs.push({ label: `Kelas ${parts[2].toUpperCase()}`, href: classUrl(parts[2]) });

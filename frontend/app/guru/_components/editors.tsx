@@ -90,9 +90,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
   const courseState = useTeacherCourse(subject); const sections = (courseState.course?.sections || []) as TeacherSection[];
   const createAssessment = useTeacherMutation("POST", "sections/0/assessments", async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
   const updateAssessment = useTeacherMutation("PUT", `assessments/${editId || 0}`, async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
-  const deleteAssessment = useTeacherMutation("DELETE", `assessments/${editId || 0}`, async () => { await courseState.reload(); router.push(`${subjectUrl(subject.id)}/asesmen${requestedKind === "tugas" || kind === "tugas" ? "?tugas" : ""}`); }, async () => { await courseState.reload(); });
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const submitError = error || fieldErrorMessage(createAssessment.fieldErrors) || createAssessment.error || fieldErrorMessage(updateAssessment.fieldErrors) || updateAssessment.error || deleteAssessment.error || "";
   const pendingAssessmentId = useRef<number | null>(null); const sentQuestions = useRef<Set<number>>(new Set()); const creationInFlight = useRef(false);
   const activeEditId = editId || (pendingAssessmentId.current ? String(pendingAssessmentId.current) : undefined);
   const apiAssessment = sections.flatMap(item => item.assessments || []).find(item => String(item.id) === activeEditId);
@@ -104,6 +102,9 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       ? String(assessmentSection.materials[0].id)
       : availableMaterials[0]?.id || "";
   const formKind: AssessmentKind = requestedKind === "tugas" ? "tugas" : requestedKind === "kuis" ? "kuis" : editId ? (apiAssessment?.assessment_type === "practice" ? "tugas" : "kuis") : kind;
+  const targetListHref = formKind === "tugas" ? `${subjectUrl(subject.id)}/asesmen?tugas` : `${subjectUrl(subject.id)}/asesmen`;
+  const deleteAssessment = useTeacherMutation("DELETE", `assessments/${editId || 0}`, async () => { await courseState.reload(); router.push(targetListHref); }, async () => { await courseState.reload(); });
+  const submitError = error || fieldErrorMessage(createAssessment.fieldErrors) || createAssessment.error || fieldErrorMessage(updateAssessment.fieldErrors) || updateAssessment.error || deleteAssessment.error || "";
   const editing = Boolean(activeEditId);
   const toLocalDateTime = (value?: string | null) => value ? new Date(new Date(value).getTime() - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
   const apiQuestions: Question[] = (apiAssessment?.questions || []).map(question => {
@@ -219,7 +220,14 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     if (!publish && hasValidEnd && !editing && isAssessmentDeadlinePast(form.end)) { setError("Batas akhir asesmen harus berada setelah waktu sekarang."); return; }
     if (formKind === "kuis" && (!Number.isInteger(form.durationMinutes) || (form.durationMinutes || 0) < 5 || (form.durationMinutes || 0) > 240)) { setError("Durasi kuis harus antara 5 sampai 240 menit."); return; }
     if (formKind === "kuis" && (!Number.isInteger(form.maximumAttempt) || (form.maximumAttempt || 0) < 1 || (form.maximumAttempt || 0) > 3)) { setError("Jatah token ujian harus antara 1 sampai 3 kali."); return; }
-    const assessmentType = editing && apiAssessment?.assessment_type ? apiAssessment.assessment_type : assessmentTypeForUiLabel(form.type);
+    const resolvedUiType = assessmentTypeForUiLabel(form.type);
+    const assessmentType = formKind === "tugas"
+      ? "practice"
+      : editing && apiAssessment?.assessment_type && apiAssessment.assessment_type !== "practice"
+        ? apiAssessment.assessment_type
+        : resolvedUiType && resolvedUiType !== "practice"
+          ? resolvedUiType
+          : "daily_exam";
     if (!assessmentType) { setError("Jenis asesmen ini belum memiliki padanan pada API."); return; }
     const selectedMaterial = availableMaterials.find(item => item.id === (form.materialId || defaultMaterialId));
     if (!editing && formKind === "kuis" && !selectedMaterial) { setError("Pilih materi dari daftar materi mata pelajaran sebelum menyimpan kuis."); return; }
@@ -290,6 +298,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
           await courseState.reload();
           setModified(null);
           setMessage(publish ? (formKind === "tugas" ? "Tugas berhasil diterbitkan." : "Perubahan asesmen berhasil diterbitkan.") : (formKind === "tugas" ? "Tugas berhasil disimpan sebagai draf." : "Perubahan asesmen berhasil disimpan sebagai draf."));
+          router.push(targetListHref);
           return;
         }
         const sectionId = selectedMaterial?.sectionId ?? sections[0]?.id ?? await ensureTeacherCourseSection(courseState.course!.id, courseState.course!.name, sections);
@@ -320,6 +329,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
         await courseState.reload();
         setModified(null);
         setMessage(publish ? (formKind === "tugas" ? "Tugas berhasil diterbitkan." : "Asesmen dan seluruh soal berhasil diterbitkan.") : (formKind === "tugas" ? "Tugas berhasil disimpan sebagai draf." : "Asesmen dan seluruh soal berhasil disimpan sebagai draf."));
+        router.push(targetListHref);
       } catch (cause) {
         if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=teacher&reason=session-expired");
         if (cause instanceof ApiError && cause.status === 404) await courseState.reload();
