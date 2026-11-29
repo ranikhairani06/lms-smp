@@ -22,8 +22,9 @@ type Assignment = {
   academic_year?: AcademicYear;
   class_room?: ClassRoom;
 };
-type AssignmentForm = { teacher_id: string; subject_id: string; academic_year_id: string; class_room_id: string; grade_level: string };
-const emptyForm: AssignmentForm = { teacher_id: "", subject_id: "", academic_year_id: "", class_room_id: "", grade_level: "7" };
+type AssignmentForm = { teacher_id: string; subject_id: string; academic_year_id: string; class_room_ids: string[]; grade_level: string };
+type SelectFieldKey = Exclude<keyof AssignmentForm, "class_room_ids">;
+const emptyForm: AssignmentForm = { teacher_id: "", subject_id: "", academic_year_id: "", class_room_ids: [], grade_level: "7" };
 
 export default function PenugasanGuruPage() {
   const assignments = useAdminResource<Assignment[]>("teaching-assignments");
@@ -37,11 +38,12 @@ export default function PenugasanGuruPage() {
   const [selected, setSelected] = useState<Assignment | null>(null);
   const [deleteSelected, setDeleteSelected] = useState<Assignment | null>(null);
   const [form, setForm] = useState<AssignmentForm>(emptyForm);
+  const [classRoomValidationError, setClassRoomValidationError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const loading = assignments.loading || teachers.loading || subjects.loading || years.loading || classes.loading;
   const loadError = assignments.error ?? teachers.error ?? subjects.error ?? years.error ?? classes.error;
   const refreshAll = async () => { await Promise.all([assignments.reload(), teachers.reload(), subjects.reload(), years.reload(), classes.reload()]); };
-  const closeForm = () => { setModal(null); setSelected(null); };
+  const closeForm = () => { setModal(null); setSelected(null); setClassRoomValidationError(null); };
   const create = useAdminMutation("POST", "teaching-assignments", async () => { setNotice("Penugasan guru berhasil ditambahkan."); closeForm(); await refreshAll(); }, refreshAll);
   const update = useAdminMutation("PUT", `teaching-assignments/${selected?.id ?? 0}`, async () => { setNotice("Penugasan guru berhasil diperbarui."); closeForm(); await refreshAll(); }, refreshAll);
   const remove = useAdminMutation("DELETE", `teaching-assignments/${deleteSelected?.id ?? 0}`, async () => { setNotice("Penugasan guru berhasil dihapus."); setDeleteSelected(null); await refreshAll(); }, refreshAll);
@@ -51,26 +53,60 @@ export default function PenugasanGuruPage() {
   const pageRows = filtered.slice((page - 1) * 10, page * 10);
   const openForm = (item?: Assignment) => {
     setSelected(item ?? null);
-    setForm(item ? { teacher_id: String(item.teacher_id), subject_id: String(item.subject_id), academic_year_id: String(item.academic_year_id), class_room_id: String(item.class_room_id), grade_level: String(item.grade_level) } : emptyForm);
+    setForm(item ? { teacher_id: String(item.teacher_id), subject_id: String(item.subject_id), academic_year_id: String(item.academic_year_id), class_room_ids: [String(item.class_room_id)], grade_level: String(item.grade_level) } : emptyForm);
+    setClassRoomValidationError(null);
     setNotice("");
     setModal(item ? "edit" : "add");
   };
-  const chooseYear = (value: string) => setForm((current) => ({ ...current, academic_year_id: value, class_room_id: "" }));
-  const chooseGrade = (value: string) => setForm((current) => ({ ...current, grade_level: value, class_room_id: "" }));
+  const chooseYear = (value: string) => {
+    setClassRoomValidationError(null);
+    setForm((current) => ({ ...current, academic_year_id: value, class_room_ids: [] }));
+  };
+  const chooseGrade = (value: string) => {
+    setClassRoomValidationError(null);
+    setForm((current) => ({ ...current, grade_level: value, class_room_ids: [] }));
+  };
+  const toggleClassRoom = (classRoomId: string) => {
+    setClassRoomValidationError(null);
+    setForm((current) => ({
+      ...current,
+      class_room_ids: current.class_room_ids.includes(classRoomId)
+        ? current.class_room_ids.filter((id) => id !== classRoomId)
+        : [...current.class_room_ids, classRoomId],
+    }));
+  };
+  const allSelected = selectedClasses.length > 0 && selectedClasses.every((item) => form.class_room_ids.includes(String(item.id)));
+  const toggleAllClassRooms = () => {
+    setClassRoomValidationError(null);
+    setForm((current) => ({
+      ...current,
+      class_room_ids: allSelected ? [] : selectedClasses.map((item) => String(item.id)),
+    }));
+  };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (form.class_room_ids.length === 0) {
+      setClassRoomValidationError("Pilih minimal satu rombongan belajar.");
+      return;
+    }
+    setClassRoomValidationError(null);
     const payload = {
       teacher_id: Number(form.teacher_id),
       subject_id: Number(form.subject_id),
       academic_year_id: Number(form.academic_year_id),
-      class_room_id: Number(form.class_room_id),
+      class_room_ids: form.class_room_ids.map(Number),
       grade_level: Number(form.grade_level),
     };
     const result = modal === "edit" ? await update.run(payload) : await create.run(payload);
     if (!result) setNotice(modal === "edit" ? update.error ?? "Penugasan guru belum dapat disimpan." : create.error ?? "Penugasan guru belum dapat disimpan.");
   };
-  const fieldError = (key: keyof AssignmentForm) => create.fieldErrors[key]?.[0] ?? update.fieldErrors[key]?.[0];
-  const selectField = (label: string, key: keyof AssignmentForm, options: { value: string; label: string }[], onChange?: (value: string) => void) => (
+  const fieldError = (key: SelectFieldKey) => create.fieldErrors[key]?.[0] ?? update.fieldErrors[key]?.[0];
+  const classRoomError = classRoomValidationError
+    ?? create.fieldErrors.class_room_ids?.[0]
+    ?? update.fieldErrors.class_room_ids?.[0]
+    ?? create.fieldErrors.class_room_id?.[0]
+    ?? update.fieldErrors.class_room_id?.[0];
+  const selectField = (label: string, key: SelectFieldKey, options: { value: string; label: string }[], onChange?: (value: string) => void) => (
     <label className={s.formField}>
       <span>{label} <b>*</b></span>
       <select required value={form[key]} aria-invalid={Boolean(fieldError(key))} onChange={(event) => (onChange ?? ((value) => setForm((current) => ({ ...current, [key]: value }))))(event.target.value)}>
@@ -105,7 +141,30 @@ export default function PenugasanGuruPage() {
         {selectField("Mata Pelajaran", "subject_id", (subjects.data ?? []).map((item) => ({ value: String(item.id), label: `${item.code} — ${item.name}` })))}
         {selectField("Tahun Ajaran", "academic_year_id", (years.data ?? []).map((item) => ({ value: String(item.id), label: `${item.name}${item.is_active ? " (Aktif)" : ""}` })), chooseYear)}
         {selectField("Tingkat", "grade_level", [7, 8, 9].map((grade) => ({ value: String(grade), label: `Kelas ${grade}` })), chooseGrade)}
-        {selectField("Rombongan Belajar", "class_room_id", selectedClasses.map((item) => ({ value: String(item.id), label: item.name })))}
+        <div className={`${s.formField} ${classRoomError ? s.formFieldInvalid : ""}`} role="group" aria-label="Rombongan Belajar" aria-invalid={Boolean(classRoomError)}>
+          <div className={s.fieldLabelRow}>
+            <span>Rombongan Belajar <b>*</b></span>
+            {selectedClasses.length > 1 && (
+              <button type="button" className={s.choiceActionButton} onClick={toggleAllClassRooms}>
+                {allSelected ? "Batal Pilih Semua" : "Pilih Semua"}
+              </button>
+            )}
+          </div>
+          <div className={s.choiceRow}>
+            {selectedClasses.length > 0 ? selectedClasses.map((item) => {
+              const id = String(item.id);
+              const checked = form.class_room_ids.includes(id);
+              return (
+                <label key={item.id} className={`${s.choicePill} ${checked ? s.choicePillSelected : ""}`}>
+                  <input type="checkbox" checked={checked} onChange={() => toggleClassRoom(id)} />
+                  <span>{item.name}</span>
+                </label>
+              );
+            }) : <p className={s.choiceEmpty}>Belum ada rombongan belajar untuk tahun ajaran dan tingkat ini.</p>}
+          </div>
+          {selectedClasses.length > 0 && <small>{form.class_room_ids.length > 0 ? `${form.class_room_ids.length} rombongan belajar dipilih.` : "Pilih satu atau lebih rombongan belajar."}</small>}
+          {classRoomError && <small className={s.fieldError} role="alert"><AdminIcon name="danger-triangle-linear" size={14} />{classRoomError}</small>}
+        </div>
         {(create.error || update.error) && <InfoBanner tone="danger">{create.error ?? update.error}</InfoBanner>}
       </form>
     </Modal>}
