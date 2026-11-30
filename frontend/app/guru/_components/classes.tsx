@@ -4,6 +4,7 @@ import { Action, Badge, Button, Card, Dialog, Empty, Heading, Notice, Progress, 
 import { exportCsv, mean, subjectClassUrl, subjectUrl, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherCourses, useTeacherCoursesProgress, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
+import { ApiError } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import {
   courseForSubject,
@@ -159,6 +160,7 @@ export function StudentDetail({
       <p>NISN: {submission?.student?.nisn || id || "—"} · Kelas {group}{subjectName && subjectName !== "—" ? ` · ${subjectName}` : ""}</p>
       <Progress value={materialProgress} label="Penyelesaian materi" emptyLabel="—" />
       <Progress value={taskProgress} label="Penyelesaian tugas" emptyLabel="—" />
+      {resource.error && <Notice tone="error">{resource.error}</Notice>}
       <Notice>Aktivitas terakhir: {displayDate(submission?.created_at)}</Notice>
       <Action href={`${baseUrl}/nilai`}>Buka Buku Nilai</Action>
     </div>
@@ -310,7 +312,7 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
               <td><Button tone="ghost" onClick={() => setSelected(student.id)}>Detail</Button></td>
             </tr>)}
           </Table>
-          {!rows.length && <Empty text={error || (courseState.loading || resource.loading || courses.loading || progressState.loading ? "Memuat daftar siswa..." : undefined)} />}
+          {!rows.length && <Empty text={error || (courseState.loading || resource.loading || courses.loading || progressState.loading ? "Memuat daftar siswa..." : undefined)} isError={Boolean(error)} reset={error ? () => { void courseState.reload(); void classesRes.reload(); void resource.reload(); void courses.reload(); void progressState.reload(); void gradeReport.reload(); void agendasRes.reload(); } : undefined} />}
         </div>
         <p className="tg-small tg-divider">Menampilkan {rows.length} siswa</p>
       </Card>
@@ -364,6 +366,9 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
         </div>
         <label className="tg-field"><span>Ruangan (Opsional)</span><input value={agendaRoom} onChange={event => setAgendaRoom(event.target.value)} placeholder="Contoh: Lab Komputer 1" /></label>
         <label className="tg-field"><span>Catatan (Opsional)</span><textarea rows={2} value={agendaDesc} onChange={event => setAgendaDesc(event.target.value)} /></label>
+        {(createAgenda.error || Object.keys(createAgenda.fieldErrors).length > 0) && (
+          <Notice tone="error">{fieldErrorMessage(createAgenda.fieldErrors) || createAgenda.error}</Notice>
+        )}
         <div className="tg-actions"><Button type="button" tone="outline" onClick={() => setAgendaOpen(false)}>Batal</Button><Button type="submit" disabled={createAgenda.loading}>{createAgenda.loading ? "Menyimpan..." : "Simpan Agenda"}</Button></div>
       </form>
     </Dialog>}
@@ -378,7 +383,7 @@ export function Gradebook({ subject, group }: { subject: Subject; group: string 
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
-  useAutoDismiss(error, () => setError(""));
+  const [exportError, setExportError] = useState("");
   useAutoDismiss(exportMessage, () => setExportMessage(""));
 
   const courseState = useTeacherCourse(subject);
@@ -454,12 +459,13 @@ export function Gradebook({ subject, group }: { subject: Subject; group: string 
   async function handleExportExcel() {
     setExporting(true);
     setExportMessage("");
+    setExportError("");
     try {
       const slug = subjectName !== "—" ? `${subjectName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_` : "";
       await downloadTeacherGradesExport({ class_room_id: scopedClassRoomId, course_id: targetCourseId }, `rekap_nilai_${slug}${group}.xlsx`);
       setExportMessage("Berkas Excel rekap nilai berhasil diunduh.");
     } catch (cause) {
-      setExportMessage(cause instanceof Error ? cause.message : "Rekap nilai Excel belum dapat diunduh.");
+      setExportError(cause instanceof ApiError ? cause.message : "Rekap nilai Excel belum dapat diunduh. Silakan coba lagi.");
     } finally {
       setExporting(false);
     }
@@ -476,7 +482,8 @@ export function Gradebook({ subject, group }: { subject: Subject; group: string 
       { label: "Ketuntasan KKTP", value: kktpPassRate, note: kktpNote, icon: "check-circle" },
       { label: "Perlu Perhatian", value: failedCount, note: recap ? `${recap.pending_grading_count} menunggu koreksi` : "—", warning: true },
     ]} />
-    {(exportMessage || saveLedger.error) && <Notice tone={saveLedger.error ? "error" : "success"}>{fieldErrorMessage(saveLedger.fieldErrors) || saveLedger.error || exportMessage}</Notice>}
+    {(exportError || saveLedger.error || classesRes.error) && <Notice tone="error">{exportError || fieldErrorMessage(saveLedger.fieldErrors) || saveLedger.error || classesRes.error}</Notice>}
+    {exportMessage && !exportError && <Notice tone="success">{exportMessage}</Notice>}
     <ClassTabs subjectId={activeSubjectId} group={group} tab="/nilai" />
     <Card>
       <div className="tg-toolbar">
@@ -513,7 +520,7 @@ export function Gradebook({ subject, group }: { subject: Subject; group: string 
           </tr>
         ))}
       </Table>
-      {!allRows.length && <Empty text={courseState.error || courses.error || ledgerRes.error || gradeReport.error || (courseState.loading || courses.loading || ledgerRes.loading || gradeReport.loading ? "Memuat buku nilai..." : undefined)} reset={() => { setStatus(""); setSearch(""); void courseState.reload(); void courses.reload(); void ledgerRes.reload(); void gradeReport.reload(); }} />}
+      {!allRows.length && <Empty text={courseState.error || courses.error || ledgerRes.error || gradeReport.error || (courseState.loading || courses.loading || ledgerRes.loading || gradeReport.loading ? "Memuat buku nilai..." : undefined)} isError={Boolean(courseState.error || courses.error || ledgerRes.error || gradeReport.error)} reset={() => { setStatus(""); setSearch(""); void courseState.reload(); void courses.reload(); void ledgerRes.reload(); void gradeReport.reload(); }} />}
       <p className="tg-small tg-divider">Menampilkan {allRows.length} siswa</p>
     </Card>
     {editingRow && targetCourseId && <Dialog title={`Edit Nilai — ${editingRow.name}`} onClose={() => { setEditingStudentId(null); setError(""); }}>
@@ -552,7 +559,9 @@ export function Gradebook({ subject, group }: { subject: Subject; group: string 
             </label>
           ))}
         </div>
-        {error && <p role="alert">{error}</p>}
+        {(error || saveLedger.error || Object.keys(saveLedger.fieldErrors).length > 0) && (
+          <Notice tone="error">{error || fieldErrorMessage(saveLedger.fieldErrors) || saveLedger.error}</Notice>
+        )}
         <div className="tg-actions">
           <Button type="button" tone="outline" onClick={() => setEditingStudentId(null)}>Batal</Button>
           <Button type="submit" disabled={saveLedger.loading}>{saveLedger.loading ? "Menyimpan..." : "Simpan Nilai"}</Button>
@@ -649,7 +658,7 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
   const atRiskCount = atRiskRows.length;
   const selectedRow = allRows.find(row => row.id === selected);
   const troubledModules = diagnosticsRes.data?.troubled_modules || [];
-  const error = courseState.error || courses.error || submissions.error || progressState.error;
+  const error = courseState.error || courses.error || classesRes.error || submissions.error || progressState.error;
 
   const openReminder = () => {
     const subjectSuffix = subjectName !== "—" ? ` (${subjectName})` : "";
@@ -697,7 +706,7 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
           </tr>
         ))}
       </Table>
-      {!rows.length && <Empty text={error || (courseState.loading || courses.loading || submissions.loading || progressState.loading ? "Memuat progres siswa..." : undefined)} reset={() => { setSearch(""); setStatus(""); void courseState.reload(); void courses.reload(); void submissions.reload(); void progressState.reload(); }} />}
+      {!rows.length && <Empty text={error || (courseState.loading || courses.loading || submissions.loading || progressState.loading ? "Memuat progres siswa..." : undefined)} isError={Boolean(error)} reset={() => { setSearch(""); setStatus(""); void courseState.reload(); void courses.reload(); void submissions.reload(); void progressState.reload(); }} />}
       <p className="tg-small tg-divider">Menampilkan {rows.length} siswa</p>
     </Card>
     <Card title="Diagnostik Modul yang Mengalami Kendala" description="Berdasarkan penyelesaian materi dan capaian asesmen formatif">
@@ -725,7 +734,11 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
           </div>
         </>
       ) : (
-        <Notice>{diagnosticsRes.loading ? "Menganalisis diagnostik modul..." : "Tidak ada modul yang mengalami kendala signifikan saat ini."}</Notice>
+        diagnosticsRes.error ? (
+          <Notice tone="error" role="alert">Data diagnostik belum dapat dimuat. Silakan coba lagi.</Notice>
+        ) : (
+          <Notice>{diagnosticsRes.loading ? "Menganalisis diagnostik modul..." : "Tidak ada modul yang mengalami kendala signifikan saat ini."}</Notice>
+        )
       )}
     </Card>
     {selected && <StudentDetail id={selected} group={group} courseId={targetCourseId} baseUrl={baseUrl} subjectName={subjectName} close={() => setSelected("")} studentName={selectedRow?.name} materialProgress={selectedRow?.progress ?? null} taskProgress={selectedRow?.tasks ?? null} />}
@@ -742,6 +755,9 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
         <label className="tg-field"><span>Judul Pengingat</span><input required value={remindTitle} onChange={event => setRemindTitle(event.target.value)} /></label>
         <label className="tg-field"><span>Isi Pesan Pengingat *</span><textarea required rows={4} value={remindMessage} onChange={event => setRemindMessage(event.target.value)} /></label>
         <Notice>{atRiskRows.length > 0 ? `Pengingat akan dikirim ke ${atRiskRows.length} siswa yang perlu perhatian di Kelas ${group}.` : `Pengingat akan dikirim ke seluruh siswa terdaftar pada mata pelajaran ini.`}</Notice>
+        {(sendReminder.error || Object.keys(sendReminder.fieldErrors).length > 0) && (
+          <Notice tone="error">{fieldErrorMessage(sendReminder.fieldErrors) || sendReminder.error}</Notice>
+        )}
         <div className="tg-actions">
           <Button type="button" tone="outline" onClick={() => setReminder(false)}>Batal</Button>
           <Button type="submit" disabled={sendReminder.loading}>{sendReminder.loading ? "Mengirim..." : "Kirim Pengingat"}</Button>

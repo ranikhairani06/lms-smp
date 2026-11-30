@@ -9,11 +9,11 @@ export default function GlobalError({ retry }: { retry: () => void }) {
       <body>
         <main className="p-lg">
           <ErrorState
-            title="Terjadi kesalahan"
+            title="Aplikasi mengalami kendala"
             description="Terjadi kesalahan pada aplikasi. Coba muat ulang halaman."
             action={
               <button type="button" className="btn btn-primary btn-m" onClick={retry}>
-                Coba lagi
+                Muat Ulang
               </button>
             }
           />

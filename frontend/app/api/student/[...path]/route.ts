@@ -30,7 +30,7 @@ async function handle(request: NextRequest, context: Context) {
   const { path } = await context.params;
   const endpoint = path.join("/");
   const route = endpointMethods.find(({ pattern }) => pattern.test(endpoint));
-  if (!route) return NextResponse.json({ message: "Endpoint siswa tidak ditemukan." }, { status: 404 });
+  if (!route) return NextResponse.json({ message: "Layanan yang diminta tidak ditemukan." }, { status: 404 });
   if (!route.methods.includes(request.method)) {
     return new NextResponse(null, { status: 405, headers: { Allow: route.methods.join(", ") } });
   }
@@ -59,13 +59,13 @@ async function handle(request: NextRequest, context: Context) {
 
   try {
     const token = await sessionToken();
-    if (!token) throw new BackendError("Silakan login kembali.", 401);
+    if (!token) throw new BackendError("Sesi Anda telah berakhir. Silakan masuk kembali.", 401);
     let body: BodyInit | undefined;
     if (request.method !== "GET") {
       if (isMultipart) {
         const contentLength = Number(request.headers.get("content-length") || 0);
         if (contentLength > MAX_UPLOAD_FILE_SIZE_BYTES + 256 * 1024) {
-          return NextResponse.json({ message: "Ukuran berkas melebihi batas unggahan." }, { status: 413 });
+          return NextResponse.json({ message: "Ukuran berkas terlalu besar untuk diunggah." }, { status: 413 });
         }
         const formData = await request.formData();
         for (const value of formData.values()) {
@@ -77,7 +77,7 @@ async function handle(request: NextRequest, context: Context) {
               return NextResponse.json({ message: "Format berkas tidak didukung." }, { status: 422 });
             }
             if (value.size > MAX_UPLOAD_FILE_SIZE_BYTES) {
-              return NextResponse.json({ message: "Ukuran berkas melebihi batas unggahan." }, { status: 413 });
+              return NextResponse.json({ message: "Ukuran berkas terlalu besar untuk diunggah." }, { status: 413 });
             }
           }
         }

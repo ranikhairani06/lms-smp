@@ -48,7 +48,7 @@ export function SubjectList() {
         </div>
       </Card>)}
     </div>
-    {!rows.length && <Card><Empty text={resource.error || (resource.loading ? "Memuat data mata pelajaran..." : "Mata pelajaran tidak ditemukan")} reset={() => { setSearch(""); setGrade(""); void resource.reload(); }} /></Card>}
+    {!rows.length && <Card><Empty text={resource.error || (resource.loading ? "Memuat data mata pelajaran..." : "Mata pelajaran tidak ditemukan.")} isError={Boolean(resource.error)} reset={() => { setSearch(""); setGrade(""); void resource.reload(); }} /></Card>}
   </div>;
 }
 export function SubjectTabs({ subject, tab = "" }: { subject: Subject; tab?: string }) {
@@ -145,7 +145,9 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
       { label: "Rombel Terdaftar", value: courseClassName(apiCourse) || "—", note: `${totalGroupStudents ?? apiCourse?.students_count ?? "—"} Siswa Total`, icon: "users-group-rounded" },
       { label: "Rata-rata Nilai", value: averageScore !== null ? averageScore.toFixed(1) : "—", note: scores.length ? `Dari ${scores.length} nilai` : "", icon: "chart-square" },
     ]} />
-    {courseState.error && <Notice tone="error">{courseState.error}</Notice>}
+    {(courseState.error || gradeReport.error || submissionsState.error) && (
+      <Notice tone="error">{courseState.error || gradeReport.error || submissionsState.error}</Notice>
+    )}
     <div className="tg-columns">
       <Card title="Tugas & Asesmen Berjalan" action={<Link className="tg-link" href={`${base}/asesmen`}>Lihat Semua Tugas <Solar name="arrow-right" /></Link>}>
         <div className="tg-stack tg-summary-task">
@@ -253,13 +255,13 @@ export function MaterialList({ subject }: { subject: Subject }) {
         </tr>)}
       </Table>
       {deleteMaterial.error && <Notice tone="error">{deleteMaterial.error}</Notice>}
-      {!rows.length && <Empty text={courseState.error || (courseState.loading ? "Memuat materi..." : undefined)} reset={() => { setSearch(""); setStatus(""); void courseState.reload(); }} />}
+      {!rows.length && <Empty text={courseState.error || (courseState.loading ? "Memuat materi..." : undefined)} isError={Boolean(courseState.error)} reset={() => { setSearch(""); setStatus(""); void courseState.reload(); }} />}
       <div className="tg-table-foot"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length} Modul</strong></span><div className="tg-pages" aria-label="Halaman daftar materi">
         {/* TODO-DATA: kontrol halaman mengikuti tampilan Figma; pagination belum tersedia. */}
         <span aria-hidden="true">‹</span><span aria-current="page">1</span><span aria-hidden="true">›</span>
       </div></div>
     </Card>
-    {deletingId && <Dialog title="Hapus materi ini?" onClose={() => setDeletingId(null)}><p>Materi yang dihapus tidak dapat dikembalikan.</p><div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteMaterial.loading} onClick={() => { void deleteMaterial.run(undefined, `materials/${deletingId}`); }}>Hapus Materi</Button></div></Dialog>}
+    {deletingId && <Dialog title="Hapus materi ini?" onClose={() => setDeletingId(null)}><p>Materi yang dihapus tidak dapat dikembalikan.</p>{deleteMaterial.error && <Notice tone="error">{deleteMaterial.error}</Notice>}<div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteMaterial.loading} onClick={() => { void deleteMaterial.run(undefined, `materials/${deletingId}`); }}>Hapus Materi</Button></div></Dialog>}
   </div>;
 }
 function assessmentTypeLabel(type: TeacherAssessment["assessment_type"]) {
@@ -359,10 +361,10 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       </Card>;
     })}
     {deleteAssessment.error && <Notice tone="error">{deleteAssessment.error}</Notice>}
-    {!rows.length && <Card><Empty text={courseState.error || submissionsState.error || (courseState.loading || submissionsState.loading ? "Memuat tugas & asesmen..." : (!search && !type && !status ? "Belum ada tugas atau asesmen pada mata pelajaran ini." : undefined))} reset={() => { setSearch(""); setType(""); setStatus(""); void courseState.reload(); void submissionsState.reload(); }} /></Card>}
+    {!rows.length && <Card><Empty text={courseState.error || submissionsState.error || (courseState.loading || submissionsState.loading ? "Memuat tugas & asesmen..." : (!search && !type && !status ? "Belum ada tugas atau asesmen pada mata pelajaran ini." : undefined))} isError={Boolean(courseState.error || submissionsState.error)} reset={() => { setSearch(""); setType(""); setStatus(""); void courseState.reload(); void submissionsState.reload(); }} /></Card>}
     <Card className="tg-assessment-pagination"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length}</strong> Tugas &amp; Asesmen Terdaftar</span><div className="tg-pages" aria-label="Halaman tugas dan asesmen">
       <span className="is-disabled" aria-hidden="true">←</span><span aria-current="page">1</span><span aria-hidden="true">→</span>
     </div></Card>
-    {deletingId && <Dialog title={deletingIsTask ? "Hapus tugas ini?" : "Hapus asesmen ini?"} onClose={() => setDeletingId(null)}><p>{deletingIsTask ? "Tugas beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan." : "Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan."}</p><div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${deletingId}`); }}>{deletingIsTask ? "Hapus Tugas" : "Hapus Asesmen"}</Button></div></Dialog>}
+    {deletingId && <Dialog title={deletingIsTask ? "Hapus tugas ini?" : "Hapus asesmen ini?"} onClose={() => setDeletingId(null)}><p>{deletingIsTask ? "Tugas beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan." : "Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan."}</p>{deleteAssessment.error && <Notice tone="error">{deleteAssessment.error}</Notice>}<div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${deletingId}`); }}>{deletingIsTask ? "Hapus Tugas" : "Hapus Asesmen"}</Button></div></Dialog>}
   </div>;
 }

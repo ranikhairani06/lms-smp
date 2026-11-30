@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
 import { AdminTableIconButton, Button, Field, InfoBanner, Modal, PageHeading, SearchField, StatusBadge, adminStyles as s } from "@/app/admin/_components/AdminUI";
@@ -98,7 +98,7 @@ function academicYearForSemester(years: AcademicYear[], semester: Semester) {
 }
 
 function errorMessage(cause: unknown) {
-  return cause instanceof Error ? cause.message : "Permintaan belum dapat diproses. Silakan coba lagi.";
+  return cause instanceof ApiError ? cause.message : "Permintaan belum dapat diproses. Silakan coba lagi.";
 }
 
 export default function TahunAjaranPage() {
@@ -139,9 +139,9 @@ export default function TahunAjaranPage() {
     await Promise.all([yearResource.reload(), semesterResource.reload()]);
   };
 
-  const filtered = useMemo(() => rows.filter((item) =>
-    (tab === "Semua Status" || item.status === tab) && item.year.toLowerCase().includes(keyword.toLowerCase())
-  ), [rows, tab, keyword]);
+  const filtered = rows.filter((item) =>
+    (tab === "Semua Status" || item.status === tab) && item.year.toLowerCase().includes(keyword.toLowerCase()),
+  );
 
   const activeSemester = apiSemesters.find((semester) => semester.is_active);
   const activeYear = (activeSemester && academicYearForSemester(apiYears, activeSemester))
@@ -318,7 +318,7 @@ export default function TahunAjaranPage() {
           const row = rows.find((item) => item.semester.id === activeSemester?.id);
           if (row) openEditSemester(row);
         }}>Ubah Konfigurasi</Button>
-        <Button variant="outline" icon="refresh-circle-linear" onClick={() => setNotice("Proses kenaikan kelas belum tersedia di layanan.")}>Proses Kenaikan Kelas</Button>
+        <Button variant="outline" icon="refresh-circle-linear" onClick={() => setNotice("Proses kenaikan kelas belum tersedia saat ini.")}>Proses Kenaikan Kelas</Button>
       </div>
     </section>
 
@@ -348,7 +348,7 @@ export default function TahunAjaranPage() {
                 <AdminTableIconButton icon="trash-bin-trash-linear" title="Hapus semester" ariaLabel={`Hapus ${item.year}`} disabled={pending} onClick={() => { setNotice(""); setDeleteSelected(item); }} />
               </div></td>
             </tr>)}
-            {!loading && filtered.length === 0 && <tr><td colSpan={5} className={s.emptyCell}>{rows.length ? "Tidak ada periode yang cocok." : <EmptyState title="Belum ada semester" description="Semester yang tersedia dari backend akan muncul di sini." />}</td></tr>}
+            {!loading && filtered.length === 0 && <tr><td colSpan={5} className={s.emptyCell}>{rows.length ? "Tidak ada periode yang cocok." : <EmptyState title="Belum ada semester" description="Semester yang sudah ditambahkan akan muncul di sini." />}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -390,7 +390,7 @@ export default function TahunAjaranPage() {
     </Modal>}
 
     {modal === "activate" && selected && <Modal title={`Jadikan ${selected.year} sebagai periode aktif?`} onClose={() => { if (!pending) setModal(null); }} footer={<><Button variant="outline" disabled={pending} onClick={() => setModal(null)}>Batal</Button><Button disabled={pending} onClick={() => void activateSelected()}>{pending ? "Mengaktifkan..." : "Jadikan Aktif"}</Button></>}>
-      <InfoBanner tone="warning">Semester aktif sebelumnya akan dinonaktifkan oleh layanan.</InfoBanner>
+      <InfoBanner tone="warning">Semester aktif sebelumnya akan dinonaktifkan secara otomatis.</InfoBanner>
       {notice && <InfoBanner tone="danger">{notice}</InfoBanner>}
       <p className={s.pageDescription}>{selected.range} · {selected.semester.name}</p>
     </Modal>}

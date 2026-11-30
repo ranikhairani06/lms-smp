@@ -2,12 +2,21 @@ import { Solar } from "../../siswa/_components/icon";
 import { ParentCard, ParentPageHeading } from "../parent-components";
 import { requireUser } from "@/lib/backend";
 import { initials } from "@/lib/auth-types";
+import { EmptyState } from "@/components/lms/state";
 import { getParentDashboard, studentClass, studentName, studentNisn } from "../parent-api";
 
 export default async function ParentProfilePage() {
   await requireUser("parent");
   const data = await getParentDashboard();
   const student = data.student;
+  if (!student) {
+    return (
+      <EmptyState
+        title="Belum ada siswa yang terhubung"
+        description="Hubungi pihak sekolah untuk memeriksa tautan akun siswa."
+      />
+    );
+  }
   return <>
     <ParentPageHeading title="Profil Orang Tua / Wali Murid" description="Informasi data anak terhubung dan pusat layanan sekolah." />
     <div className="parent-profile-grid">

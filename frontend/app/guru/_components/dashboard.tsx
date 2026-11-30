@@ -163,7 +163,11 @@ export default function Dashboard({ name }: { name: string }) {
       { label: "Perlu Dinilai", value: gradingCount ?? "—", note: "", icon: "clipboard-text", warning: true },
     ]} />
 
-    {(dashboard.loading || dashboard.error || closeMutation.error || message) && <Notice tone={dashboard.error || closeMutation.error ? "error" : "info"}>{dashboard.error || closeMutation.error || message || "Memuat data dashboard..."}</Notice>}
+    {(dashboard.loading || dashboard.error || submissions.error || gradeReport.error || closeMutation.error || message) && (
+      <Notice tone={dashboard.error || submissions.error || gradeReport.error || closeMutation.error ? "error" : "info"}>
+        {dashboard.error || submissions.error || gradeReport.error || closeMutation.error || message || "Memuat data beranda..."}
+      </Notice>
+    )}
 
     <div className="tg-columns">
       <div className="tg-stack">

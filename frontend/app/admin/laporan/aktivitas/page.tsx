@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
-import { Button, PageHeading, Pagination, Panel, StatusBadge, adminStyles as s } from "@/app/admin/_components/AdminUI";
+import { Button, InfoBanner, PageHeading, Pagination, Panel, StatusBadge, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { ApiError, apiRequest } from "@/lib/api";
 import { EmptyState, ErrorState, LoadingState } from "@/components/lms/state";
 import styles from "./page.module.css";
@@ -143,6 +143,7 @@ export default function LaporanAktivitasPage() {
   const [result, setResult] = useState<AuditPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [range, setRange] = useState("7 Hari Terakhir");
   const [role, setRole] = useState("Semua Peran");
   const [status, setStatus] = useState("Semua Status");
@@ -158,30 +159,42 @@ export default function LaporanAktivitasPage() {
     try { setResult(normalizeAuditPage(await apiRequest<unknown>(`admin/audit-logs?${params.toString()}`))); }
     catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=admin&reason=session-expired");
-      setError(cause instanceof Error ? cause.message : "Data aktivitas belum dapat dimuat.");
+      setError(cause instanceof ApiError ? cause.message : "Data aktivitas belum dapat dimuat. Silakan coba lagi.");
       if (cause instanceof ApiError && cause.status === 404) setResult(null);
     } finally { setLoading(false); }
   }, [filters.range, router]);
   useEffect(() => { void Promise.resolve().then(() => load(page)); }, [load, page]);
 
   const rows = useMemo(() => result?.data ?? [], [result]);
+  const deriveRowStatus = (row: AuditLog): "Berhasil" | "Gagal" =>
+    /(?:fail|error|denied|invalid|gagal)/i.test(row.event || "") ? "Gagal" : "Berhasil";
   const filtered = useMemo(() => rows.filter((row) => {
     const rowRole = row.user?.role === "admin" ? "Super Admin" : row.user?.role === "parent" ? "Orang Tua" : row.user?.role === "teacher" ? "Guru" : row.user?.role === "student" ? "Siswa" : textOrDash(row.user?.role);
     const matchesRole = filters.role === "Semua Peran" || rowRole === filters.role;
-    // Kontrak audit log tidak menyimpan status sukses/gagal.
-    const matchesStatus = filters.status === "Semua Status";
+    const rowStatus = deriveRowStatus(row);
+    const matchesStatus = filters.status === "Semua Status" || rowStatus === filters.status;
     return matchesRole && matchesStatus;
   }), [filters, rows]);
 
   const exportLogs = () => {
-    const csv = [["Timestamp", "User", "Role", "Module", "Status", "Description"], ...filtered.map((row) => [row.created_at, row.user?.name || row.user?.username || "", row.user?.role || "", row.entity_type || "", "", formatActivityDescription(row)])]
-      .map((line) => line.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a"); link.href = url; link.download = "laporan-aktivitas.csv"; link.click(); URL.revokeObjectURL(url);
+    setExportError(null);
+    if (!filtered.length) {
+      setExportError("Tidak ada data aktivitas untuk diekspor.");
+      return;
+    }
+    try {
+      const csv = [["Timestamp", "User", "Role", "Module", "Status", "Description"], ...filtered.map((row) => [row.created_at, row.user?.name || row.user?.username || "", row.user?.role || "", row.entity_type || "", "", formatActivityDescription(row)])]
+        .map((line) => line.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a"); link.href = url; link.download = "laporan-aktivitas.csv"; link.click(); URL.revokeObjectURL(url);
+    } catch {
+      setExportError("Ekspor log aktivitas gagal. Silakan coba lagi.");
+    }
   };
 
   return <>
     <PageHeading breadcrumbs={["LMS", "Laporan"]} title="Laporan Aktivitas Pengguna" description="Riwayat aktivitas pengguna di sistem. Hanya dapat dilihat." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={exportLogs}>Ekspor Log (XLS)</Button>} />
+    {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={12} /> Rentang Tanggal</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={range} onChange={(event) => setRange(event.target.value)}><option>7 Hari Terakhir</option><option>30 Hari Terakhir</option><option>Bulan Ini</option><option>Semua Waktu</option></select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="users-group-rounded-linear" size={12} /> Peran Pengguna</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={role} onChange={(event) => setRole(event.target.value)}><option>Semua Peran</option>{[["admin", "Super Admin"], ["teacher", "Guru"], ["parent", "Orang Tua"], ["student", "Siswa"]].map(([apiRole, label]) => rows.some((row) => row.user?.role === apiRole) && <option key={apiRole}>{label}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
@@ -190,7 +203,7 @@ export default function LaporanAktivitasPage() {
     </div></Panel>
     {loading ? <LoadingState title="Memuat laporan aktivitas..." /> : error ? <ErrorState title={error} action={<Button variant="outline" onClick={() => void load(page)}>Coba Lagi</Button>} /> : !rows.length ? <EmptyState title="Belum ada aktivitas" description="Belum ada data aktivitas yang tersedia." /> : <Panel className={styles.activityTablePanel}>
       <div className={styles.activityTableTitle}><span className={styles.activityTitleIcon}><AdminIcon name="history-linear" size={20} /></span><h2>Tabel Riwayat Aktivitas</h2></div>
-      {filtered.length === 0 ? <EmptyState title="Tidak ada aktivitas yang cocok" description="Ubah filter untuk melihat aktivitas lainnya." /> : <div className={`${s.tableWrap} ${styles.activityTableWrap}`}><table className={`${s.dataTable} ${styles.activityTable}`}>
+      {filtered.length === 0 ? <EmptyState title="Tidak ada aktivitas yang sesuai dengan filter yang dipilih." description="Ubah filter untuk melihat aktivitas lainnya." /> : <div className={`${s.tableWrap} ${styles.activityTableWrap}`}><table className={`${s.dataTable} ${styles.activityTable}`}>
         <thead><tr><th><span className={styles.timestampHeading}>Timestamp (WIB)<AdminIcon name="alt-arrow-down-linear" size={12} /></span></th><th>Pengguna &amp; Identitas</th><th>Peran</th><th>Deskripsi Aktivitas</th><th>Status</th></tr></thead>
         <tbody>{filtered.map((row) => { const name = row.user?.name || row.user?.username || "—"; const apiRole = row.user?.role || ""; const displayRole = apiRole === "admin" ? "Super Admin" : apiRole === "parent" ? "Orang Tua" : apiRole === "teacher" ? "Guru" : apiRole === "student" ? "Siswa" : "—"; const description = formatActivityDescription(row); return <tr key={row.id}>
           <td><span className={styles.activityTimestamp}><AdminIcon name="clock-circle-linear" size={13} /> {new Date(row.created_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}</span></td>

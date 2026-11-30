@@ -13,11 +13,11 @@ export default function ErrorPage({
   return (
     <main className="p-lg">
       <ErrorState
-        title="Terjadi kesalahan"
+        title="Halaman gagal dimuat"
         description={
           <>
             <span>
-              Terjadi kesalahan saat memuat halaman. Coba lagi, atau kembali ke halaman utama.
+              Terjadi kesalahan saat memuat halaman. Coba lagi, atau kembali ke halaman masuk.
             </span>
             {error.digest ? (
               <small className="text-p12" style={{ display: "block", marginTop: "var(--space-xs)" }}>
@@ -29,10 +29,10 @@ export default function ErrorPage({
         action={
           <>
             <button type="button" className="btn btn-primary btn-m" onClick={reset}>
-              Coba lagi
+              Coba Lagi
             </button>
             <Link href="/login" className="link">
-              Kembali ke login
+              Kembali ke halaman masuk
             </Link>
           </>
         }

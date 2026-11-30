@@ -1,5 +1,5 @@
 import type { Subject } from "./data";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, formatFieldErrors } from "@/lib/api";
 
 export type TeacherSection = {
   id: number;
@@ -570,7 +570,7 @@ export function unwrapData<T>(response: unknown): T {
 }
 
 export function fieldErrorMessage(errors: Record<string, string[]>) {
-  return Object.entries(errors).map(([field, messages]) => `${field}: ${messages.join(" ")}`).join(" ");
+  return formatFieldErrors(errors) ?? "";
 }
 
 const courseSectionIds = new Map<number, number>();
@@ -586,13 +586,13 @@ export async function ensureTeacherCourseSection(courseId: number, courseName: s
   const pendingRequest = courseSectionRequests.get(courseId);
   if (pendingRequest) return pendingRequest;
   const title = courseName.trim().slice(0, 255);
-  if (!title) throw new Error("Nama course tidak tersedia untuk membuat section.");
+  if (!title) throw new Error("Nama mata pelajaran belum tersedia sehingga bagian materi belum dapat dibuat.");
   const request = apiRequest<{ data?: { id?: number } }>(`teacher/courses/${courseId}/sections`, {
     method: "POST",
     body: JSON.stringify({ title }),
   }).then(response => {
     const id = response?.data?.id;
-    if (!id) throw new Error("Section course belum dapat dibuat.");
+    if (!id) throw new Error("Bagian materi belum dapat dibuat.");
     courseSectionIds.set(courseId, id);
     return id;
   }).finally(() => {

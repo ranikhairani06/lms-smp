@@ -52,6 +52,20 @@ export default function AdminDashboardPage() {
     <div className={s.dashboardPage}>
       <PageHeading breadcrumbs={["LMS", "Dashboard"]} title="Dashboard Administrator" description="Ringkasan operasional dan data master SMP Terpadu" />
 
+      {resource.status === "error" ? (
+        <ErrorState
+          title="Beranda belum dapat dimuat"
+          description={resource.message}
+          action={
+            resource.statusCode === 401 ? (
+              <Link href="/login?role=admin&reason=session-expired" className="btn btn-primary btn-m">Masuk Kembali</Link>
+            ) : (
+              <Button variant="outline" onClick={resource.retry}>Coba Lagi</Button>
+            )
+          }
+        />
+      ) : (
+        <>
       {/* Statistik yang didukung API dashboard. */}
       <div className={`${s.statGridFour} ${s.dashboardStats}`}>
         <StatCard label="Total Users" value={totalUsersLabel(dashboard)} icon="users-group-rounded-linear" tone="primary" hideEmptyDetail />
@@ -73,7 +87,6 @@ export default function AdminDashboardPage() {
           </div>
           <div className={s.classList}>
             {resource.status === "loading" && <LoadingState title="Memuat ringkasan kelas" />}
-            {resource.status === "error" && <ErrorState title={resource.message} action={<Button variant="outline" onClick={resource.retry}>Coba lagi</Button>} />}
             {resource.status === "empty" && <EmptyState title="Belum ada data kelas" description="Data kelas belum tersedia." />}
             {resource.status === "ready" && displayedClasses.map((item) => (
               <div className={s.classItem} key={item.id}>
@@ -108,6 +121,8 @@ export default function AdminDashboardPage() {
           </Panel>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

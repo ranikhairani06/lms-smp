@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { apiRequest } from "@/lib/api";
-import { useAutoDismiss } from "@/lib/useAutoDismiss";
+import { ApiError, apiRequest } from "@/lib/api";
 import type { Role } from "@/lib/auth-types";
 import { useRouter } from "next/navigation";
 import { Icon } from "../../components/lms/Icon";
@@ -31,7 +30,6 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
   const [role, setRole] = useState<(typeof roles)[number]>(requestedRole);
   const [visible, setVisible] = useState(false);
   const [message, setMessage] = useState("");
-  useAutoDismiss(message, () => setMessage(""));
   const [pending, setPending] = useState(false);
   const [touched, setTouched] = useState({ username: false, password: false });
   const [submitted, setSubmitted] = useState(false);
@@ -62,7 +60,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
       router.replace(result.redirect);
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Login gagal. Silakan coba lagi.");
+      setMessage(error instanceof ApiError ? error.message : "Gagal masuk. Silakan coba lagi.");
       setPending(false);
     }
   }
@@ -86,7 +84,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
             <h1 className={styles.pageTitle}>Selamat datang kembali!</h1>
             {roleMismatch && (
               <p className={styles.message} role="status">
-                Sesi yang aktif menggunakan role lain. Untuk membuka portal {requestedRole}, masuk dengan akun {requestedRole}.
+                Sesi yang aktif menggunakan peran lain. Untuk membuka portal {requestedRole}, masuk dengan akun {requestedRole}.
               </p>
             )}
             {sessionExpired && (
@@ -122,7 +120,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
                 {usernameError && (
                   <p className={styles.fieldError} id="username-error">
                     <Icon name="info" />
-                    Username wajib diisi
+                    Nama pengguna wajib diisi.
                   </p>
                 )}
 
@@ -132,7 +130,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
               </div>
 
               <div className={styles.field}>
-                <label htmlFor="password">Password</label>
+                <label htmlFor="password">Kata Sandi</label>
 
                 <div className={styles.inputWrap}>
                   <Icon name="lock" />
@@ -146,7 +144,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
                       setMessage("");
                     }}
                     onBlur={() => setTouched((current) => ({ ...current, password: true }))}
-                    placeholder="Masukkan password"
+                    placeholder="Masukkan kata sandi"
                     autoComplete="current-password"
                     aria-invalid={passwordError}
                     aria-describedby={passwordError ? "password-error" : undefined}
@@ -168,7 +166,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
                 {passwordError && (
                   <p className={styles.fieldError} id="password-error">
                     <Icon name="info" />
-                    Kata sandi wajib diisi
+                    Kata sandi wajib diisi.
                   </p>
                 )}
               </div>

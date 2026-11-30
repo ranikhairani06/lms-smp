@@ -212,7 +212,7 @@ export function Dashboard() {
   const resource = useStudentResource(loadDashboardPage);
   if (resource.status === "loading") return <StudentLoading title="Memuat dashboard siswa..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
-  if (resource.status === "empty") return <StudentEmpty title="Dashboard siswa belum memiliki data." />;
+  if (resource.status === "empty") return <StudentEmpty title="Data beranda belum tersedia." />;
   const { dashboard, user, submissions, gradeReport, academicYears, materialActivities } = resource.data;
   const className = dashboard.student.class_room?.name ?? "Belum ditetapkan";
   const eligibleCourses = dashboard.expected_grade === null ? [] : dashboard.courses.filter((course) => course.target_grade <= dashboard.expected_grade!);
@@ -524,7 +524,7 @@ export function Subjects() {
 
   const { submissions, gradeReport, academicYears } = resource.data;
   const subjects = resource.data.expected_grade === null ? [] : resource.data.data.filter((course) => course.target_grade <= resource.data.expected_grade!);
-  if (subjects.length === 0) return <StudentEmpty title="Mata pelajaran yang dapat diakses belum tersedia." description="Tingkat kelas belum diketahui atau API belum mengembalikan mata pelajaran yang sesuai." />;
+  if (subjects.length === 0) return <StudentEmpty title="Mata pelajaran yang dapat diakses belum tersedia." description="Mata pelajaran untuk kelas Anda belum tersedia. Hubungi wali kelas atau operator sekolah." />;
 
   const teacherByCourseId = new Map<number, string>();
   const submissionCountByCourseId = new Map<number, number>();
@@ -1573,7 +1573,6 @@ export function Material() {
     url: null,
     error: "",
   });
-  useAutoDismiss(actionError, () => setActionError(""));
 
   const loadedMaterial = resource.status === "ready" ? resource.data.material : null;
   const loadedFileName = loadedMaterial?.file_path?.split("/").pop() ?? loadedMaterial?.file_url?.split("/").pop()?.split("?")[0] ?? "";
@@ -1692,7 +1691,7 @@ export function Material() {
             </ButtonLink>
           </div>
         </div>
-        {actionError && <p role="alert">{actionError}</p>}
+        {actionError && <p className="es-ad-error" role="alert">{actionError}</p>}
 
         <div className="es-material-detail-resources">
           {[
@@ -1892,7 +1891,6 @@ export function Assignment() {
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [message, setMessage] = useState("");
-  useAutoDismiss(error, () => setError(""));
   useAutoDismiss(message, () => setMessage(""));
 
   if (resource.status === "loading") return <StudentLoading title="Memuat tugas..." />;
@@ -1909,11 +1907,12 @@ export function Assignment() {
   function selectFile(selected?: File) {
     if (!selected) return;
 
-    if (
-      !isAllowedUploadExtension(selected.name, "studentAssessment") ||
-      selected.size > MAX_UPLOAD_FILE_SIZE_BYTES
-    ) {
-      setError(`Gunakan ${uploadExtensionsLabel("studentAssessment")} maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`);
+    if (!isAllowedUploadExtension(selected.name, "studentAssessment")) {
+      setError("Format berkas tidak didukung. Gunakan PDF, PNG, JPG, atau JPEG.");
+      return;
+    }
+    if (selected.size > MAX_UPLOAD_FILE_SIZE_BYTES) {
+      setError(`Ukuran berkas melebihi ${MAX_UPLOAD_FILE_SIZE_LABEL}.`);
       return;
     }
 
@@ -1963,7 +1962,7 @@ export function Assignment() {
       setFile(null);
       resource.retry();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Tugas gagal dikumpulkan. Silakan coba lagi.");
+      setError(cause instanceof ApiError ? cause.message : "Tugas gagal dikumpulkan. Silakan coba lagi.");
     } finally {
       setSubmitting(false);
     }
@@ -2530,8 +2529,8 @@ export function LearningProgress() {
 }
 async function loadMaterialHistoryPage() {
   const [activities, coursesRes, academicYears] = await Promise.all([
-    getStudentActivities("material").catch(() => []),
-    getStudentCourses().catch(() => ({ data: [], expected_grade: null })),
+    getStudentActivities("material"),
+    getStudentCourses(),
     getStudentAcademicYears().catch(() => null),
   ]);
   return { activities, courses: coursesRes.data, academicYears };
@@ -2740,7 +2739,7 @@ function MaterialHistory({
 
 async function loadAssessmentHistoryPage() {
   const [submissions, gradeReport, academicYears] = await Promise.all([
-    getStudentSubmissions().catch(() => [] as StudentSubmissionRow[]),
+    getStudentSubmissions(),
     getStudentGradeReport().catch(() => null),
     getStudentAcademicYears().catch(() => null),
   ]);

@@ -5,9 +5,9 @@ import type { AdminDashboardData } from "@/lib/admin-dashboard-api";
 
 function safeMessage(status: number) {
   if (status === 401) return "Sesi Anda telah berakhir. Silakan masuk kembali.";
-  if (status === 403) return "Anda tidak memiliki akses ke dashboard administrator.";
-  if (status === 404) return "Data dashboard tidak ditemukan.";
-  return "Dashboard belum dapat dimuat. Silakan coba lagi.";
+  if (status === 403) return "Anda tidak memiliki akses ke halaman ini.";
+  if (status === 404) return "Data beranda tidak ditemukan.";
+  return "Beranda belum dapat dimuat. Silakan coba lagi.";
 }
 
 export async function GET() {

@@ -100,6 +100,9 @@ export const getParentDashboard = cache(async function getParentDashboardData():
       alerts: Array.isArray(data.alerts) ? data.alerts : [],
     };
   } catch (error) {
+    if (error && typeof error === "object" && "digest" in error && typeof error.digest === "string" && error.digest.startsWith("NEXT_REDIRECT")) {
+      throw error;
+    }
     if (error instanceof BackendError && error.status === 401) {
       redirect("/login?role=parent&reason=session-expired");
     }
@@ -109,7 +112,7 @@ export const getParentDashboard = cache(async function getParentDashboardData():
       if (error.status === 422) throw new BackendError("Permintaan data tidak dapat diproses.", 422);
       if (error.status >= 500) throw new BackendError("Server sedang mengalami gangguan. Silakan coba lagi.", error.status);
     }
-    throw error;
+    throw new BackendError("Data belum dapat dimuat. Silakan coba lagi.", 500);
   }
 });
 

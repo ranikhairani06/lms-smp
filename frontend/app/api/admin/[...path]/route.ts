@@ -43,11 +43,11 @@ function sameOrigin(request: NextRequest) {
 async function handle(request: NextRequest, context: Context) {
   const { path } = await context.params;
   if (path.some((part) => part === ".." || !/^[a-z0-9-]+$/.test(part))) {
-    return jsonError("Endpoint Admin tidak ditemukan.", 404);
+    return jsonError("Layanan yang diminta tidak ditemukan.", 404);
   }
   const endpoint = path.join("/");
   const route = endpoints.find(({ pattern }) => pattern.test(endpoint));
-  if (!route) return jsonError("Endpoint Admin tidak ditemukan.", 404);
+  if (!route) return jsonError("Layanan yang diminta tidak ditemukan.", 404);
   if (!route.methods.includes(request.method)) {
     return NextResponse.json({ message: "Metode permintaan tidak diizinkan." }, {
       status: 405,
@@ -68,22 +68,22 @@ async function handle(request: NextRequest, context: Context) {
   if (route.upload) {
     const contentLength = Number(request.headers.get("content-length") || 0);
     if (contentLength > MAX_UPLOAD_FILE_SIZE_BYTES + 64 * 1024) {
-      return jsonError("File terlalu besar untuk diunggah", 413);
+      return jsonError("Ukuran berkas terlalu besar untuk diunggah.", 413);
     }
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
-      return jsonError("Pilih file XLSX untuk diimpor.", 422);
+      return jsonError("Pilih berkas XLSX untuk diimpor.", 422);
     }
     try {
       const form = await request.formData();
       const file = form.get("file");
-      if (!(file instanceof File) || file.size === 0) return jsonError("File XLSX tidak boleh kosong.", 422);
-      if (file.size > MAX_UPLOAD_FILE_SIZE_BYTES) return jsonError("File terlalu besar untuk diunggah", 413);
+      if (!(file instanceof File) || file.size === 0) return jsonError("Berkas XLSX tidak boleh kosong.", 422);
+      if (file.size > MAX_UPLOAD_FILE_SIZE_BYTES) return jsonError("Ukuran berkas terlalu besar untuk diunggah.", 413);
       if (!isAllowedUploadExtension(file.name, "adminStudentImport")) {
-        return jsonError("Format file impor harus XLSX sesuai kontrak backend.", 422);
+        return jsonError("Format berkas impor harus XLSX (.xlsx).", 422);
       }
       body = form;
     } catch {
-      return jsonError("File impor tidak dapat dibaca.", 400);
+      return jsonError("Berkas impor tidak dapat dibaca.", 400);
     }
   } else if (request.method !== "GET" && request.method !== "DELETE") {
     if (!request.headers.get("content-type")?.toLowerCase().includes("application/json")) {
@@ -108,7 +108,7 @@ async function handle(request: NextRequest, context: Context) {
 
     if (response.status === 204) return new NextResponse(null, { status: 204, headers: noStore });
     if (response.status >= 500) {
-      return jsonError("Backend mengalami gangguan. Silakan coba lagi.", 502);
+      return jsonError("Terjadi gangguan pada server. Silakan coba lagi.", 502);
     }
     if (endpoint === "grades/export" && response.ok) {
       const headers = new Headers(noStore);
@@ -129,12 +129,12 @@ async function handle(request: NextRequest, context: Context) {
     });
   } catch (error) {
     if (error instanceof BackendError) {
-      if (error.status === 503 && error.message === "Alamat backend belum dikonfigurasi.") {
-        return jsonError("Alamat backend belum dikonfigurasi.", 503);
+      if (error.status === 503 && error.message === "Layanan belum dikonfigurasi. Hubungi administrator.") {
+        return jsonError("Layanan belum dikonfigurasi. Hubungi administrator.", 503);
       }
-      return jsonError("Backend tidak dapat dihubungi. Silakan coba lagi.", 503);
+      return jsonError("Layanan sedang tidak dapat dihubungi. Silakan coba beberapa saat lagi.", 503);
     }
-    return jsonError("Permintaan Admin gagal diproses.", 500);
+    return jsonError("Permintaan gagal diproses. Silakan coba lagi.", 500);
   }
 }
 

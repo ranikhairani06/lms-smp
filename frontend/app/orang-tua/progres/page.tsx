@@ -16,7 +16,7 @@ export default async function ParentProgressPage() {
     <div className="parent-progress-page-grid">
       <section className="parent-subject-progress-list" aria-label="Progres per mata pelajaran">
         <div className="parent-section-title parent-list-title"><div><h2>Progres per Mata Pelajaran</h2><p>Rincian pemenuhan materi dan ketuntasan tugas semester ganjil</p></div></div>
-        <EmptyState title="Rincian progres belum tersedia." description="Rincian progres belajar belum tersedia." />
+        <EmptyState title="Rincian progres belum tersedia" description="Rincian akan muncul setelah siswa menyelesaikan materi atau penilaian." />
       </section>
       <aside className="parent-progress-aside">
         <ParentCard className="parent-upcoming-card">

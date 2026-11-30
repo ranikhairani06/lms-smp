@@ -119,9 +119,7 @@ export default function SiswaPage() {
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState("");
   const [importSuccess, setImportSuccess] = useState("");
-  useAutoDismiss(studentsError, () => setStudentsError(""));
   useAutoDismiss(studentsSuccess, () => setStudentsSuccess(""));
-  useAutoDismiss(importError, () => setImportError(""));
   useAutoDismiss(importSuccess, () => setImportSuccess(""));
   const rawStudents = studentResource.data ?? [];
   const studentSummary = studentResource.raw?.summary;
@@ -177,8 +175,12 @@ export default function SiswaPage() {
     setImportError("");
     setImportSuccess("");
     if (!file) return;
-    if (!isAllowedUploadExtension(file.name, "adminStudentImport") || file.size > MAX_UPLOAD_FILE_SIZE_BYTES) {
-      setImportError(`Pilih berkas ${uploadExtensionsLabel("adminStudentImport")} berukuran maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`);
+    if (!isAllowedUploadExtension(file.name, "adminStudentImport")) {
+      setImportError(`Format berkas tidak didukung. Gunakan berkas ${uploadExtensionsLabel("adminStudentImport")}.`);
+      return;
+    }
+    if (file.size > MAX_UPLOAD_FILE_SIZE_BYTES) {
+      setImportError(`Ukuran berkas melebihi ${MAX_UPLOAD_FILE_SIZE_LABEL}.`);
       return;
     }
     setImportBusy(true);
@@ -196,7 +198,7 @@ export default function SiswaPage() {
         else setImportError(error.message);
         if (error.status === 404) await refreshData();
         if (error.status === 401) router.replace("/login?role=admin&reason=session-expired");
-      } else setImportError("Import data siswa gagal. Silakan coba lagi.");
+      } else setImportError("Impor data siswa gagal. Silakan coba lagi.");
     } finally {
       setImportBusy(false);
     }
@@ -213,7 +215,7 @@ export default function SiswaPage() {
   const fieldErrors: Record<FormFieldKey, string> = {
     name: form.name.trim() ? "" : "Nama lengkap wajib diisi.",
     nisn: !form.nisn ? "NISN wajib diisi." : form.nisn.length !== 10 ? "NISN harus terdiri dari 10 digit angka." : duplicateStudent ? `NISN ${form.nisn} sudah terdaftar atas nama ${duplicateStudent.name}. Masukkan NISN yang valid.` : "",
-    birthdate: form.birthdate.trim() ? "" : "Tanggal lahir wajib diisi untuk generate kata sandi default siswa.",
+    birthdate: form.birthdate.trim() ? "" : "Tanggal lahir wajib diisi untuk membuat kata sandi bawaan siswa.",
     gender: form.gender ? "" : "Pilih jenis kelamin.",
     rombel: !selectedRombel ? "Pilih rombongan belajar." : rombelIsFull ? "Rombongan belajar ini sudah penuh." : "",
   };
@@ -231,6 +233,10 @@ export default function SiswaPage() {
   };
 
   const openModal = (type: "add" | "edit" | "reset", student?: Student) => {
+    createStudent.reset();
+    updateStudent.reset();
+    resetStudentPassword.reset();
+    setStudentsError("");
     if (student) {
       setSelected(student);
       const studentRombel = rombelData.find((rombel) => rombel.code === student.rombel);
@@ -258,8 +264,7 @@ export default function SiswaPage() {
       class_room_id: selectedRombel.id ?? null,
     };
     const saved = modal === "edit" ? await updateStudent.run(payload) : await createStudent.run(payload);
-    if (!saved) setStudentsError(modal === "edit" ? updateStudent.error ?? "Data siswa gagal disimpan." : createStudent.error ?? "Data siswa gagal disimpan.");
-    else setStudentsError("");
+    if (saved) setStudentsError("");
   };
 
   const updateFormField = (field: FormFieldKey, value: string) => setForm((current) => ({ ...current, [field]: value }));
@@ -347,7 +352,7 @@ export default function SiswaPage() {
                   <span className={s.studentIconActions}>
                     <AdminTableIconButton className={s.studentActionButton} icon="pen-linear" title="Edit" ariaLabel="Edit" onClick={() => openModal("edit", student)} />
                     <AdminTableIconButton className={s.studentActionButton} icon="lock-keyhole-linear" title="Reset kata sandi" ariaLabel="Reset kata sandi" onClick={() => openModal("reset", student)} />
-                    <AdminTableIconButton className={s.studentActionButton} icon="trash-bin-trash-linear" title="Hapus" ariaLabel={`Hapus ${student.name}`} disabled={deleteStudent.loading} onClick={() => setDeleteSelected(student)} />
+                    <AdminTableIconButton className={s.studentActionButton} icon="trash-bin-trash-linear" title="Hapus" ariaLabel={`Hapus ${student.name}`} disabled={deleteStudent.loading} onClick={() => { deleteStudent.reset(); setDeleteSelected(student); }} />
                   </span>
                 </ManagementActionButtons></td>
               </tr>
@@ -366,7 +371,7 @@ export default function SiswaPage() {
         layout="studentForm"
         className={s.studentFormModal}
         footer={<>
-          {displayedErrorCount > 0 && <div className={s.studentErrorSummary}><AdminIcon name="danger-triangle-linear" size={16} />Pastikan {displayedErrorCount} kolom bermasalah telah diperbaiki</div>}
+          {displayedErrorCount > 0 && <div className={s.studentErrorSummary}><AdminIcon name="danger-triangle-linear" size={16} />Perbaiki {displayedErrorCount} kolom yang tidak valid sebelum melanjutkan.</div>}
           <div className={s.studentModalActions}>
             <Button variant="outline" className={s.studentCancelButton} onClick={() => setModal(null)}>Batal</Button>
             <Button type="submit" form="student-form" icon="diskette-linear" iconSize={14} disabled={displayedErrorCount > 0 || createStudent.loading || updateStudent.loading}>Simpan Siswa</Button>
@@ -374,6 +379,9 @@ export default function SiswaPage() {
         </>}
       >
         <form id="student-form" onSubmit={saveStudent}>
+          {(studentsError || createStudent.error || updateStudent.error) && (
+            <InfoBanner tone="danger">{studentsError || createStudent.error || updateStudent.error}</InfoBanner>
+          )}
           <InfoBanner tone="primary"><strong>Kredensial Login Siswa:</strong><p>NISN dipakai sebagai username awal. Kata sandi awal = tanggal lahir siswa (DDMMYYYY). Siswa wajib memperbarui sandi saat login perdana.</p></InfoBanner>
           <div className={`${s.formGrid} ${s.studentFormGrid}`}>
             {renderTextField("name", "Nama Lengkap", "Nama lengkap peserta didik", true, true)}
@@ -418,6 +426,7 @@ export default function SiswaPage() {
         <p className={s.pageDescription}>Nomor Induk (NISN): <strong>{selected.nisn}</strong></p>
         <label className={s.choicePill}><input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} /> Saya sudah memverifikasi identitas pengguna</label>
         <p className={s.pageDescription}>Verifikasi identitas siswa telah dilakukan oleh admin.</p>
+        {resetStudentPassword.error && <InfoBanner tone="danger">{resetStudentPassword.error}</InfoBanner>}
       </Modal>}
       {deleteSelected && <Modal title="Hapus data siswa?" subtitle={deleteSelected.name} onClose={() => { if (!deleteStudent.loading) setDeleteSelected(null); }} footer={<><Button variant="outline" disabled={deleteStudent.loading} onClick={() => setDeleteSelected(null)}>Batal</Button><Button variant="danger" disabled={deleteStudent.loading} onClick={() => { void deleteStudent.run(); }}>{deleteStudent.loading ? "Menghapus..." : "Ya, Hapus"}</Button></>}>
         <p className={s.pageDescription}>Data siswa “{deleteSelected.name}” akan dihapus.</p>

@@ -370,7 +370,7 @@ export async function getStudentDashboard(): Promise<StudentDashboard> {
   return unwrap(await apiRequest<DataEnvelope<unknown>>("student/dashboard"), (value): value is StudentDashboard =>
     isRecord(value) && isStudentRecord(value.student) &&
     (value.expected_grade === null || isNumber(value.expected_grade)) && typeof value.class_update_required === "boolean" &&
-    Array.isArray(value.courses) && value.courses.every(isCourse), "dashboard siswa");
+    Array.isArray(value.courses) && value.courses.every(isCourse), "beranda siswa");
 }
 
 export async function getStudentCourses(): Promise<StudentCoursesResponse> {

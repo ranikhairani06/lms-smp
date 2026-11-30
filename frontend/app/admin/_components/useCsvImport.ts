@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { labelForField, translateValidationMessage } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type CsvImportResult = {
@@ -46,9 +47,17 @@ function getRowErrorSummary(response: unknown): string {
 
   const errors = payload.errors;
   if (isRecord(errors)) {
-    const messages = Object.entries(errors).flatMap(([field, messages]) =>
-      Array.isArray(messages) ? messages.filter((item): item is string => typeof item === "string").map((message) => `${field}: ${message}`) : [],
-    );
+    const messages = Object.entries(errors).flatMap(([field, fieldMessages]) => {
+      if (!Array.isArray(fieldMessages)) return [];
+      const label = labelForField(field);
+      return fieldMessages
+        .filter((item): item is string => typeof item === "string")
+        .map((message) => {
+          const translated = translateValidationMessage(message, field);
+          if (!label) return translated || "Data tidak valid.";
+          return translated.toLowerCase().startsWith(label.toLowerCase()) ? translated : `${label}: ${translated}`;
+        });
+    });
     return messages.slice(0, 3).join(" ");
   }
   return "";
@@ -67,10 +76,6 @@ export default function useCsvImport({ endpoint, entityLabel, onSuccess }: CsvIm
   const [success, setSuccess] = useState("");
   const [rowErrorSummary, setRowErrorSummary] = useState("");
 
-  useAutoDismiss(error, () => {
-    setError("");
-    setRowErrorSummary("");
-  });
   useAutoDismiss(success, () => {
     setSuccess("");
     setRowErrorSummary("");
@@ -86,22 +91,22 @@ export default function useCsvImport({ endpoint, entityLabel, onSuccess }: CsvIm
     const acceptedTypes = ["text/csv", "application/csv"];
     const mimeType = file.type.split(";")[0].trim().toLowerCase();
     if (!isCsvExtension || (mimeType !== "" && !acceptedTypes.includes(mimeType))) {
-      setError("File tidak sesuai format. Pilih file CSV (.csv).");
+      setError("Berkas tidak sesuai format. Pilih berkas CSV (.csv).");
       return;
     }
     let fileContents = "";
     try {
       fileContents = await file.text();
     } catch {
-      setError("File CSV tidak dapat dibaca. Pilih file lain lalu coba lagi.");
+      setError("Berkas CSV tidak dapat dibaca. Pilih berkas lain lalu coba lagi.");
       return;
     }
     if (file.size === 0 || !fileContents.trim()) {
-      setError("File CSV kosong. Pilih file yang berisi data.");
+      setError("Berkas CSV kosong. Pilih berkas yang berisi data.");
       return;
     }
     if (!endpoint) {
-      setError(`Import CSV ${entityLabel} belum tersedia karena endpoint backend belum disediakan.`);
+      setError(`Impor CSV ${entityLabel} belum tersedia saat ini.`);
       return;
     }
 
@@ -123,7 +128,7 @@ export default function useCsvImport({ endpoint, entityLabel, onSuccess }: CsvIm
         const responseText = responseMessage(payload);
         const message = rowErrors
           ? `Data CSV tidak lolos validasi: ${rowErrors}`
-          : responseText ?? `Import CSV ${entityLabel} gagal (HTTP ${response.status}).`;
+          : responseText ?? `Impor CSV ${entityLabel} gagal. Silakan coba lagi.`;
         throw new Error(message);
       }
 
@@ -134,14 +139,14 @@ export default function useCsvImport({ endpoint, entityLabel, onSuccess }: CsvIm
         response: payload,
       };
       setSuccess(result.message ?? (result.importedCount === undefined
-        ? `Import CSV ${entityLabel} berhasil.`
+        ? `Impor CSV ${entityLabel} berhasil.`
         : `${result.importedCount} ${entityLabel} berhasil diimpor.`));
       setRowErrorSummary(result.rowErrorSummary);
       await onSuccess?.(result);
     } catch (uploadError) {
       setError(uploadError instanceof TypeError
         ? "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi."
-        : uploadError instanceof Error ? uploadError.message : `Import CSV ${entityLabel} gagal. Periksa koneksi lalu coba lagi.`);
+        : uploadError instanceof Error ? uploadError.message : `Impor CSV ${entityLabel} gagal. Periksa koneksi lalu coba lagi.`);
     } finally {
       setLoading(false);
     }

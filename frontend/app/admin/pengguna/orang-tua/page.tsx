@@ -33,7 +33,6 @@ export default function OrangTuaPage() {
   const studentResource = useAdminResource<ApiStudent[]>("students");
   const [apiError, setApiError] = useState("");
   const [apiSuccess, setApiSuccess] = useState("");
-  useAutoDismiss(apiError, () => setApiError(""));
   useAutoDismiss(apiSuccess, () => setApiSuccess(""));
   const [editingParent, setEditingParent] = useState<ApiParent | null>(null);
   const [deleteParent, setDeleteParent] = useState<ApiParent | null>(null);
@@ -62,10 +61,10 @@ export default function OrangTuaPage() {
   const fieldErrors = {
     name: form.name.trim() ? "" : "Nama lengkap wajib diisi.",
     relation: "",
-    phone: !form.phone || phoneIsValid ? "" : "Nomor HP harus 8–15 digit angka.",
+    phone: !form.phone || phoneIsValid ? "" : "Nomor telepon harus terdiri dari 8–15 angka.",
     email: emailIsValid ? "" : "Masukkan alamat email yang valid.",
     address: "",
-    student: studentResource.data?.some((item) => `${item.user?.name ?? ""} · ${item.class_room?.name?.replace(/^Kelas\s+/i, "") ?? "â€”"}` === form.student || item.nisn === form.student) ? "" : "Pilih siswa tertaut yang terdaftar.",
+    student: studentResource.data?.some((item) => `${item.user?.name ?? ""} • ${item.class_room?.name?.replace(/^Kelas\s+/i, "") ?? "—"}` === form.student || item.nisn === form.student) ? "" : "Pilih siswa yang akan dihubungkan dengan akun ini.",
   };
   const shouldShowError = (field: keyof typeof fieldErrors) => submitAttempted || Boolean(touched[field]);
   const errorCount = Object.values(fieldErrors).filter(Boolean).length;
@@ -77,13 +76,19 @@ export default function OrangTuaPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitAttempted(true);
+    setApiError("");
     if (errorCount > 0) return;
     const student = (studentResource.data ?? []).find((item) => `${item.user?.name ?? ""} • ${item.class_room?.name?.replace(/^Kelas\s+/i, "") ?? "—"}` === form.student || item.nisn === form.student);
-    if (!student) return;
+    if (!student) {
+      setApiError("Pilih siswa yang akan dihubungkan dengan akun ini.");
+      return;
+    }
     const payload = { name: form.name.trim(), student_id: student.id, ...(form.phone ? { phone: form.phone } : {}), ...(form.address ? { address: form.address } : {}) };
     const result = editingParent ? await updateParent.run(payload) : await createParent.run(payload);
-    if (!result) setApiError(editingParent ? updateParent.error ?? "Perubahan belum dapat disimpan." : createParent.error ?? "Akun belum dapat dibuat.");
-    else { setApiError(""); setEditingParent(null); }
+    if (result) {
+      setApiError("");
+      setEditingParent(null);
+    }
   };
   const { keyword, setKeyword, category, setCategory, filtered } = useAdminDirectoryFilter({
     items: parentRows,
@@ -124,13 +129,16 @@ export default function OrangTuaPage() {
           <thead><tr><th>Siswa Terhubung &amp; Kelas</th><th>Nomor HP</th><th>Status Akun</th><th>Terakhir Akses</th><th>Aksi</th></tr></thead>
           <tbody>{pageRows.map((parent) => <tr key={parent.id}>
             <td><div className={s.parentChildren}><StatusBadge tone="primary" className={s.directoryBadge}><AdminIcon name="graduation-cap-linear" size={12} /> {parent.child}</StatusBadge>{parent.additionalChildren > 0 && <span className={s.parentAdditionalChildren}>+{parent.additionalChildren} anak <AdminIcon name="info-circle-linear" size={12} /></span>}</div></td><td>{parent.phone}</td><td><StatusBadge tone={parent.status === "Aktif" ? "success" : "warning"} className={`${s.directoryBadge} ${s.directoryStatusBadge}`}>{parent.status}</StatusBadge></td><td>{parent.access}</td>
-            <td><ManagementActionButtons><AdminTableIconButton icon="pen-linear" title="Edit" ariaLabel={`Edit ${parent.name}`} onClick={() => { const selected = parentResource.data?.find((item) => item.id === parent.id); if (!selected) return; setEditingParent(selected); setForm({ name: parent.name, relation: "Ayah Kandung", phone: selected.phone ?? "", email: selected.user?.email ?? "", address: selected.address ?? "", student: parent.child }); setApiSuccess(""); setTouched({}); setSubmitAttempted(false); setModal(true); }} /><AdminTableIconButton icon="trash-bin-trash-linear" title="Hapus" ariaLabel={`Hapus ${parent.name}`} disabled={removeParent.loading} onClick={() => setDeleteParent({ id: parent.id, user: { name: parent.name } })} /></ManagementActionButtons></td>
+            <td><ManagementActionButtons><AdminTableIconButton icon="pen-linear" title="Edit" ariaLabel={`Edit ${parent.name}`} onClick={() => { const selected = parentResource.data?.find((item) => item.id === parent.id); if (!selected) return; createParent.reset(); updateParent.reset(); setApiError(""); setEditingParent(selected); setForm({ name: parent.name, relation: "Ayah Kandung", phone: selected.phone ?? "", email: selected.user?.email ?? "", address: selected.address ?? "", student: parent.child }); setApiSuccess(""); setTouched({}); setSubmitAttempted(false); setModal(true); }} /><AdminTableIconButton icon="trash-bin-trash-linear" title="Hapus" ariaLabel={`Hapus ${parent.name}`} disabled={removeParent.loading} onClick={() => { removeParent.reset(); setDeleteParent({ id: parent.id, user: { name: parent.name } }); }} /></ManagementActionButtons></td>
           </tr>)}{filtered.length === 0 && <TableEmpty colSpan={5} />}</tbody>
       </ManagementTable>
 
       {/* Bagian tampilan: modal registrasi wali, relasi keluarga, dan multi-child linking. */}
-      {modal && <Modal title={editingParent ? "Edit Orang Tua / Wali" : "Tambah Orang Tua / Wali"} subtitle={editingParent ? "Perbarui informasi akun wali murid dan siswa tertaut." : "Registrasi akun wali murid dan tautkan dengan data peserta didik aktif."} onClose={() => setModal(false)} footer={<>{displayedErrorCount > 0 && <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", maxWidth: "220px", color: "var(--color-error)", fontSize: "var(--text-l12-size)", lineHeight: "var(--text-l12-line)" }}><AdminIcon name="danger-triangle-linear" size={16} />Pastikan {displayedErrorCount} kolom bermasalah telah diperbaiki</div>}<div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", marginLeft: "auto" }}><Button variant="outline" onClick={() => setModal(false)}>Batal</Button><Button type="submit" form="parent-form" icon="diskette-linear" disabled={displayedErrorCount > 0}>{editingParent ? "Simpan Perubahan" : "Simpan Akun Orang Tua"}</Button></div></>}>
+      {modal && <Modal title={editingParent ? "Edit Orang Tua / Wali" : "Tambah Orang Tua / Wali"} subtitle={editingParent ? "Perbarui informasi akun wali murid dan siswa tertaut." : "Registrasi akun wali murid dan tautkan dengan data peserta didik aktif."} onClose={() => { createParent.reset(); updateParent.reset(); setApiError(""); setModal(false); }} footer={<>{displayedErrorCount > 0 && <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", maxWidth: "220px", color: "var(--color-error)", fontSize: "var(--text-l12-size)", lineHeight: "var(--text-l12-line)" }}><AdminIcon name="danger-triangle-linear" size={16} />Perbaiki {displayedErrorCount} kolom yang tidak valid sebelum melanjutkan.</div>}<div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", marginLeft: "auto" }}><Button variant="outline" onClick={() => { createParent.reset(); updateParent.reset(); setApiError(""); setModal(false); }}>Batal</Button><Button type="submit" form="parent-form" icon="diskette-linear" disabled={displayedErrorCount > 0}>{editingParent ? "Simpan Perubahan" : "Simpan Akun Orang Tua"}</Button></div></>}>
         <form id="parent-form" onSubmit={handleSubmit} noValidate>
+        {(apiError || createParent.error || updateParent.error) && (
+          <InfoBanner tone="danger">{apiError || createParent.error || updateParent.error}</InfoBanner>
+        )}
         <div className={s.formGrid}>
           <div className={s.formFull}><Field label="Nama Lengkap Orang Tua / Wali" value={form.name} onChange={(value) => setForm({ ...form, name: value })} onBlur={() => setTouched((current) => ({ ...current, name: true }))} error={createParent.fieldErrors.name?.[0] ?? updateParent.fieldErrors.name?.[0] ?? (shouldShowError("name") ? fieldErrors.name : undefined)} required placeholder="Nama lengkap beserta gelar (jika ada)" /></div>
           <div className={s.formFull}><div className={`${s.formField} ${shouldShowError("relation") && fieldErrors.relation ? s.formFieldInvalid : ""}`} role="radiogroup" aria-label="Hubungan dengan Siswa" aria-invalid={shouldShowError("relation") && Boolean(fieldErrors.relation)}><span>Hubungan dengan Siswa *</span><div className={s.choiceRow}>{["Ayah Kandung", "Ibu Kandung", "Wali Murid"].map((item) => <label className={s.choicePill} key={item}><input type="radio" name="relation" checked={form.relation === item} onBlur={() => setTouched((current) => ({ ...current, relation: true }))} onChange={() => setForm({ ...form, relation: item })} />{item}</label>)}</div>{shouldShowError("relation") && fieldErrors.relation && <small className={s.fieldError} role="alert"><AdminIcon name="danger-triangle-linear" size={14} />{fieldErrors.relation}</small>}</div></div>

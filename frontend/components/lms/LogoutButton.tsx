@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
-import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -10,7 +9,6 @@ export default function LogoutButton({ className, children }: { className?: stri
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  useAutoDismiss(error, () => setError(""));
   async function logout() {
     setPending(true);
     setError("");
@@ -24,7 +22,7 @@ export default function LogoutButton({ className, children }: { className?: stri
         router.refresh();
         return;
       }
-      setError(error instanceof Error ? error.message : "Gagal keluar. Silakan coba lagi.");
+      setError(error instanceof ApiError ? error.message : "Gagal keluar. Silakan coba lagi.");
       setPending(false);
     }
   }
@@ -32,6 +30,6 @@ export default function LogoutButton({ className, children }: { className?: stri
     <button type="button" className={className} disabled={pending} onClick={logout}>
       {pending ? "Sedang keluar..." : children ?? "Keluar"}
     </button>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" style={{ color: "var(--color-error, #dc2626)", fontSize: "0.875rem", marginTop: "0.375rem" }}>{error}</p>}
   </div>;
 }

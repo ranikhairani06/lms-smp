@@ -84,7 +84,8 @@ export default function RombelPage() {
   const teacherResource = useAdminResource<ApiTeacher[]>("teachers");
 
   const [notice, setNotice] = useState("");
-  useAutoDismiss(notice, () => setNotice(""));
+  const [noticeTone, setNoticeTone] = useState<"success" | "info" | "danger">("success");
+  useAutoDismiss(noticeTone === "danger" ? "" : notice, () => setNotice(""));
   const [keyword, setKeyword] = useState("");
   const [category, setCategory] = useState("Semua Kategori");
   const [modal, setModal] = useState<"add" | "edit" | "detail" | null>(null);
@@ -141,6 +142,7 @@ export default function RombelPage() {
     "POST",
     "classes",
     async () => {
+      setNoticeTone("success");
       setNotice("Rombongan belajar berhasil ditambahkan.");
       setModal(null);
       await refreshData();
@@ -151,6 +153,7 @@ export default function RombelPage() {
     "PUT",
     `classes/${selected?.id ?? 0}`,
     async () => {
+      setNoticeTone("success");
       setNotice("Rombongan belajar berhasil diperbarui.");
       setModal(null);
       await refreshData();
@@ -161,6 +164,7 @@ export default function RombelPage() {
     "DELETE",
     `classes/${deleteSelected?.id ?? 0}`,
     async () => {
+      setNoticeTone("success");
       setNotice("Rombongan belajar berhasil dihapus.");
       setDeleteSelected(null);
       await refreshData();
@@ -195,6 +199,8 @@ export default function RombelPage() {
   const pageRows = filtered.slice((page - 1) * 7, page * 7);
 
   const show = (type: "add" | "edit" | "detail", row?: RoomData) => {
+    createClass.reset();
+    updateClass.reset();
     if (row) {
       setSelected(row);
       setForm({
@@ -230,20 +236,13 @@ export default function RombelPage() {
       homeroom_teacher_id: form.homeroomTeacherId ? Number(form.homeroomTeacherId) : null,
     };
 
-    const saved =
-      modal === "add"
-        ? await createClass.run(payload)
-        : await updateClass.run({
-            ...payload,
-            ...(selected?.isActive === undefined ? {} : { is_active: selected.isActive }),
-          });
-
-    if (!saved) {
-      setNotice(
-        modal === "add"
-          ? createClass.error ?? "Data rombel gagal disimpan."
-          : updateClass.error ?? "Data rombel gagal disimpan.",
-      );
+    if (modal === "add") {
+      await createClass.run(payload);
+    } else {
+      await updateClass.run({
+        ...payload,
+        ...(selected?.isActive === undefined ? {} : { is_active: selected.isActive }),
+      });
     }
   };
 
@@ -275,14 +274,17 @@ export default function RombelPage() {
         description="Struktur kelas rombel, tahun ajaran, dan penugasan wali kelas aktif."
         actions={
           <ManagementHeaderActions
-            onImport={() => setNotice("Import rombongan belajar belum tersedia di layanan.")}
+            onImport={() => {
+              setNoticeTone("info");
+              setNotice("Impor rombongan belajar belum tersedia saat ini.");
+            }}
             onAdd={() => show("add")}
             addLabel="Tambah Data Baru"
           />
         }
       />
       {notice && (
-        <InfoBanner tone={createClass.error || updateClass.error || deleteClass.error ? "danger" : "success"}>
+        <InfoBanner tone={noticeTone}>
           {notice}
         </InfoBanner>
       )}
@@ -371,7 +373,7 @@ export default function RombelPage() {
                       title="Hapus"
                       ariaLabel={`Hapus ${row.name}`}
                       disabled={deleteClass.loading}
-                      onClick={() => setDeleteSelected(row)}
+                      onClick={() => { deleteClass.reset(); setDeleteSelected(row); }}
                     />
                   </div>
                 </td>
@@ -393,7 +395,7 @@ export default function RombelPage() {
         <Modal
           title={modal === "add" ? "Tambah Rombongan Belajar" : "Edit Rombongan Belajar"}
           subtitle="Atur nama kelas, tingkat, tahun ajaran, dan wali kelas."
-          onClose={() => setModal(null)}
+          onClose={() => { createClass.reset(); updateClass.reset(); setModal(null); }}
           footer={
             <>
               {displayedErrorCount > 0 && (
@@ -409,7 +411,7 @@ export default function RombelPage() {
                   }}
                 >
                   <AdminIcon name="danger-triangle-linear" size={16} />
-                  Pastikan {displayedErrorCount} kolom bermasalah telah diperbaiki
+                  Perbaiki {displayedErrorCount} kolom yang tidak valid sebelum melanjutkan.
                 </div>
               )}
               <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", marginLeft: "auto" }}>
@@ -518,7 +520,7 @@ export default function RombelPage() {
         <Modal
           title={`Detail ${selected.name}`}
           subtitle={`${selected.level} • ${selected.academicYearName}`}
-          onClose={() => setModal(null)}
+          onClose={() => { createClass.reset(); updateClass.reset(); setModal(null); }}
           footer={<Button onClick={() => setModal(null)}>Tutup</Button>}
         >
           <div className={s.formGrid}>
@@ -537,11 +539,11 @@ export default function RombelPage() {
           title="Hapus rombongan belajar?"
           subtitle={deleteSelected.name}
           onClose={() => {
-            if (!deleteClass.loading) setDeleteSelected(null);
+            if (!deleteClass.loading) { deleteClass.reset(); setDeleteSelected(null); }
           }}
           footer={
             <>
-              <Button variant="outline" disabled={deleteClass.loading} onClick={() => setDeleteSelected(null)}>
+              <Button variant="outline" disabled={deleteClass.loading} onClick={() => { deleteClass.reset(); setDeleteSelected(null); }}>
                 Batal
               </Button>
               <Button

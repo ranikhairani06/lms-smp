@@ -1,43 +1,52 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
-import { Button, Field, PageHeading, Panel, StatusBadge } from "@/app/admin/_components";
+import { Button, Field, InfoBanner, PageHeading, Panel, StatusBadge } from "@/app/admin/_components";
+import { ErrorState } from "@/components/lms/state";
 import { ApiError, apiRequest } from "@/lib/api";
 import { initials, type AuthUser } from "@/lib/auth-types";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import styles from "./page.module.css";
 
 export default function ProfilAdminPage() {
   const router = useRouter();
   const [name, setName] = useState("");
+  const [profileError, setProfileError] = useState("");
   const [password, setPassword] = useState({ current: "", next: "", confirm: "" });
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string[]>>({});
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+  useAutoDismiss(passwordSuccess, () => setPasswordSuccess(""));
   const [passwordPending, setPasswordPending] = useState(false);
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNext, setShowNext] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  useEffect(() => {
-    let active = true;
-    void apiRequest<{ user: Pick<AuthUser, "name"> }>("me")
-      .then(({ user }) => {
-        if (!active) return;
-        setName(user.name ?? "");
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (error instanceof ApiError && error.status === 401) {
-          router.replace("/login?role=admin&reason=session-expired");
-          return;
-        }
-        window.alert(error instanceof Error ? error.message : "Profil belum dapat dimuat.");
-      });
-    return () => { active = false; };
+
+  const loadProfile = useCallback(async () => {
+    setProfileError("");
+    try {
+      const { user } = await apiRequest<{ user: Pick<AuthUser, "name"> }>("me");
+      setName(user.name ?? "");
+    } catch (error: unknown) {
+      if (error instanceof ApiError && error.status === 401) {
+        router.replace("/login?role=admin&reason=session-expired");
+        return;
+      }
+      setProfileError(error instanceof ApiError ? error.message : "Profil belum dapat dimuat. Silakan coba lagi.");
+    }
   }, [router]);
+
+  useEffect(() => {
+    void Promise.resolve().then(() => loadProfile());
+  }, [loadProfile]);
 
   async function updatePassword() {
     if (passwordPending) return;
     setPasswordErrors({});
+    setPasswordError("");
+    setPasswordSuccess("");
     setPasswordPending(true);
     try {
       const result = await apiRequest<{ message?: string }>("auth/password", {
@@ -49,7 +58,7 @@ export default function ProfilAdminPage() {
         }),
       });
       setPassword({ current: "", next: "", confirm: "" });
-      window.alert(result.message ?? "Kata sandi berhasil diperbarui.");
+      setPasswordSuccess(result.message ?? "Kata sandi berhasil diperbarui.");
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         router.replace("/login?role=admin&reason=session-expired");
@@ -57,10 +66,10 @@ export default function ProfilAdminPage() {
       }
       if (error instanceof ApiError && error.status === 422) {
         setPasswordErrors(error.fieldErrors);
-        if (Object.keys(error.fieldErrors).length === 0) window.alert(error.message);
+        if (Object.keys(error.fieldErrors).length === 0) setPasswordError(error.message);
         return;
       }
-      window.alert(error instanceof Error ? error.message : "Kata sandi gagal diperbarui.");
+      setPasswordError(error instanceof ApiError ? error.message : "Kata sandi gagal diperbarui. Silakan coba lagi.");
     } finally {
       setPasswordPending(false);
     }
@@ -73,6 +82,13 @@ export default function ProfilAdminPage() {
   return (
     <main className={styles.profilePage}>
       <PageHeading breadcrumbs={["LMS", "Profil"]} title="Profil Administrator" />
+      {profileError && (
+        <ErrorState
+          title="Profil belum dapat dimuat"
+          description={profileError}
+          action={<Button variant="outline" onClick={() => void loadProfile()}>Coba Lagi</Button>}
+        />
+      )}
 
       {/* Bagian tampilan: identitas administrator, status peran, dan aksi foto. */}
       <section className={styles.profileHero}>
@@ -113,7 +129,9 @@ export default function ProfilAdminPage() {
 
             <Field className={styles.profileField} label="Konfirmasi Kata Sandi Baru" value={password.confirm} onChange={(value) => setPassword({ ...password, confirm: value })} type={showConfirm ? "text" : "password"} required leadingIcon="check-square-linear" error={passwordErrors.password_confirmation?.[0]} trailingAction={<button className={styles.passwordToggle} type="button" onClick={() => setShowConfirm(!showConfirm)} aria-label="Tampilkan konfirmasi kata sandi"><AdminIcon name={showConfirm ? "eye-closed-linear" : "eye-linear"} size={17} /></button>} />
           </div>
-          {password.confirm && password.confirm !== password.next && <p className={styles.passwordMismatch}>Konfirmasi kata sandi belum cocok.</p>}
+          {passwordError && <InfoBanner tone="danger">{passwordError}</InfoBanner>}
+          {passwordSuccess && <InfoBanner tone="success">{passwordSuccess}</InfoBanner>}
+          {password.confirm && password.confirm !== password.next && <p className={styles.passwordMismatch} role="alert">Konfirmasi kata sandi tidak cocok.</p>}
           {password.confirm && password.confirm === password.next && <p className={styles.passwordMatch}><AdminIcon name="check-circle-linear" size={14} />Kata sandi konfirmasi cocok dengan sandi baru</p>}
           <Button size="medium" className={styles.passwordSubmit} variant="dark" icon="lock-keyhole-linear" disabled={!password.current || !passwordOkay || password.confirm !== password.next || passwordPending} onClick={() => { void updatePassword(); }}>Perbarui Kata Sandi</Button>
         </Panel>

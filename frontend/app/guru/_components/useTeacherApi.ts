@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
-import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { courseForSubject, unwrapData, type TeacherAcademicYear, type TeacherCourse, type TeacherCourseProgress, type TeacherCoursesResponse, type TeacherSemester } from "./teacher-api";
 import type { Subject } from "./data";
 
@@ -44,7 +43,7 @@ export function useTeacherResource<T>(path: string, enabled = true): ResourceSta
       if (current !== requestId.current) return;
       redirectExpired(router, cause);
       if (cause instanceof ApiError && cause.status === 404) router.refresh();
-      setError(cause instanceof Error ? cause.message : "Data belum dapat dimuat. Silakan coba lagi.");
+      setError(cause instanceof ApiError ? cause.message : "Data belum dapat dimuat. Silakan coba lagi.");
       setEmpty(false);
     } finally {
       if (current === requestId.current) setLoading(false);
@@ -61,17 +60,24 @@ export function useTeacherResource<T>(path: string, enabled = true): ResourceSta
 }
 
 type MutationMethod = "POST" | "PUT" | "PATCH" | "DELETE";
-export function useTeacherMutation<T = unknown>(method: MutationMethod, path: string, onSuccess?: (result: T | undefined) => void | Promise<void>, onNotFound?: () => void | Promise<void>) {
+export function useTeacherMutation<T = unknown>(
+  method: MutationMethod,
+  path: string,
+  onSuccess?: (result: T | undefined) => void | Promise<void>,
+  onNotFound?: () => void | Promise<void>,
+  onError?: (message: string, fieldErrors: Record<string, string[]>) => void,
+) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [status, setStatus] = useState<number | null>(null);
 
-  useAutoDismiss(error || Object.keys(fieldErrors).length > 0, () => {
+  const reset = useCallback(() => {
     setError(null);
     setFieldErrors({});
-  });
+    setStatus(null);
+  }, []);
 
   const run = useCallback(async (body?: BodyInit | unknown, pathOverride?: string) => {
     setLoading(true);
@@ -87,19 +93,26 @@ export function useTeacherMutation<T = unknown>(method: MutationMethod, path: st
       return result;
     } catch (cause) {
       redirectExpired(router, cause);
+      let nextFieldErrors: Record<string, string[]> = {};
       if (cause instanceof ApiError) {
         setStatus(cause.status);
-        setFieldErrors(cause.fieldErrors);
+        nextFieldErrors = cause.fieldErrors;
+        setFieldErrors(nextFieldErrors);
         if (cause.status === 404) await onNotFound?.();
       }
-      setError(cause instanceof Error ? cause.message : "Perubahan belum dapat disimpan. Silakan coba lagi.");
+      const fallbackMessage = method === "DELETE"
+        ? "Data belum dapat dihapus. Silakan coba lagi."
+        : "Perubahan belum dapat disimpan. Silakan coba lagi.";
+      const nextMessage = cause instanceof ApiError ? cause.message : fallbackMessage;
+      setError(nextMessage);
+      onError?.(nextMessage, nextFieldErrors);
       return undefined;
     } finally {
       setLoading(false);
     }
-  }, [method, onNotFound, onSuccess, path, router]);
+  }, [method, onError, onNotFound, onSuccess, path, router]);
 
-  return { run, loading, error, fieldErrors, status };
+  return { run, reset, loading, error, fieldErrors, status };
 }
 
 export function useTeacherCourses(enabled = true) {
@@ -131,7 +144,7 @@ export function useTeacherCourses(enabled = true) {
     } catch (cause) {
       if (current !== requestId.current) return;
       redirectExpired(router, cause);
-      setError(cause instanceof Error ? cause.message : "Data mata pelajaran belum dapat dimuat.");
+      setError(cause instanceof ApiError ? cause.message : "Data mata pelajaran belum dapat dimuat. Silakan coba lagi.");
     } finally {
       if (current === requestId.current) setLoading(false);
     }
@@ -189,7 +202,7 @@ export function useTeacherCoursesProgress(courseIds: number[]) {
     } catch (cause) {
       if (current !== requestId.current) return;
       redirectExpired(router, cause);
-      setError(cause instanceof Error ? cause.message : "Progres kelas belum dapat dimuat.");
+      setError(cause instanceof ApiError ? cause.message : "Progres kelas belum dapat dimuat. Silakan coba lagi.");
     } finally {
       if (current === requestId.current) setLoading(false);
     }

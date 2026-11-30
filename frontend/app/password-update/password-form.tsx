@@ -17,7 +17,6 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
   const [visible, setVisible] = useState([false, false, false]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  useAutoDismiss(error, () => setError(""));
   useAutoDismiss(message, () => setMessage(""));
   const [pending, setPending] = useState(false);
   const [touched, setTouched] = useState([false, false, false]);
@@ -67,7 +66,7 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
         router.replace("/login");
         router.refresh();
       }
-      setError(error instanceof Error ? error.message : "Kata sandi gagal disimpan.");
+      setError(error instanceof ApiError ? error.message : "Kata sandi gagal disimpan. Silakan coba lagi.");
       setPending(false);
     }
   }
@@ -93,24 +92,24 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
     const fieldErrors: string[] = [];
 
     if (shouldValidate) {
-      if (index === 0 && !current) fieldErrors.push("Kata sandi saat ini wajib diisi");
+      if (index === 0 && !current) fieldErrors.push("Kata sandi saat ini wajib diisi.");
       if (index === 1) {
         if (!password) {
-          fieldErrors.push("Kata sandi baru wajib diisi");
+          fieldErrors.push("Kata sandi baru wajib diisi.");
         } else {
-          if (!rules[0]) fieldErrors.push("Minimal 8 karakter");
-          if (!rules[1]) fieldErrors.push("Gunakan huruf besar dan kecil");
-          if (!rules[2]) fieldErrors.push("Minimal 1 angka (0–9)");
+          if (!rules[0]) fieldErrors.push("Minimal 8 karakter.");
+          if (!rules[1]) fieldErrors.push("Gunakan huruf besar dan kecil.");
+          if (!rules[2]) fieldErrors.push("Minimal 1 angka (0–9).");
           if (password === current) {
-            fieldErrors.push("Kata sandi baru harus berbeda dari kata sandi saat ini");
+            fieldErrors.push("Kata sandi baru harus berbeda dari kata sandi saat ini.");
           }
         }
       }
       if (index === 2) {
         if (!confirmation) {
-          fieldErrors.push("Konfirmasi kata sandi wajib diisi");
+          fieldErrors.push("Konfirmasi kata sandi wajib diisi.");
         } else if (password !== confirmation) {
-          fieldErrors.push("Konfirmasi kata sandi tidak sama dengan kata sandi baru");
+          fieldErrors.push("Konfirmasi kata sandi tidak sama dengan kata sandi baru.");
         }
       }
     }
@@ -203,7 +202,7 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
               <div>
                 <h2>Wajib ganti kata sandi saat login pertama</h2>
                 <p>
-                  Akunmu masih menggunakan kata sandi bawaan (Tanggal Lahir:
+                  Akun Anda masih menggunakan kata sandi bawaan (Tanggal Lahir:
                   DDMMYYYY). Perbarui kata sandi sebelum dapat mengakses sistem.
                 </p>
               </div>

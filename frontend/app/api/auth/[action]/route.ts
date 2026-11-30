@@ -8,7 +8,7 @@ type Context = { params: Promise<{ action: string }> };
 async function handle(request: NextRequest, context: Context) {
   const { action } = await context.params;
   const methods: Record<string, string> = { login: "POST", logout: "POST", password: "PUT" };
-  if (!methods[action]) return NextResponse.json({ message: "Endpoint tidak ditemukan." }, { status: 404 });
+  if (!methods[action]) return NextResponse.json({ message: "Layanan yang diminta tidak ditemukan." }, { status: 404 });
   if (request.method !== methods[action]) return new NextResponse(null, { status: 405, headers: { Allow: methods[action] } });
 
   // Cookie authentication requires rejecting mutations from another origin.
@@ -50,7 +50,7 @@ async function handle(request: NextRequest, context: Context) {
       });
       return NextResponse.json({ user: data.user, redirect: portalPath(data.user) }, { headers: { "Cache-Control": "no-store" } });
     }
-    if (!token) throw new BackendError("Silakan login kembali.", 401);
+    if (!token) throw new BackendError("Sesi Anda telah berakhir. Silakan masuk kembali.", 401);
     if (action === "logout") {
       // Keep the cookie on network failure so logout can be retried and the token revoked.
       await backendRequest("auth/logout", { method: "POST" }, token);

@@ -40,22 +40,38 @@ export class ApiError extends Error {
   }
 }
 
-const FIELD_LABELS: Record<string, string> = {
+export const FIELD_LABELS: Record<string, string> = {
   teacher_id: "Guru",
+  homeroom_teacher_id: "Wali kelas",
   subject_id: "Mata pelajaran",
+  course_id: "Mata pelajaran",
+  section_id: "Bagian materi",
+  material_id: "Materi",
+  assessment_id: "Asesmen",
+  question_id: "Soal",
   academic_year_id: "Tahun ajaran",
   class_room_id: "Rombongan belajar",
   class_room_ids: "Rombongan belajar",
-  grade_level: "Tingkat",
+  grade_level: "Tingkat kelas",
+  target_grade: "Tingkat kelas",
   semester_number: "Semester",
   start_year: "Tahun mulai",
   start_date: "Tanggal mulai",
   end_date: "Tanggal selesai",
+  start_at: "Waktu mulai",
+  end_at: "Tanggal selesai",
+  start_time: "Jam mulai",
+  end_time: "Jam selesai",
+  day_of_week: "Hari",
+  date: "Tanggal",
+  scheduled_at: "Jadwal",
   name: "Nama",
   code: "Kode",
   email: "Email",
-  username: "Username",
+  username: "Nama pengguna",
   password: "Kata sandi",
+  current_password: "Kata sandi saat ini",
+  password_confirmation: "Konfirmasi kata sandi",
   phone: "Nomor telepon",
   address: "Alamat",
   nisn: "NISN",
@@ -64,37 +80,98 @@ const FIELD_LABELS: Record<string, string> = {
   gender: "Jenis kelamin",
   cohort_year: "Tahun angkatan",
   student_id: "Siswa",
+  student_ids: "Siswa",
   relation: "Hubungan dengan siswa",
   title: "Judul",
   description: "Deskripsi",
-  file: "File",
+  body: "Isi materi",
+  topic: "Topik",
+  notes: "Catatan",
+  feedback: "Catatan",
+  message: "Pesan",
+  file: "Berkas",
+  files: "Berkas",
+  type: "Jenis",
+  assessment_type: "Jenis asesmen",
+  duration_minutes: "Durasi",
+  maximum_attempt: "Batas percobaan",
+  passing_score: "Nilai kelulusan",
+  kktp: "KKTP",
+  questions: "Daftar soal",
+  options: "Pilihan jawaban",
+  prompt: "Pertanyaan",
+  explanation: "Pembahasan",
+  points: "Bobot poin",
+  score: "Nilai",
+  scores: "Daftar nilai",
+  answers: "Jawaban",
+  position: "Urutan",
+  role: "Peran",
+  room: "Ruangan",
+  is_active: "Status aktif",
+  is_exam: "Mode ujian",
 };
 
-function labelForField(field?: string): string {
-  if (!field) return "Data ini";
-  const baseKey = field.replace(/\.\d+$/, "");
-  return FIELD_LABELS[baseKey] ?? baseKey.replace(/_/g, " ");
+export function labelForField(field?: string): string | null {
+  if (!field) return null;
+  const baseKey = field.replace(/\.\d+(?:\..+)?$/, "");
+  return FIELD_LABELS[baseKey] ?? null;
 }
 
-function translateValidationMessage(raw: string, field?: string): string {
+const ENGLISH_VALIDATION_PATTERN =
+  /^(?:The\s+.+?\s+(?:field|must|may|should|is|has|does|cannot|can't|failed|format|selected)|Selected\s+.+?\s+is\s+invalid|These credentials do not match|Unauthenticated\.?|Too Many Attempts\.?|Server Error|Not Found|Forbidden|Bad Request)/i;
+
+export function translateValidationMessage(raw: string, field?: string): string {
   const trimmed = raw.trim();
-  const label = labelForField(field);
+  const mappedLabel = labelForField(field);
+  const label = mappedLabel ?? "Data";
   if (trimmed === "validation.required") return `${label} wajib diisi.`;
   if (trimmed === "validation.unique") return `${label} sudah terdaftar, silakan gunakan nilai lain.`;
   if (trimmed === "validation.exists") return `${label} yang dipilih tidak ditemukan.`;
   if (trimmed === "validation.email") return `${label} harus berupa alamat email yang valid.`;
   if (trimmed === "validation.integer" || trimmed === "validation.numeric") return `${label} harus berupa angka.`;
   if (trimmed === "validation.date") return `${label} harus berupa tanggal yang valid.`;
-  if (trimmed === "validation.after_or_equal") return `${label} tidak boleh lebih awal dari tanggal mulai.`;
-  if (trimmed === "validation.in") return `Pilihan ${label.toLowerCase()} tidak valid.`;
-  if (trimmed === "validation.regex") return `Format ${label.toLowerCase()} tidak valid.`;
+  if (trimmed === "validation.after_or_equal") {
+    return mappedLabel
+      ? `${mappedLabel} tidak boleh lebih awal dari batas tanggal yang ditentukan.`
+      : "Tanggal tidak boleh lebih awal dari batas yang ditentukan.";
+  }
+  if (trimmed === "validation.after") {
+    return mappedLabel
+      ? `${mappedLabel} harus lebih akhir dari batas waktu sebelumnya.`
+      : "Waktu yang dipilih harus lebih akhir dari batas sebelumnya.";
+  }
+  if (trimmed === "validation.in") return mappedLabel ? `Pilihan ${mappedLabel.toLowerCase()} tidak valid.` : "Pilihan tidak valid.";
+  if (trimmed === "validation.regex") return mappedLabel ? `Format ${mappedLabel.toLowerCase()} tidak valid.` : "Format data tidak valid.";
   if (trimmed === "validation.array") return `${label} harus berupa daftar pilihan.`;
   if (trimmed === "validation.distinct") return `${label} tidak boleh duplikat.`;
-  if (trimmed === "validation.confirmed") return `Konfirmasi ${label.toLowerCase()} tidak cocok.`;
+  if (trimmed === "validation.confirmed") {
+    return mappedLabel ? `Konfirmasi ${mappedLabel.toLowerCase()} tidak cocok.` : "Konfirmasi data tidak cocok.";
+  }
   if (trimmed.startsWith("validation.min")) return `${label} belum memenuhi batas minimum.`;
   if (trimmed.startsWith("validation.max")) return `${label} melebihi batas maksimum.`;
-  if (trimmed.startsWith("validation.")) return `${label} tidak valid. Periksa kembali isian Anda.`;
+  if (trimmed.startsWith("validation.")) return mappedLabel ? `${mappedLabel} tidak valid. Periksa kembali isian Anda.` : "Data tidak valid.";
+  if (ENGLISH_VALIDATION_PATTERN.test(trimmed)) {
+    if (/These credentials do not match/i.test(trimmed)) return "Nama pengguna atau kata sandi tidak sesuai.";
+    if (/Unauthenticated/i.test(trimmed)) return "Sesi Anda telah berakhir. Silakan masuk kembali.";
+    if (/Too Many Attempts/i.test(trimmed)) return "Terlalu banyak percobaan. Silakan tunggu beberapa saat lalu coba lagi.";
+    if (/required/i.test(trimmed)) return `${label} wajib diisi.`;
+    if (/already been taken/i.test(trimmed)) return `${label} sudah terdaftar, silakan gunakan nilai lain.`;
+    return mappedLabel ? `${mappedLabel} tidak valid. Periksa kembali isian Anda.` : "Data tidak valid.";
+  }
   return raw;
+}
+
+export function formatFieldErrors(fieldErrors: Record<string, string[]>): string | null {
+  for (const [field, messages] of Object.entries(fieldErrors)) {
+    if (!messages?.length) continue;
+    const translated = messages.map((msg) => translateValidationMessage(msg, field)).join(" ");
+    const label = labelForField(field);
+    if (!label) return translated || "Data tidak valid.";
+    if (translated.toLowerCase().startsWith(label.toLowerCase())) return translated;
+    return `${label}: ${translated}`;
+  }
+  return null;
 }
 
 function normalizeFieldErrors(value: unknown): Record<string, string[]> {
@@ -110,7 +187,7 @@ function messageForStatus(status: number) {
   if (status === 403) return "Anda tidak memiliki izin untuk melakukan tindakan ini.";
   if (status === 404) return "Data yang diminta tidak ditemukan.";
   if (status === 409) return "Data berubah atau bertentangan. Muat ulang data lalu coba lagi.";
-  if (status === 413) return "File terlalu besar untuk diunggah";
+  if (status === 413) return "Ukuran berkas terlalu besar untuk diunggah.";
   if (status >= 500) return "Server sedang mengalami gangguan. Silakan coba lagi.";
   return "Permintaan gagal. Silakan coba lagi.";
 }

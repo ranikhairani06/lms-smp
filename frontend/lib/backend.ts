@@ -22,7 +22,7 @@ function backendApiBase() {
       console.warn("BACKEND_API_URL belum dikonfigurasi.");
       missingApiWarningLogged = true;
     }
-    throw new BackendError("Alamat backend belum dikonfigurasi.", 503);
+    throw new BackendError("Layanan belum dikonfigurasi. Hubungi administrator.", 503);
   }
 
   const base = new URL(configured);
@@ -64,7 +64,7 @@ export async function backendFetch(path: string, options: RequestInit = {}, toke
       signal: AbortSignal.timeout(15000),
     });
   } catch {
-    throw new BackendError("Backend tidak dapat dihubungi. Pastikan server Laravel sedang berjalan.", 503);
+    throw new BackendError("Layanan sedang tidak dapat dihubungi. Silakan coba beberapa saat lagi.", 503);
   }
 }
 
@@ -76,17 +76,17 @@ export async function backendRequest<T>(path: string, options: RequestInit = {},
     response = await backendFetch(path, { ...options, headers }, token);
   } catch (error) {
     if (error instanceof BackendError) throw error;
-    throw new BackendError("Backend tidak dapat dihubungi. Pastikan server Laravel sedang berjalan.", 503);
+    throw new BackendError("Layanan sedang tidak dapat dihubungi. Silakan coba beberapa saat lagi.", 503);
   }
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const message = response.status >= 500
-      ? "Backend mengalami gangguan. Silakan coba lagi."
+      ? "Terjadi gangguan pada server. Silakan coba lagi."
       : data?.message || "Permintaan tidak dapat diproses.";
     throw new BackendError(message, response.status, response.status < 500 ? data?.errors : undefined);
   }
-  if (!data) throw new BackendError("Respons backend tidak valid.", 502);
+  if (!data) throw new BackendError("Server mengirim respons yang tidak dapat diproses. Silakan coba lagi.", 502);
   return data as T;
 }
 

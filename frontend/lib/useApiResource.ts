@@ -13,22 +13,22 @@ const neverEmpty = () => false;
 
 function safeErrorMessage(error: unknown): { message: string; statusCode: number } {
   if (!(error instanceof ApiError)) {
-    return { message: "Dashboard belum dapat dimuat. Silakan coba lagi.", statusCode: 500 };
+    return { message: "Beranda belum dapat dimuat. Silakan coba lagi.", statusCode: 500 };
   }
 
   if (error.status === 401) {
     return { message: "Sesi Anda telah berakhir. Silakan masuk kembali.", statusCode: 401 };
   }
   if (error.status === 403) {
-    return { message: "Anda tidak memiliki akses ke dashboard administrator.", statusCode: 403 };
+    return { message: "Anda tidak memiliki akses ke halaman ini.", statusCode: 403 };
   }
   if (error.status === 404) {
-    return { message: "Data dashboard tidak ditemukan.", statusCode: 404 };
+    return { message: "Data beranda tidak ditemukan.", statusCode: 404 };
   }
   if (error.status === 422) {
-    return { message: "Data dashboard tidak dapat diproses.", statusCode: 422 };
+    return { message: "Data beranda tidak dapat diproses.", statusCode: 422 };
   }
-  return { message: "Dashboard belum dapat dimuat. Silakan coba lagi.", statusCode: error.status };
+  return { message: "Beranda belum dapat dimuat. Silakan coba lagi.", statusCode: error.status };
 }
 
 export function useApiResource<T>(

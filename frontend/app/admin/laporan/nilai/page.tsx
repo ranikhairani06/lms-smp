@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
-import { AvatarInitials, Button, PageHeading, Pagination, Panel, ScoreChip, StatCard, StatusBadge } from "@/app/admin/_components";
+import { AvatarInitials, Button, InfoBanner, PageHeading, Pagination, Panel, ScoreChip, StatCard, StatusBadge } from "@/app/admin/_components";
 import { adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { useAdminResource } from "@/app/admin/_components/useAdminApi";
 import { ApiError, apiRequest } from "@/lib/api";
@@ -29,6 +29,7 @@ export default function LaporanNilaiPage() {
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [year, setYear] = useState("all");
   const [level, setLevel] = useState("all");
   const [rombel, setRombel] = useState("all");
@@ -41,7 +42,7 @@ export default function LaporanNilaiPage() {
     try { const response = await apiRequest<{ data: Report }>("admin/grades/report"); setReport(response.data); }
     catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=admin&reason=session-expired");
-      setError(cause instanceof Error ? cause.message : "Laporan nilai belum dapat dimuat.");
+      setError(cause instanceof ApiError ? cause.message : "Laporan nilai belum dapat dimuat. Silakan coba lagi.");
       if (cause instanceof ApiError && cause.status === 404) setReport(null);
     } finally { setLoading(false); }
   };
@@ -94,6 +95,7 @@ export default function LaporanNilaiPage() {
     return params.toString();
   };
   const exportReport = async () => {
+    setExportError(null);
     try {
       const query = queryString();
       const response = await fetch(`/api/admin/grades/export${query ? `?${query}` : ""}`, { credentials: "same-origin", cache: "no-store" });
@@ -101,13 +103,13 @@ export default function LaporanNilaiPage() {
       if (!response.ok) {
         const contentType = response.headers.get("content-type") || "";
         const body = contentType.includes("json") ? await response.json().catch(() => null) : null;
-        setError(response.status === 403 ? "Anda tidak memiliki izin untuk melakukan tindakan ini." : response.status === 404 ? "Data yang diminta tidak ditemukan." : response.status >= 500 ? "Server sedang mengalami gangguan. Silakan coba lagi." : body?.message || "Ekspor laporan gagal.");
+        setExportError(response.status === 403 ? "Anda tidak memiliki izin untuk melakukan tindakan ini." : response.status === 404 ? "Data yang diminta tidak ditemukan." : response.status >= 500 ? "Server sedang mengalami gangguan. Silakan coba lagi." : body?.message || "Ekspor laporan gagal. Silakan coba lagi.");
         if (response.status === 404) await loadReport();
         return;
       }
       const blob = await response.blob();
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "laporan-nilai.xlsx"; link.click(); URL.revokeObjectURL(url);
-    } catch { setError("Tidak dapat terhubung ke server. Silakan coba lagi."); }
+    } catch { setExportError("Tidak dapat terhubung ke server. Silakan coba lagi."); }
   };
   const applyFilters = () => { setApplied({ year, level, rombel, subject }); setPage(1); };
   const resetFilters = () => { setYear("all"); setLevel("all"); setRombel("all"); setSubject("all"); setApplied({ year: "all", level: "all", rombel: "all", subject: "all" }); setPage(1); };
@@ -116,6 +118,7 @@ export default function LaporanNilaiPage() {
 
   return <>
     <PageHeading className={styles.pageHeader} breadcrumbs={["LMS", "Laporan"]} title="Laporan Nilai & Ketercapaian Hasil Belajar" description="Rekapitulasi nilai formatif, UTS, UAS, dan capaian KKTP. Data terhubung otomatis dengan data kelas dan siswa." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={() => void exportReport()}>Ekspor Log (XLS)</Button>} />
+    {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={13} /> Tahun Ajaran</span><span className={styles.selectWrap}><select value={year} onChange={(event) => setYear(event.target.value)}><option value="all">Semua Tahun Ajaran</option>{activeSemesters.map((semester) => { const yearName = semester.academic_year?.name || semester.academicYear?.name || activeYears.find((item) => item.id === semester.academic_year_id)?.name || "—"; return <option key={semester.id} value={`${semester.academic_year_id}:${semester.id}`}>{yearName} – {semester.name}</option>; })}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="buildings-2-linear" size={13} /> Tingkat</span><span className={styles.selectWrap}><select value={level} onChange={(event) => setLevel(event.target.value)}><option value="all">Semua Tingkat</option>{[7, 8, 9].map((value) => <option key={value} value={value}>Kelas {value === 7 ? "VII" : value === 8 ? "VIII" : "IX"}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>

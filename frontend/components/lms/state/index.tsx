@@ -2,12 +2,14 @@ import type { ReactNode } from "react";
 import styles from "./state.module.css";
 
 type StateProps = {
+  eyebrow?: string;
   title: string;
   description?: ReactNode;
   action?: ReactNode;
 };
 
-export function ErrorState({ title, description, action }: StateProps) {
+export function ErrorState({ eyebrow = "Terjadi kesalahan", title, description, action }: StateProps) {
+  const showEyebrow = Boolean(eyebrow && eyebrow.trim().toLowerCase() !== title.trim().toLowerCase());
   return (
     <section className={styles.errorState} role="alert">
       <svg
@@ -26,7 +28,7 @@ export function ErrorState({ title, description, action }: StateProps) {
         <circle cx="12" cy="17" r="1" fill="currentColor" />
       </svg>
       <div className={styles.stateContent}>
-        <p className="text-l12 fw-bold">Terjadi kesalahan</p>
+        {showEyebrow && <p className="text-l12 fw-bold">{eyebrow}</p>}
         <h2 className="text-h5 fw-bold">{title}</h2>
         {description ? <div className={`text-p16 ${styles.description}`}>{description}</div> : null}
         {action ? <div className={styles.stateActions}>{action}</div> : null}

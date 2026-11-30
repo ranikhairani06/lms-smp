@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   try {
     const response = await backendFetch(`notifications${request.nextUrl.search}`, { method: "GET" }, token);
     if (response.status === 204) return new NextResponse(null, { status: 204, headers: noStore });
-    if (response.status >= 500) return jsonError("Backend mengalami gangguan. Silakan coba lagi.", 502);
+    if (response.status >= 500) return jsonError("Terjadi gangguan pada server. Silakan coba lagi.", 502);
     const body = await response.text();
     if (response.status === 401) (await cookies()).delete(SESSION_COOKIE);
     return new NextResponse(body, {
@@ -22,9 +22,9 @@ export async function GET(request: NextRequest) {
       headers: { ...noStore, "Content-Type": response.headers.get("content-type") || "application/json; charset=utf-8" },
     });
   } catch (error) {
-    if (error instanceof BackendError && error.status === 503 && error.message === "Alamat backend belum dikonfigurasi.") {
-      return jsonError("Alamat backend belum dikonfigurasi.", 503);
+    if (error instanceof BackendError && error.status === 503 && error.message === "Layanan belum dikonfigurasi. Hubungi administrator.") {
+      return jsonError("Layanan belum dikonfigurasi. Hubungi administrator.", 503);
     }
-    return jsonError("Backend tidak dapat dihubungi. Silakan coba lagi.", 503);
+    return jsonError("Layanan sedang tidak dapat dihubungi. Silakan coba beberapa saat lagi.", 503);
   }
 }

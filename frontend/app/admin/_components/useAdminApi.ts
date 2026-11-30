@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
-import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type ResourceState<T, R = unknown> = {
   data: T | null;
@@ -46,7 +45,7 @@ export function useAdminResource<T, R = unknown>(path: string): ResourceState<T,
     } catch (cause) {
       if (currentRequest !== requestId.current) return;
       redirectExpired(router, cause);
-      setError(cause instanceof Error ? cause.message : "Data belum dapat dimuat. Silakan coba lagi.");
+      setError(cause instanceof ApiError ? cause.message : "Data belum dapat dimuat. Silakan coba lagi.");
       setEmpty(false);
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
@@ -83,14 +82,13 @@ export function useAdminMutation<T = unknown>(
   path: string,
   onSuccess?: (result: T | undefined) => void | Promise<void>,
   onNotFound?: () => void | Promise<void>,
+  onError?: (message: string, fieldErrors: Record<string, string[]>) => void,
 ): MutationState<T> {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [status, setStatus] = useState<number | null>(null);
-
-  useAutoDismiss(error, () => setError(null));
 
   const reset = useCallback(() => {
     setError(null);
@@ -112,17 +110,24 @@ export function useAdminMutation<T = unknown>(
       return result;
     } catch (cause) {
       redirectExpired(router, cause);
+      let nextFieldErrors: Record<string, string[]> = {};
       if (cause instanceof ApiError) {
         setStatus(cause.status);
-        setFieldErrors(cause.fieldErrors);
+        nextFieldErrors = cause.fieldErrors;
+        setFieldErrors(nextFieldErrors);
         if (cause.status === 404) await onNotFound?.();
       }
-      setError(cause instanceof Error ? cause.message : "Perubahan belum dapat disimpan. Silakan coba lagi.");
+      const fallbackMessage = method === "DELETE"
+        ? "Data belum dapat dihapus. Silakan coba lagi."
+        : "Perubahan belum dapat disimpan. Silakan coba lagi.";
+      const nextMessage = cause instanceof ApiError ? cause.message : fallbackMessage;
+      setError(nextMessage);
+      onError?.(nextMessage, nextFieldErrors);
       return undefined;
     } finally {
       setLoading(false);
     }
-  }, [method, onNotFound, onSuccess, path, router]);
+  }, [method, onError, onNotFound, onSuccess, path, router]);
 
   return { run, reset, loading, error, fieldErrors, status };
 }

@@ -60,11 +60,11 @@ function sameOrigin(request: NextRequest) {
 async function handle(request: NextRequest, context: Context) {
   const { path } = await context.params;
   if (!path.length || path.some(part => part === ".." || !/^[a-z0-9-]+$/.test(part))) {
-    return jsonError("Endpoint Guru tidak ditemukan.", 404);
+    return jsonError("Layanan yang diminta tidak ditemukan.", 404);
   }
   const endpoint = path.join("/");
   const route = endpoints.find(({ pattern }) => pattern.test(endpoint));
-  if (!route) return jsonError("Endpoint Guru tidak ditemukan.", 404);
+  if (!route) return jsonError("Layanan yang diminta tidak ditemukan.", 404);
   if (!route.methods.includes(request.method)) {
     return NextResponse.json({ message: "Metode permintaan tidak diizinkan." }, {
       status: 405,
@@ -83,7 +83,7 @@ async function handle(request: NextRequest, context: Context) {
   const isMultipartRequest = route.upload || (route.optionalUpload && request.method !== "GET" && request.method !== "DELETE" && contentType.startsWith("multipart/form-data"));
   if (isMultipartRequest) {
     const contentLength = Number(request.headers.get("content-length") || 0);
-    if (contentLength > MAX_UPLOAD_FILE_SIZE_BYTES + 64 * 1024) return jsonError("File terlalu besar untuk diunggah", 413);
+    if (contentLength > MAX_UPLOAD_FILE_SIZE_BYTES + 64 * 1024) return jsonError("Ukuran berkas terlalu besar untuk diunggah.", 413);
     if (!contentType.startsWith("multipart/form-data")) return jsonError("Pilih berkas materi yang valid.", 422);
     try {
       const form = await request.formData();
@@ -91,7 +91,7 @@ async function handle(request: NextRequest, context: Context) {
       if (file instanceof File) {
         if (file.size === 0) return jsonError("Berkas materi tidak boleh kosong.", 422);
         if (!isAllowedUploadExtension(file.name, "teacherMaterial")) return jsonError("Format berkas tidak didukung.", 422);
-        if (file.size > MAX_UPLOAD_FILE_SIZE_BYTES) return jsonError("File terlalu besar untuk diunggah", 413);
+        if (file.size > MAX_UPLOAD_FILE_SIZE_BYTES) return jsonError("Ukuran berkas terlalu besar untuk diunggah.", 413);
       }
       if (request.method === "PUT" || request.method === "PATCH") {
         form.set("_method", request.method);
@@ -122,7 +122,7 @@ async function handle(request: NextRequest, context: Context) {
       ...(body === undefined ? {} : { body }),
     }, token);
     if (response.status === 204) return new NextResponse(null, { status: 204, headers: noStore });
-    if (response.status >= 500) return jsonError("Backend mengalami gangguan. Silakan coba lagi.", 502);
+    if (response.status >= 500) return jsonError("Terjadi gangguan pada server. Silakan coba lagi.", 502);
     if ((endpoint === "grades/export" || endpoint === "schedules/export") && response.ok) {
       const exportHeaders = new Headers(noStore);
       const exportType = response.headers.get("content-type");
@@ -138,10 +138,10 @@ async function handle(request: NextRequest, context: Context) {
       headers: { ...noStore, "Content-Type": response.headers.get("content-type") || "application/json; charset=utf-8" },
     });
   } catch (error) {
-    if (error instanceof BackendError && error.status === 503 && error.message === "Alamat backend belum dikonfigurasi.") {
-      return jsonError("Alamat backend belum dikonfigurasi.", 503);
+    if (error instanceof BackendError && error.status === 503 && error.message === "Layanan belum dikonfigurasi. Hubungi administrator.") {
+      return jsonError("Layanan belum dikonfigurasi. Hubungi administrator.", 503);
     }
-    return jsonError("Backend tidak dapat dihubungi. Silakan coba lagi.", 503);
+    return jsonError("Layanan sedang tidak dapat dihubungi. Silakan coba beberapa saat lagi.", 503);
   }
 }
 

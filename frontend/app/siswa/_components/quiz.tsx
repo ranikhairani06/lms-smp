@@ -6,8 +6,8 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Solar } from "./icon";
 import { AssessmentInstructions, ButtonLink, Card } from "./ui";
 import { StudentEmpty, StudentError, StudentLoading } from "./api-state";
+import { ApiError } from "@/lib/api";
 import { useStudentResource } from "@/lib/useStudentResource";
-import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import {
   getStudentAssessment,
   getStudentSubmissionDetail,
@@ -417,7 +417,6 @@ export function QuizWork() {
   const [storageError, setStorageError] = useState(false);
   const [savedAt, setSavedAt] = useState("");
   const [submitError, setSubmitError] = useState("");
-  useAutoDismiss(submitError, () => setSubmitError(""));
   const [shuffleSeed, setShuffleSeed] = useState<number | null>(null);
   const submitting = useRef(false);
   const loggedSession = useRef<number | null>(null);
@@ -574,7 +573,7 @@ export function QuizWork() {
   useEffect(() => {
     if (!loaded || !assessmentResponse?.exam_session || loggedSession.current === assessmentResponse.exam_session.id) return;
     loggedSession.current = assessmentResponse.exam_session.id;
-    void logStudentExamActivity(assessmentResponse.exam_session.id, "started");
+    void logStudentExamActivity(assessmentResponse.exam_session.id, "started").catch(() => undefined);
   }, [assessmentResponse, loaded]);
 
   useEffect(() => {
@@ -593,7 +592,7 @@ export function QuizWork() {
           setSubmitError("");
         })
         .catch(() => {
-          setSubmitError("Draft belum tersimpan ke server. Jawaban lokal masih tersedia.");
+          setSubmitError("Jawaban belum tersimpan ke server, tetapi masih tersimpan di perangkat Anda.");
         });
     }, 700);
     return () => {
@@ -629,8 +628,8 @@ export function QuizWork() {
         // ignore storage cleanup errors
       }
       router.push(`${b}/hasil?submission=${result.id}`);
-    } catch {
-      setSubmitError("Jawaban belum dapat dikirim. Silakan coba lagi.");
+    } catch (cause) {
+      setSubmitError(cause instanceof ApiError ? cause.message : "Jawaban belum dapat dikirim. Silakan coba lagi.");
       submitting.current = false;
     }
   }, [assessment, assessmentResponse, answers, b, fileAnswers, questions, router, storageKey, textAnswers]);
@@ -664,7 +663,7 @@ export function QuizWork() {
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (!loaded) return <StudentLoading title="Menyiapkan soal asesmen..." />;
   if (resource.status === "empty" || questions.length === 0) return <StudentEmpty title="Soal asesmen belum tersedia." />;
-  if (!assessmentResponse?.can_attempt) return <StudentError resource={{ status: "error", statusCode: 403, message: "Asesmen ini belum dapat dikerjakan pada tingkat kelas Anda." }} />;
+  if (!assessmentResponse?.can_attempt) return <StudentError resource={{ status: "error", statusCode: 403, message: "Asesmen ini tidak dapat dikerjakan saat ini." }} />;
 
   const q = questions[number];
   if (!q) return <StudentEmpty title="Soal asesmen tidak ditemukan." />;
@@ -705,11 +704,11 @@ export function QuizWork() {
 
       {storageError && (
         <div className="es-qw-storage-warning" role="alert">
-          Penyimpanan browser tidak tersedia. Hindari memuat ulang
+          Penyimpanan peramban tidak tersedia. Hindari memuat ulang
           halaman selama mengerjakan.
         </div>
       )}
-      {submitError && <p role="alert">{submitError}</p>}
+      {submitError && <p className="es-ad-error" role="alert">{submitError}</p>}
 
       <div className="es-qw-columns">
         <div className="es-qw-main">
@@ -782,8 +781,12 @@ export function QuizWork() {
                       const picked = event.target.files?.[0];
                       event.target.value = "";
                       if (!picked) return;
-                      if (!isAllowedUploadExtension(picked.name, "studentAssessment") || picked.size > MAX_UPLOAD_FILE_SIZE_BYTES) {
-                        setSubmitError(`Gunakan ${uploadExtensionsLabel("studentAssessment")} maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`);
+                      if (!isAllowedUploadExtension(picked.name, "studentAssessment")) {
+                        setSubmitError("Format berkas tidak didukung. Gunakan PDF, PNG, JPG, atau JPEG.");
+                        return;
+                      }
+                      if (picked.size > MAX_UPLOAD_FILE_SIZE_BYTES) {
+                        setSubmitError(`Ukuran berkas melebihi ${MAX_UPLOAD_FILE_SIZE_LABEL}.`);
                         return;
                       }
                       setSubmitError("");
@@ -821,7 +824,7 @@ export function QuizWork() {
 
                   <span>{option.text}</span>
                 </label>
-              )) : <p>Jenis jawaban ini belum didukung oleh form asesmen saat ini.</p>}
+              )) : <p>Jenis jawaban ini belum didukung.</p>}
             </fieldset>
           </Card>
 
@@ -1048,7 +1051,7 @@ export function QuizResult() {
     const numericQuizId = Number(quizId);
     const [assessmentPreview, submissions] = await Promise.all([
       getStudentAssessment(quizId, { preview: true }).catch(() => null),
-      getStudentSubmissions().catch(() => [] as StudentSubmissionRow[]),
+      getStudentSubmissions(),
     ]);
 
     const allowedStatuses = new Set(["submitted", "graded", "auto_submitted"]);

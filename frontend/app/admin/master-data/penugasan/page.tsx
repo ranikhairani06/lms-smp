@@ -215,7 +215,7 @@ export default function PenugasanGuruPage() {
         <thead><tr><th>Guru</th><th>Mata Pelajaran</th><th>Tahun Ajaran</th><th>Tingkat</th><th>Rombongan Belajar</th><th>Aksi</th></tr></thead>
         <tbody>{pageRows.map((item) => <tr key={item.id}>
           <td><span className={s.tableStrong}>{teacherName(item)}</span></td><td>{item.subject?.name ?? "—"}</td><td>{item.academic_year?.name ?? "—"}</td><td>Kelas {item.grade_level}</td><td>{assignmentClassNames(item)}</td>
-          <td><div className={s.tableActions}><Button variant="ghost" onClick={() => openForm(item)}>Edit</Button><Button variant="danger" disabled={remove.loading} onClick={() => { setNotice(""); setDeleteSelected(item); }}>Hapus</Button></div></td>
+          <td><div className={s.tableActions}><Button variant="ghost" onClick={() => openForm(item)}>Edit</Button><Button variant="danger" disabled={remove.loading} onClick={() => { remove.reset(); setNotice(""); setDeleteSelected(item); }}>Hapus</Button></div></td>
         </tr>)}{filtered.length === 0 && <TableEmpty colSpan={6} label={assignments.empty ? "Belum ada penugasan guru." : undefined} />}</tbody>
       </table></div>
       <Pagination current={page} total={Math.max(1, Math.ceil(filtered.length / 10))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 10 + 1 : 0}-${Math.min(page * 10, filtered.length)} dari ${filtered.length} penugasan`} />
@@ -264,7 +264,7 @@ export default function PenugasanGuruPage() {
         {activeMutation.error && <InfoBanner tone="danger">{activeMutation.error}</InfoBanner>}
       </form>
     </Modal>}
-    {deleteSelected && <Modal title="Hapus penugasan guru?" subtitle={`${teacherName(deleteSelected)} — ${deleteSelected.subject?.name ?? "Penugasan"}`} onClose={() => { if (!remove.loading) setDeleteSelected(null); }} footer={<><Button variant="outline" disabled={remove.loading} onClick={() => setDeleteSelected(null)}>Batal</Button><Button variant="danger" disabled={remove.loading} onClick={() => { void remove.run(); }}>{remove.loading ? "Menghapus..." : "Ya, Hapus"}</Button></>}>
+    {deleteSelected && <Modal title="Hapus penugasan guru?" subtitle={`${teacherName(deleteSelected)} — ${deleteSelected.subject?.name ?? "Penugasan"}`} onClose={() => { if (!remove.loading) { remove.reset(); setDeleteSelected(null); } }} footer={<><Button variant="outline" disabled={remove.loading} onClick={() => { remove.reset(); setDeleteSelected(null); }}>Batal</Button><Button variant="danger" disabled={remove.loading} onClick={() => { void remove.run(); }}>{remove.loading ? "Menghapus..." : "Ya, Hapus"}</Button></>}>
       <p className={s.pageDescription}>Penugasan <strong>{teacherName(deleteSelected)}</strong> untuk <strong>{deleteSelected.subject?.name ?? "mata pelajaran"}</strong> ({assignmentClassNames(deleteSelected)}) akan dihapus.</p>
       {remove.error && <InfoBanner tone="danger">{remove.error}</InfoBanner>}
     </Modal>}
