@@ -45,7 +45,10 @@ export type StudentMaterial = {
   type: string;
   body: string | null;
   file_path: string | null;
+  file_url?: string | null;
   target_grade: number;
+  is_completed?: boolean;
+  created_at?: string | null;
 };
 
 export type StudentAssessmentSummary = {
@@ -53,6 +56,7 @@ export type StudentAssessmentSummary = {
   section_id: number;
   title: string;
   description: string | null;
+  assessment_type?: "practice" | "daily_exam" | "midterm" | "final" | string;
   target_grade: number;
   is_exam: boolean;
   require_fullscreen?: boolean;
@@ -111,18 +115,27 @@ export type StudentCoursesResponse = {
   expected_grade: number | null;
 };
 
-export type StudentCourseDetail = StudentCourse & { sections: StudentSection[] };
+export type StudentCourseDetail = StudentCourse & {
+  sections: StudentSection[];
+  completed_material_ids?: number[];
+  progress_percent?: number;
+  is_read_only?: boolean;
+  academic_year_id?: number | null;
+  class_room_id?: number | null;
+};
 
 export type StudentAssessmentResponse = {
   assessment: StudentAssessment;
   can_attempt: boolean;
   exam_session: StudentExamSession | null;
   remaining_seconds: number | null;
+  draft_answers?: Record<string, string | number> | null;
 };
 
 export type StudentProfileData = {
   classes: StudentClass[];
   questions: Array<{ id: number; code: string; prompt: string; material_keyword: string | null }>;
+  saved_answers?: Record<string, number>;
   recommendations: string[];
 };
 
@@ -135,6 +148,96 @@ export type StudentSubmission = {
   score: number | null;
   status: string;
   feedback: string | null;
+};
+
+export type StudentSubmissionRow = {
+  submission_id: number;
+  student_id: number;
+  student_name: string | null;
+  nisn: string | null;
+  class_room_id: number | null;
+  class_room_name: string | null;
+  grade_level: number | null;
+  academic_year_id: number | null;
+  academic_year_name: string | null;
+  subject_id: number | null;
+  subject_name: string | null;
+  course_id: number | null;
+  course_name: string | null;
+  teacher_id: number | null;
+  teacher_name: string | null;
+  assessment_id: number | null;
+  assessment_title: string | null;
+  assessment_type: string | null;
+  attempt_no: number | null;
+  submitted_at: string | null;
+  score: number | null;
+  kktp: number | null;
+  kktp_status: string | null;
+  is_passed: boolean | null;
+  status: string;
+  feedback: string | null;
+};
+
+export type StudentGradeReportSubject = {
+  subject_id: number | null;
+  subject_name: string | null;
+  course_id: number | null;
+  course_name: string | null;
+  tasks: StudentSubmissionRow[];
+  exams: StudentSubmissionRow[];
+  tasks_average: number | null;
+  exams_average: number | null;
+  average_score: number | null;
+  final_score: number | null;
+  items: StudentSubmissionRow[];
+};
+
+export type StudentGradeReport = {
+  summary: {
+    total_submissions: number;
+    graded_count: number;
+    overall_average: number | null;
+    passed_count: number;
+    failed_count: number;
+  };
+  by_academic_year: Array<{
+    academic_year_id: number | null;
+    academic_year_name: string;
+    average_score: number | null;
+    subjects: StudentGradeReportSubject[];
+  }>;
+};
+
+export type StudentActivityItem = {
+  type: "auth" | "material" | "assessment" | string;
+  event: string;
+  title: string;
+  description: string | null;
+  course_id?: number | null;
+  material_id?: number | null;
+  assessment_id?: number | null;
+  submission_id?: number | null;
+  score?: number | null;
+  status?: string | null;
+  occurred_at: string | null;
+  date: string | null;
+  time: string | null;
+};
+
+export type StudentAcademicYearItem = {
+  id: number;
+  name: string;
+  start_year: number | null;
+  is_active: boolean;
+  expected_grade: number | null;
+  class_room: { id: number; name: string; grade_level: number | null } | null;
+};
+
+export type StudentAcademicYearsData = {
+  active_year: { id: number; name: string; start_year?: number | null; is_active?: boolean } | null;
+  current_class: StudentClass | null;
+  academic_years: StudentAcademicYearItem[];
 };
 
 export async function getCurrentStudentUser(): Promise<AuthUser> {
@@ -271,13 +374,70 @@ export async function enrollStudentCourse(courseId: number): Promise<void> {
   await apiRequest(`student/courses/${courseId}/enroll`, { method: "POST", body: JSON.stringify({}) });
 }
 
-export async function submitStudentAssessment(assessmentId: number, answers: Record<number, string | number>): Promise<StudentSubmission> {
+export async function submitStudentAssessment(
+  assessmentId: number,
+  answers: Record<number, string | number>,
+  files?: Record<number, File>,
+): Promise<StudentSubmission> {
+  const hasFiles = Boolean(files && Object.keys(files).length > 0);
+  let body: BodyInit;
+  if (hasFiles) {
+    const formData = new FormData();
+    Object.entries(answers).forEach(([questionId, value]) => {
+      if (value !== undefined && value !== null && String(value) !== "") {
+        formData.append(`answers[${questionId}]`, String(value));
+      }
+    });
+    Object.entries(files || {}).forEach(([questionId, file]) => {
+      if (file) formData.append(`files[${questionId}]`, file);
+    });
+    body = formData;
+  } else {
+    body = JSON.stringify({ answers });
+  }
   return unwrap(await apiRequest<DataEnvelope<unknown>>(`student/assessments/${assessmentId}/submit`, {
     method: "POST",
-    body: JSON.stringify({ answers }),
+    body,
   }), (value): value is StudentSubmission => isRecord(value) && isNumber(value.id) && isNumber(value.assessment_id) &&
     isNumber(value.student_id) && isNumber(value.attempt_no) && isString(value.submitted_at) &&
     (value.score === null || isNumber(value.score)) && isString(value.status) && isNullableString(value.feedback), "hasil asesmen");
+}
+
+export async function getStudentSubmissions(): Promise<StudentSubmissionRow[]> {
+  const response = await apiRequest<DataEnvelope<unknown>>("student/submissions");
+  if (!isRecord(response) || !Array.isArray(response.data)) {
+    throw new ApiError("Data pengumpulan siswa tidak dapat diproses.", 502);
+  }
+  return response.data as StudentSubmissionRow[];
+}
+
+export async function getStudentGradeReport(filters?: { academic_year_id?: number; subject_id?: number }): Promise<StudentGradeReport> {
+  const query = new URLSearchParams();
+  if (filters?.academic_year_id) query.set("academic_year_id", String(filters.academic_year_id));
+  if (filters?.subject_id) query.set("subject_id", String(filters.subject_id));
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  const response = await apiRequest<DataEnvelope<unknown>>(`student/grades/report${suffix}`);
+  if (!isRecord(response) || !isRecord(response.data)) {
+    throw new ApiError("Laporan nilai siswa tidak dapat diproses.", 502);
+  }
+  return response.data as StudentGradeReport;
+}
+
+export async function getStudentActivities(type?: "auth" | "material" | "assessment"): Promise<StudentActivityItem[]> {
+  const suffix = type ? `?type=${encodeURIComponent(type)}` : "";
+  const response = await apiRequest<DataEnvelope<unknown>>(`student/activities${suffix}`);
+  if (!isRecord(response) || !Array.isArray(response.data)) {
+    throw new ApiError("Riwayat aktivitas siswa tidak dapat diproses.", 502);
+  }
+  return response.data as StudentActivityItem[];
+}
+
+export async function getStudentAcademicYears(): Promise<StudentAcademicYearsData> {
+  const response = await apiRequest<DataEnvelope<unknown>>("student/academic-years");
+  if (!isRecord(response) || !isRecord(response.data)) {
+    throw new ApiError("Data tahun ajaran siswa tidak dapat diproses.", 502);
+  }
+  return response.data as StudentAcademicYearsData;
 }
 
 export async function saveStudentAssessmentDraft(assessmentId: number, answers: Record<number, string | number>): Promise<void> {

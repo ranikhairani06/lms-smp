@@ -13,7 +13,24 @@ import {
 import { StudentEmpty, StudentError, StudentLoading } from "./api-state";
 import { useStudentResource } from "@/lib/useStudentResource";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
-import { getStudentAssessment, logStudentExamActivity, saveStudentAssessmentDraft, submitStudentAssessment } from "@/lib/student-api";
+import { getStudentAssessment, getStudentSubmissions, logStudentExamActivity, saveStudentAssessmentDraft, submitStudentAssessment, type StudentSubmissionRow } from "@/lib/student-api";
+import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel } from "@/lib/uploadLimits";
+
+function assessmentTypeLabel(type?: string | null, isExam?: boolean) {
+  if (type === "practice") return "Tugas";
+  if (type === "midterm") return "UTS";
+  if (type === "final") return "UAS";
+  if (type === "daily_exam" || isExam) return "Kuis / Ujian";
+  return "Asesmen";
+}
+
+function questionTypeLabel(type: string) {
+  if (type === "multiple_choice") return "Pilihan Ganda";
+  if (type === "true_false") return "Benar / Salah";
+  if (type === "essay") return "Uraian / Jawaban Singkat";
+  if (type === "file_upload") return "Unggah Berkas";
+  return type;
+}
 
 function shuffleWithSeed<T>(items: T[], seed: number): T[] {
   const shuffled = [...items];
@@ -31,50 +48,75 @@ export function QuizIntro() {
   const router = useRouter();
   const subjectSlug = typeof params.subject === "string" ? params.subject : String(params.subject?.[0] ?? "");
   const quizId = typeof params.quiz === "string" ? params.quiz : String(params.quiz?.[0] ?? "");
-  const loadAssessment = useCallback(() => getStudentAssessment(quizId), [quizId]);
+  const loadAssessment = useCallback(async () => {
+    const [assessmentData, submissions] = await Promise.all([
+      getStudentAssessment(quizId),
+      getStudentSubmissions().catch(() => [] as StudentSubmissionRow[]),
+    ]);
+    return { ...assessmentData, submissions };
+  }, [quizId]);
   const resource = useStudentResource(loadAssessment);
+  const [nowMs] = useState(() => Date.now());
   const b = `/siswa/mata-pelajaran/${subjectSlug}/kuis/${quizId}`;
-
-  const [token, setToken] = useState("");
-  const [error, setError] = useState("");
-  useAutoDismiss(error, () => setError(""));
 
   if (resource.status === "loading") return <StudentLoading title="Memuat asesmen..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Asesmen belum tersedia." />;
-  const { assessment, can_attempt: canAttempt } = resource.data;
+  const { assessment, can_attempt: canAttempt, submissions } = resource.data;
   const title = assessment.title;
-  const nowMs = Date.now();
   const notStartedYet = Boolean(assessment.start_at && nowMs < new Date(assessment.start_at).getTime());
   const deadlinePassed = Boolean(assessment.end_at && nowMs >= new Date(assessment.end_at).getTime());
   const withinSchedule = !notStartedYet && !deadlinePassed;
   const canStartNow = canAttempt && withinSchedule;
 
+  const assessmentSubs = submissions.filter((s) => s.assessment_id === assessment.id);
+  const usedAttempts = assessmentSubs.length;
+
+  const questionBreakdown = ["multiple_choice", "true_false", "essay", "file_upload"]
+    .map((type, idx) => {
+      const items = assessment.questions.filter((q) => q.type === type);
+      const totalPoints = items.reduce((sum, q) => sum + Number(q.points || 0), 0);
+      return {
+        type,
+        label: questionTypeLabel(type),
+        count: items.length,
+        totalPoints,
+        tone: idx % 2 === 0 ? "blue" : "yellow",
+      };
+    })
+    .filter((group) => group.count > 0);
+  const totalMaxPoints = assessment.questions.reduce((sum, q) => sum + Number(q.points || 0), 0);
+
   const rules = [
     {
       title: "Navigasi Bebas & Tombol Ragu-ragu",
       description:
-        "Siswa bebas melompat antar nomor soal dan dapat menandai opsi dengan label kuning Ragu-ragu untuk ditinjau kembali sebelum klik selesai.",
+        "Siswa dapat berpindah antar nomor soal dan menandai soal dengan label Ragu-ragu untuk ditinjau kembali sebelum mengumpulkan.",
       tone: "blue",
     },
     {
-      title: "Penyimpanan Otomatis",
+      title: "Penyimpanan Draft Otomatis",
       description:
-        "Jawaban disimpan otomatis di browser selama sesi pengerjaan. Hindari menutup tab atau berpindah perangkat.",
+        "Jawaban disimpan otomatis secara berkala selama sesi pengerjaan.",
       tone: "green",
     },
-    {
-      title: "Anti-Curang & Kunci Layar Penuh",
-      description:
-        "Kerjakan ujian secara mandiri. Ikuti arahan pengawas dan tetap berada di halaman ujian selama pengerjaan.",
-      tone: "red",
-    },
-    {
-      title: "Penutupan Otomatis (Auto-Submit)",
-      description:
-        "Jika waktu telah habis, sistem akan menutup lembar kerja secara otomatis dan memasukkan semua jawaban yang sudah terisi.",
-      tone: "yellow",
-    },
+    ...(assessment.require_fullscreen || assessment.anti_copy_paste || assessment.is_exam
+      ? [{
+          title: assessment.require_fullscreen ? "Mode Ujian & Layar Penuh" : "Pengawasan Mode Ujian",
+          description: assessment.anti_copy_paste
+            ? "Kerjakan secara mandiri. Salin-tempel dinonaktifkan dan aktivitas perpindahan tab dicatat selama ujian."
+            : "Kerjakan secara mandiri dan tetap berada di halaman ujian selama pengerjaan.",
+          tone: "red",
+        }]
+      : []),
+    ...(assessment.duration_minutes
+      ? [{
+          title: "Penutupan Otomatis (Auto-Submit)",
+          description:
+            "Jika waktu pengerjaan habis, sistem akan mengumpulkan jawaban yang sudah terisi secara otomatis.",
+          tone: "yellow",
+        }]
+      : []),
   ];
 
   return (
@@ -84,12 +126,18 @@ export function QuizIntro() {
         <div className="es-qi-hero-copy">
           <h1>{title}</h1>
 
-          {assessment.description ? <AssessmentInstructions content={assessment.description} /> : <p>Deskripsi asesmen tidak tersedia dari API.</p>}
+          {assessment.description ? <AssessmentInstructions content={assessment.description} /> : <p>Tidak ada instruksi tambahan dari guru.</p>}
         </div>
 
         <div className="es-qi-schedule">
-          <span>JADWAL DIMULAI</span>
-          <strong>{assessment.start_at ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(assessment.start_at)) : "Jadwal tidak tersedia dari API"}</strong>
+          <span>{assessment.end_at ? "BATAS WAKTU" : "JADWAL DIMULAI"}</span>
+          <strong>
+            {assessment.end_at
+              ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(assessment.end_at))
+              : assessment.start_at
+                ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(assessment.start_at))
+                : "Fleksibel"}
+          </strong>
         </div>
       </section>
 
@@ -98,31 +146,31 @@ export function QuizIntro() {
         {[
           {
             label: "DURASI UJIAN",
-            value: assessment.duration_minutes ? `${assessment.duration_minutes} Menit` : "—",
+            value: assessment.duration_minutes ? `${assessment.duration_minutes} Menit` : "Fleksibel",
             icon: "clock-circle",
-            hint: "Timer otomatis & auto-submit aktif",
+            hint: assessment.duration_minutes ? "Timer otomatis & auto-submit aktif" : "Tidak dibatasi timer",
             tone: "blue",
           },
           {
             label: "TOTAL SOAL",
             value: `${assessment.questions.length} Butir`,
             icon: "document-text",
-            hint: "Jumlah soal berasal dari backend.",
+            hint: `Total bobot ${totalMaxPoints} poin`,
             tone: "sky",
           },
           {
-            label: "STANDAR KKM",
+            label: "STANDAR KKTP",
             value: assessment.passing_score?.toString() ?? "—",
-            suffix: "/100 Poin",
+            suffix: assessment.passing_score !== null ? "/100 Poin" : undefined,
             icon: "medal-star",
-            hint: "Ambang batas dari backend.",
+            hint: assessment.passing_score !== null ? "Ambang ketuntasan asesmen" : "Tidak ditetapkan KKTP khusus",
             tone: "yellow",
           },
           {
             label: "PERCOBAAN",
-            value: assessment.maximum_attempt >= 999 ? "Berulang Kali" : `${assessment.maximum_attempt}x Kesempatan`,
+            value: assessment.maximum_attempt >= 999 ? `${usedAttempts}x / Bebas` : `${usedAttempts} / ${assessment.maximum_attempt}x`,
             icon: "restart",
-            hint: assessment.maximum_attempt >= 999 ? "Dapat dikerjakan berulang kali selama jadwal aktif." : "Batas kesempatan pada asesmen.",
+            hint: assessment.maximum_attempt >= 999 ? "Dapat dikerjakan berulang kali selama jadwal aktif." : `Terpakai ${usedAttempts} dari ${assessment.maximum_attempt} kesempatan.`,
             tone: "yellow",
           },
         ].map((item) => (
@@ -149,94 +197,56 @@ export function QuizIntro() {
         ))}
       </div>
 
-      {/* Token dan bantuan */}
+      {/* Mulai & bantuan */}
       <div className="es-qi-access-grid">
         <Card className="es-qi-token-card">
           <div className="es-qi-section-heading">
-            <h2>Verifikasi Token</h2>
+            <h2>Siap Mengerjakan {assessmentTypeLabel(assessment.assessment_type, assessment.is_exam)}?</h2>
             <p>
-              Masukkan 8 karakter token ujian yang telah dirilis oleh
-              pengawas ruang.
+              Pastikan koneksi internet stabil dan baca seluruh petunjuk sebelum memulai.
             </p>
           </div>
 
-          <form
-            className="es-qi-token-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-
-              setError(canAttempt
-                ? "Backend belum menyediakan endpoint verifikasi token asesmen."
-                : "Asesmen ini belum dapat dikerjakan pada tingkat kelas Anda.");
-            }}
-          >
-            <div className="es-qi-token-box">
-              <label htmlFor="quiz-token">
-                <Solar name="lock-keyhole" />
-                TOKEN UJIAN
-              </label>
-
-              <div className="es-qi-token-input-row">
-                <input
-                  id="quiz-token"
-                  value={token}
-                  placeholder="INF-CBT8"
-                  autoComplete="off"
-                  spellCheck={false}
-                  required
-                  onChange={(e) => {
-                    setToken(e.target.value);
-                    setError("");
-                  }}
-                />
-
-                <button className="es-qi-button" type="submit">
-                  Periksa Token
-                  <Solar name="alt-arrow-right" />
-                </button>
-              </div>
-
-              {error && (
-                <p className="es-qi-token-error" role="alert">
-                  {error}
-                </p>
-              )}
-            </div>
-
-            <div className="es-qi-start">
-              {canStartNow ? (
-                <Link
-                  href={`${b}/kerjakan`}
-                  className="es-button es-button-primary es-qi-button"
-                  onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                    event.preventDefault();
+          <div className="es-qi-start" style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "16px" }}>
+            {canStartNow ? (
+              <Link
+                href={`${b}/kerjakan`}
+                className="es-button es-button-primary es-qi-button"
+                onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                  event.preventDefault();
+                  if (assessment.require_fullscreen) {
                     document.querySelector(".student-app")?.classList.add("es-quiz-fullscreen");
                     const requestFullscreen = document.documentElement.requestFullscreen;
                     if (requestFullscreen) {
                       void requestFullscreen.call(document.documentElement).catch(() => undefined);
                     }
-                    router.push(`${b}/kerjakan`);
-                  }}
-                >
-                  Mulai Ujian Sekarang
-                  <Solar name="alt-arrow-right" />
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className="es-qi-button"
-                  disabled
-                >
-                  {notStartedYet
-                    ? "Kuis Belum Dibuka"
-                    : deadlinePassed
-                      ? "Batas Waktu Berakhir"
-                      : "Mulai Ujian Sekarang"}
-                  <Solar name="alt-arrow-right" />
-                </button>
-              )}
-            </div>
-          </form>
+                  }
+                  router.push(`${b}/kerjakan`);
+                }}
+              >
+                Mulai Pengerjaan Sekarang
+                <Solar name="alt-arrow-right" />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="es-qi-button"
+                disabled
+              >
+                {notStartedYet
+                  ? "Asesmen Belum Dibuka"
+                  : deadlinePassed
+                    ? "Batas Waktu Berakhir"
+                    : "Batas Percobaan Tercapai"}
+                <Solar name="alt-arrow-right" />
+              </button>
+            )}
+            {usedAttempts > 0 && (
+              <ButtonLink href={`${b}/hasil`} variant="outline">
+                Lihat Hasil Sebelumnya
+              </ButtonLink>
+            )}
+          </div>
         </Card>
 
         <Card className="es-qi-help-card">
@@ -246,7 +256,7 @@ export function QuizIntro() {
             </span>
 
             <div>
-              <h2>Bantuan & Protokol Darurat</h2>
+              <h2>Bantuan &amp; Protokol Darurat</h2>
               <p>Panduan jika terjadi kendala tak terduga</p>
             </div>
           </div>
@@ -262,9 +272,7 @@ export function QuizIntro() {
             </strong>
 
             <p>
-              “Tetap tenang, jangan panik. Segera angkat tangan dan
-              lapor ke pengawas. Soal ujian dapat dilanjutkan sesuai
-              arahan pengawas.”
+              “Tetap tenang, jangan panik. Segera lapor ke guru atau pengawas. Jawaban yang sudah tersimpan dapat dilanjutkan selama waktu masih tersedia.”
             </p>
           </div>
         </Card>
@@ -273,49 +281,26 @@ export function QuizIntro() {
       {/* Struktur soal */}
       <Card className="es-qi-structure-card">
         <div className="es-qi-section-heading">
-          <h2>Struktur Soal & Distribusi Bobot Nilai</h2>
-          <p>
-            Komposisi indikator capaian pembelajaran berbasis
-            Kurikulum Merdeka
-          </p>
+          <h2>Struktur Soal &amp; Distribusi Bobot Nilai</h2>
+          <p>Komposisi butir soal berdasarkan jenis pertanyaan</p>
         </div>
 
         <div className="es-qi-parts">
-          <div className="es-qi-part es-qi-part-blue">
-            <div className="es-qi-part-top">
-              <span>Bagian A</span>
-              <strong>15 Butir Soal</strong>
+          {questionBreakdown.map((group, idx) => (
+            <div className={`es-qi-part es-qi-part-${group.tone}`} key={group.type}>
+              <div className="es-qi-part-top">
+                <span>Bagian {String.fromCharCode(65 + idx)}</span>
+                <strong>{group.count} Butir Soal</strong>
+              </div>
+
+              <h3>{group.label}</h3>
+
+              <div className="es-qi-part-bottom">
+                <span>{group.count > 0 ? `Rata-rata ${(group.totalPoints / group.count).toFixed(1)} Poin / Butir` : "—"}</span>
+                <strong>Bobot: {group.totalPoints} Poin</strong>
+              </div>
             </div>
-
-            <h3>Pilihan Ganda</h3>
-            <p>
-              Dekomposisi masalah, pengenalan pola algoritmik, dan
-              abstraksi logika sederhana.
-            </p>
-
-            <div className="es-qi-part-bottom">
-              <span>4 Poin per Butir</span>
-              <strong>Bobot: 60 Poin</strong>
-            </div>
-          </div>
-
-          <div className="es-qi-part es-qi-part-yellow">
-            <div className="es-qi-part-top">
-              <span>Bagian B</span>
-              <strong>5 Butir Soal</strong>
-            </div>
-
-            <h3>Uraian Kasus & Logika Percabangan</h3>
-            <p>
-              Perancangan pseudocode sederhana, analisis diagram
-              alir, dan solusi masalah nyata.
-            </p>
-
-            <div className="es-qi-part-bottom">
-              <span>8 Poin per Butir</span>
-              <strong>Bobot: 40 Poin</strong>
-            </div>
-          </div>
+          ))}
         </div>
 
         <div className="es-qi-total">
@@ -323,18 +308,15 @@ export function QuizIntro() {
             <Solar name="calculator" />
             Akumulasi Nilai Maksimum
           </span>
-          <strong>100.0 Poin</strong>
+          <strong>{totalMaxPoints} Poin</strong>
         </div>
       </Card>
 
       {/* Tata tertib */}
       <Card className="es-qi-rules-card">
         <div className="es-qi-section-heading">
-          <h2>Tata Tertib & Panduan Pengerjaan CBT</h2>
-          <p>
-            Peraturan teknis yang berlaku selama sesi asesmen
-            berlangsung
-          </p>
+          <h2>Tata Tertib &amp; Panduan Pengerjaan</h2>
+          <p>Peraturan teknis yang berlaku selama sesi asesmen berlangsung</p>
         </div>
 
         <div className="es-qi-rules-grid">
@@ -372,9 +354,15 @@ export function QuizIntro() {
 function toAssessmentAnswers(
   questions: { id: number; type: string; options: { id: number }[] }[],
   answers: Record<number, number>,
+  textAnswers: Record<number, string> = {},
 ): Record<number, string | number> {
   const payload: Record<number, string | number> = {};
   questions.forEach((question, index) => {
+    if (question.type === "essay") {
+      const text = (textAnswers[question.id] ?? "").trim();
+      if (text) payload[question.id] = text;
+      return;
+    }
     const selected = answers[index];
     if (selected === undefined) return;
     if (question.type === "multiple_choice") {
@@ -397,6 +385,8 @@ export function QuizWork() {
   const loadAssessment = useCallback(() => getStudentAssessment(quizId), [quizId]);
   const resource = useStudentResource(loadAssessment);
   const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [textAnswers, setTextAnswers] = useState<Record<number, string>>({});
+  const [fileAnswers, setFileAnswers] = useState<Record<number, File>>({});
   const [number, setNumber] = useState(0);
   const [marked, setMarked] = useState<number[]>([]);
   const [remaining, setRemaining] = useState(0);
@@ -425,10 +415,15 @@ export function QuizWork() {
   const durationSeconds = assessmentResponse?.remaining_seconds ?? (assessment?.duration_minutes ? assessment.duration_minutes * 60 : null);
 
   useEffect(() => {
+    if (!assessment?.require_fullscreen) return;
     const shell = document.querySelector(".student-app");
     shell?.classList.add("es-quiz-fullscreen");
+    const sessionId = assessmentResponse?.exam_session?.id;
     const restoreShell = () => {
-      if (!document.fullscreenElement) shell?.classList.remove("es-quiz-fullscreen");
+      if (!document.fullscreenElement) {
+        shell?.classList.remove("es-quiz-fullscreen");
+        if (sessionId) void logStudentExamActivity(sessionId, "fullscreen_exit").catch(() => undefined);
+      }
     };
     document.addEventListener("fullscreenchange", restoreShell);
     return () => {
@@ -436,14 +431,38 @@ export function QuizWork() {
       shell?.classList.remove("es-quiz-fullscreen");
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     };
-  }, [subjectSlug, quizId]);
+  }, [assessment?.require_fullscreen, assessmentResponse?.exam_session?.id, subjectSlug, quizId]);
+
+  useEffect(() => {
+    const sessionId = assessmentResponse?.exam_session?.id;
+    if (!loaded || !sessionId) return;
+    const onVisibility = () => {
+      if (document.hidden) void logStudentExamActivity(sessionId, "tab_switch").catch(() => undefined);
+    };
+    const onBlur = () => {
+      void logStudentExamActivity(sessionId, "window_blur").catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [assessmentResponse?.exam_session?.id, loaded]);
 
   useEffect(() => {
     if (!assessment?.anti_copy_paste) return;
-    const preventClipboard = (event: ClipboardEvent) => event.preventDefault();
+    const sessionId = assessmentResponse?.exam_session?.id;
+    const preventClipboard = (event: ClipboardEvent) => {
+      event.preventDefault();
+      if (sessionId) void logStudentExamActivity(sessionId, "clipboard_blocked", event.type).catch(() => undefined);
+    };
     const preventClipboardShortcut = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
-      if ((event.ctrlKey || event.metaKey) && ["c", "x", "v"].includes(key)) event.preventDefault();
+      if ((event.ctrlKey || event.metaKey) && ["c", "x", "v"].includes(key)) {
+        event.preventDefault();
+        if (sessionId) void logStudentExamActivity(sessionId, "clipboard_shortcut_blocked", key).catch(() => undefined);
+      }
     };
     document.addEventListener("copy", preventClipboard);
     document.addEventListener("cut", preventClipboard);
@@ -455,7 +474,7 @@ export function QuizWork() {
       document.removeEventListener("paste", preventClipboard);
       document.removeEventListener("keydown", preventClipboardShortcut);
     };
-  }, [assessment?.anti_copy_paste]);
+  }, [assessment?.anti_copy_paste, assessmentResponse?.exam_session?.id]);
 
   useEffect(() => {
     if (!assessmentResponse) return;
@@ -494,8 +513,8 @@ export function QuizWork() {
   }, [assessmentResponse]);
 
   useEffect(() => {
-    if (!loaded || !assessment || !assessmentResponse?.can_attempt || Object.keys(answers).length === 0 || submitting.current) return;
-    const payload = toAssessmentAnswers(questions, answers);
+    if (!loaded || !assessment || !assessmentResponse?.can_attempt || (Object.keys(answers).length === 0 && Object.keys(textAnswers).length === 0) || submitting.current) return;
+    const payload = toAssessmentAnswers(questions, answers, textAnswers);
     if (JSON.stringify(payload) === JSON.stringify(lastSavedDraft.current)) return;
     if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
     draftTimer.current = window.setTimeout(() => {
@@ -514,7 +533,7 @@ export function QuizWork() {
     return () => {
       if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
     };
-  }, [answers, assessment, assessmentResponse?.can_attempt, loaded, questions]);
+  }, [answers, assessment, assessmentResponse?.can_attempt, loaded, questions, textAnswers]);
 
   useEffect(() => {
     if (!loaded || durationSeconds === null) return;
@@ -532,8 +551,11 @@ export function QuizWork() {
     setSubmitError("");
     try {
       await draftQueue.current;
-      const payload = timeExpired ? lastSavedDraft.current : toAssessmentAnswers(questions, answers);
-      const result = await submitStudentAssessment(assessment.id, payload);
+      const payload = timeExpired ? lastSavedDraft.current : toAssessmentAnswers(questions, answers, textAnswers);
+      if (assessmentResponse.exam_session) {
+        await logStudentExamActivity(assessmentResponse.exam_session.id, timeExpired ? "auto_submitted" : "submitted").catch(() => undefined);
+      }
+      const result = await submitStudentAssessment(assessment.id, payload, fileAnswers);
       const attempt: Attempt = {
         answers,
         submitted: true,
@@ -549,15 +571,12 @@ export function QuizWork() {
       saveQuizAttempt(subjectSlug, quizId, attempt);
       sessionStorage.removeItem(storageKey);
       sessionStorage.removeItem(`${storageKey}:shuffle-seed`);
-      if (assessmentResponse.exam_session) {
-        void logStudentExamActivity(assessmentResponse.exam_session.id, "submitted");
-      }
       router.push(`${b}/hasil`);
     } catch {
       setSubmitError("Jawaban belum dapat dikirim. Silakan coba lagi.");
       submitting.current = false;
     }
-  }, [assessment, assessmentResponse, answers, b, durationSeconds, questions, quizId, remaining, router, shuffleSeed, storageKey, subjectSlug]);
+  }, [assessment, assessmentResponse, answers, b, durationSeconds, fileAnswers, questions, quizId, remaining, router, shuffleSeed, storageKey, subjectSlug, textAnswers]);
 
   useEffect(() => {
     if (loaded && durationSeconds !== null && remaining === 0) void submit(true);
@@ -588,7 +607,12 @@ export function QuizWork() {
   if (!assessment) return <StudentEmpty title="Data asesmen tidak tersedia." />;
   const options = q.options.length ? q.options.map((option) => ({ text: option.option_text })) :
     q.type === "true_false" ? [{ text: "Benar" }, { text: "Salah" }] : [];
-  const answeredCount = Object.keys(answers).length;
+  const isQuestionAnswered = (question: (typeof questions)[number], idx: number) => {
+    if (question.type === "essay") return Boolean((textAnswers[question.id] ?? "").trim());
+    if (question.type === "file_upload") return Boolean(fileAnswers[question.id]);
+    return answers[idx] !== undefined;
+  };
+  const answeredCount = questions.filter((question, idx) => isQuestionAnswered(question, idx)).length;
   const unansweredCount = questions.length - answeredCount;
   const progressPercent = Math.round((answeredCount / questions.length) * 100);
   const timeText = durationSeconds === null ? "—" : [Math.floor(remaining / 3600), Math.floor((remaining % 3600) / 60), remaining % 60].map((value) => String(value).padStart(2, "0")).join(":");
@@ -597,7 +621,7 @@ export function QuizWork() {
       {/* Header */}
       <Card className="es-qw-heading">
         <div className="es-qw-heading-copy">
-          <span className="es-qw-subject">Asesmen</span>
+          <span className="es-qw-subject">{assessmentTypeLabel(assessment.assessment_type, assessment.is_exam)}</span>
           <h1>{assessment.title}</h1>
         </div>
 
@@ -607,9 +631,9 @@ export function QuizWork() {
           </span>
 
           <div>
-            <span>SISA WAKTU UJIAN</span>
+            <span>SISA WAKTU</span>
             <p>
-              <strong>{timeText}</strong> Menit
+              <strong>{timeText}</strong>
             </p>
           </div>
         </div>
@@ -663,7 +687,11 @@ export function QuizWork() {
             <p className="es-qw-question-text">{q.prompt}</p>
 
             <p className="es-qw-question-instruction">
-              Pilihlah satu opsi jawaban yang paling tepat:
+              {q.type === "essay"
+                ? "Tuliskan jawaban uraian Anda pada kolom berikut:"
+                : q.type === "file_upload"
+                  ? `Unggah berkas jawaban (${uploadExtensionsLabel("studentAssessment")}, maks. ${MAX_UPLOAD_FILE_SIZE_LABEL}):`
+                  : "Pilihlah satu opsi jawaban yang paling tepat:"}
             </p>
 
             <fieldset className="es-qw-options">
@@ -671,7 +699,40 @@ export function QuizWork() {
                 Pilih jawaban untuk soal {number + 1}
               </legend>
 
-              {options.length ? options.map((option, index) => (
+              {q.type === "essay" ? (
+                <textarea
+                  rows={5}
+                  aria-label={`Jawaban uraian soal ${number + 1}`}
+                  value={textAnswers[q.id] ?? ""}
+                  onChange={(event) => setTextAnswers((items) => ({ ...items, [q.id]: event.target.value }))}
+                  placeholder="Tuliskan jawaban Anda di sini..."
+                  style={{ width: "100%", padding: "12px", borderRadius: "10px", border: "1px solid var(--es-border, #d9e2ec)" }}
+                />
+              ) : q.type === "file_upload" ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                  <input
+                    type="file"
+                    aria-label={`Unggah berkas soal ${number + 1}`}
+                    accept={uploadAccept("studentAssessment")}
+                    onChange={(event) => {
+                      const picked = event.target.files?.[0];
+                      event.target.value = "";
+                      if (!picked) return;
+                      if (!isAllowedUploadExtension(picked.name, "studentAssessment") || picked.size > MAX_UPLOAD_FILE_SIZE_BYTES) {
+                        setSubmitError(`Gunakan ${uploadExtensionsLabel("studentAssessment")} maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`);
+                        return;
+                      }
+                      setSubmitError("");
+                      setFileAnswers((items) => ({ ...items, [q.id]: picked }));
+                    }}
+                  />
+                  {fileAnswers[q.id] && (
+                    <p className="es-small">
+                      Berkas terpilih: <strong>{fileAnswers[q.id].name}</strong> ({(fileAnswers[q.id].size / (1024 * 1024)).toFixed(2)} MB)
+                    </p>
+                  )}
+                </div>
+              ) : options.length ? options.map((option, index) => (
                 <label
                   className={`es-qw-option ${
                     answers[number] === index ? "is-selected" : ""
@@ -747,8 +808,8 @@ export function QuizWork() {
             </div>
 
             <div className="es-qw-number-grid">
-              {questions.map((_, index) => {
-                const isAnswered = answers[index] !== undefined;
+              {questions.map((question, index) => {
+                const isAnswered = isQuestionAnswered(question, index);
                 const isMarked = marked.includes(index);
                 const isCurrent = number === index;
 
@@ -917,18 +978,40 @@ export function QuizResult() {
   const params = useParams();
   const subjectSlug = typeof params.subject === "string" ? params.subject : String(params.subject?.[0] ?? "");
   const quizId = typeof params.quiz === "string" ? params.quiz : String(params.quiz?.[0] ?? "");
-  const loadAssessment = useCallback(() => getStudentAssessment(quizId), [quizId]);
-  const resource = useStudentResource(loadAssessment);
+  const loadResult = useCallback(async () => {
+    const [assessmentData, submissions] = await Promise.all([
+      getStudentAssessment(quizId).catch(() => null),
+      getStudentSubmissions().catch(() => [] as StudentSubmissionRow[]),
+    ]);
+    const numericId = Number(quizId);
+    const serverSubmission = submissions.find((s) => s.assessment_id === numericId) ?? null;
+    return { assessmentData, serverSubmission };
+  }, [quizId]);
+  const resource = useStudentResource(loadResult);
   const attempt = useQuizAttempt(subjectSlug, quizId);
   const [filter, setFilter] = useState("semua");
   const [page, setPage] = useState(1);
-  const questions = resource.status === "ready" ? resource.data.assessment.questions : [];
+
+  if (resource.status === "loading") return <StudentLoading title="Memuat hasil asesmen..." />;
+  if (resource.status === "error") return <StudentError resource={resource} />;
+  if (resource.status === "empty") return <StudentEmpty title="Asesmen tidak ditemukan." />;
+
+  const { assessmentData, serverSubmission } = resource.data;
+  const assessment = assessmentData?.assessment ?? null;
+  if (!attempt && !serverSubmission) {
+    return <StudentEmpty title="Hasil asesmen belum tersedia." description="Anda belum mengumpulkan asesmen ini." />;
+  }
+
+  const questions = assessment?.questions ?? [];
   const answers = attempt?.answers || {};
-  const answered = questions.filter((_, index) => answers[index] !== undefined).length;
-  const skipped = questions.length - answered;
-  const score = attempt?.serverScore ?? null;
-  const passingScore = attempt?.passingScore ?? (resource.status === "ready" ? resource.data.assessment.passing_score : null);
-  const passed = score !== null && passingScore !== null && score >= passingScore;
+  const score = serverSubmission?.score ?? attempt?.serverScore ?? null;
+  const passingScore = serverSubmission?.kktp ?? attempt?.passingScore ?? assessment?.passing_score ?? null;
+  const passed = serverSubmission?.is_passed ?? (score !== null && passingScore !== null && score >= passingScore);
+  const teacherName = serverSubmission?.teacher_name ?? null;
+  const feedback = serverSubmission?.feedback ?? null;
+  const submittedAtText = serverSubmission?.submitted_at || attempt?.submittedAt
+    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date((serverSubmission?.submitted_at || attempt?.submittedAt)!))
+    : "—";
   const durationText = attempt ? `${Math.floor(attempt.duration / 60)}m ${attempt.duration % 60}s` : "—";
   const orderedQuestions = attempt?.questionOrderIds?.length
     ? attempt.questionOrderIds.map(id => questions.find(question => question.id === id)).filter((question): question is (typeof questions)[number] => Boolean(question))
@@ -939,30 +1022,26 @@ export function QuizResult() {
   const currentPage = Math.min(page, totalPages);
   const visibleQuestions = filteredQuestions.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  if (resource.status === "loading") return <StudentLoading title="Memuat hasil asesmen..." />;
-  if (resource.status === "error") return <StudentError resource={resource} />;
-  if (resource.status === "empty") return <StudentEmpty title="Asesmen tidak ditemukan." />;
-  if (!attempt) return <StudentEmpty title="Hasil asesmen belum tersedia di perangkat ini." description="API backend belum menyediakan endpoint riwayat atau detail hasil untuk memulihkan pengiriman ini." />;
   return (
     <div className="es-qr">
       <Card className="es-qr-heading">
         <div className="es-qr-heading-copy">
           <h1>
-            <span>Hasil & Evaluasi:</span>
-            {resource.data.assessment.title}
+            <span>Hasil &amp; Evaluasi:</span>
+            {assessment?.title ?? serverSubmission?.assessment_title ?? "Asesmen"}
           </h1>
 
           <div className="es-qr-heading-meta">
             <p>
               <Solar name="clock-circle" />
-              <span>Waktu pengerjaan: {durationText}</span>
+              <span>Dikumpulkan: {submittedAtText}</span>
             </p>
 
             <p>
               <Solar name="user-rounded" />
               <span>
                 Guru Pengampu:{" "}
-                <strong>Informasi pengampu tidak tersedia dari API.</strong>
+                <strong>{teacherName ?? "—"}</strong>
               </span>
             </p>
           </div>
@@ -980,7 +1059,7 @@ export function QuizResult() {
 
       <Card className="es-qr-score-card">
         <div className="es-qr-section-top">
-          <h2>Ringkasan Nilai & Kelulusan</h2>
+          <h2>Ringkasan Nilai &amp; Kelulusan</h2>
 
           <button
             type="button"
@@ -1008,45 +1087,57 @@ export function QuizResult() {
             className={`es-qr-result-status ${
               score === null
                 ? "is-neutral"
-                : passed
+                : passingScore === null
                   ? "is-passed"
-                  : "is-failed"
+                  : passed
+                    ? "is-passed"
+                    : "is-failed"
             }`}
           >
             <Solar name="shield-check" />
 
             {score === null
               ? "MENUNGGU PENILAIAN"
-              : passed
-                ? "TUNTAS MELAMPAUI KKTP"
-                : "BELUM MENCAPAI KKTP"}
+              : passingScore === null
+                ? "SUDAH DINILAI"
+                : passed
+                  ? "TUNTAS MELAMPAUI KKTP"
+                  : "BELUM MENCAPAI KKTP"}
           </span>
         </div>
+
+        {feedback && (
+          <div style={{ marginTop: "14px", padding: "12px 14px", borderRadius: "10px", background: "var(--es-soft, #f8fafc)" }}>
+            <strong>Catatan Guru:</strong>
+            <p style={{ margin: "4px 0 0" }}>{feedback}</p>
+          </div>
+        )}
       </Card>
 
       <div className="es-qr-stats">
         {[
           {
-            label: "AKURASI JAWABAN",
-            value: "—",
-            suffix: `/ ${questions.length} Soal`,
+            label: "PERCOBAAN KE",
+            value: String(serverSubmission?.attempt_no ?? 1),
+            suffix: assessment ? `/ ${assessment.maximum_attempt >= 999 ? "Bebas" : assessment.maximum_attempt}` : undefined,
             icon: "check-circle",
             tone: "green",
-            hint: "Backend tidak menyediakan rincian benar dan salah per soal.",
+            hint: "Riwayat pengumpulan dari server",
           },
           {
             label: "WAKTU PENGERJAAN",
             value: durationText,
             icon: "clock-circle",
             tone: "blue",
-            hint: "Durasi pengerjaan dicatat oleh sesi browser ini.",
+            hint: attempt ? "Durasi pengerjaan pada sesi ini" : "Data durasi lokal tidak tersedia",
           },
           {
-            label: "RERATA KELAS",
-            value: "—",
-            icon: "users-group-rounded",
+            label: "STANDAR KKTP",
+            value: passingScore !== null ? String(passingScore) : "—",
+            suffix: passingScore !== null ? "/ 100" : undefined,
+            icon: "medal-star",
             tone: "sky",
-            hint: "Rerata kelas tidak tersedia dari API.",
+            hint: passingScore !== null ? "Ambang ketuntasan asesmen" : "Tidak ada ambang KKTP khusus",
           },
         ].map((item) => (
           <Card className="es-qr-stat" key={item.label}>
@@ -1072,130 +1163,123 @@ export function QuizResult() {
         ))}
       </div>
 
-      <Card className="es-qr-review-heading">
-        <div>
-          <h2>Ringkasan Pembahasan & Butir Soal Terpilih</h2>
-          <p>
-            Daftar telaah butir soal evaluasi formatif untuk
-            pemahaman konsep mandiri
-          </p>
-        </div>
+      {questions.length > 0 && (
+        <>
+          <Card className="es-qr-review-heading">
+            <div>
+              <h2>Ringkasan Pembahasan &amp; Butir Soal</h2>
+              <p>Daftar butir soal evaluasi</p>
+            </div>
 
-        <div
-          className="es-qr-filters"
-          role="group"
-          aria-label="Filter pembahasan soal"
-        >
-          {[
-            ["semua", "Semua Soal"],
-            ["benar", "Soal Benar"],
-            ["salah", "Soal Salah"],
-          ].map(([value, label]) => (
-            <button
-              type="button"
-              key={value}
-              className={filter === value ? "is-selected" : ""}
-              aria-pressed={filter === value}
-              disabled={value !== "semua"}
-              onClick={() => {
-                setFilter(value);
-                setPage(1);
-              }}
+            <div
+              className="es-qr-filters"
+              role="group"
+              aria-label="Filter pembahasan soal"
             >
-              {label}
-            </button>
-          ))}
-        </div>
-      </Card>
-
-      <div className="es-qr-review-list">
-        {visibleQuestions.map(({ question, index }) => {
-          const isSkipped = answers[index] === undefined;
-          return (
-            <Card className="es-qr-review-card" key={index}>
-              <div className="es-qr-review-top">
-                <div className="es-qr-review-number">
-                  <span>{index + 1}</span>
-                  <strong>Butir Soal No. {index + 1}</strong>
-                  <small>Bobot: {question.points} Poin</small>
-                </div>
-                <span className="es-qr-answer-status is-neutral">
-                  {isSkipped ? "BELUM DIJAWAB" : "HASIL PER SOAL TIDAK TERSEDIA DARI API"}
-                </span>
-              </div>
-              <p className="es-qr-question">{question.prompt}</p>
-              <div className="es-qr-options">
-                {(attempt?.optionOrderIds?.[String(question.id)]
-                  ? attempt.optionOrderIds[String(question.id)].map(id => question.options.find(option => option.id === id)).filter((option): option is (typeof question.options)[number] => Boolean(option))
-                  : question.options).map((option, optionIndex) => {
-                  const isSelected =
-                    attempt !== null &&
-                    answers[index] === optionIndex;
-
-                  return (
-                    <div
-                      className={`es-qr-option ${
-                        isSelected ? "is-selected" : ""
-                      }`}
-                      key={option.id}
-                    >
-                      <span className="es-qr-option-copy">
-                        <Solar
-                          name={
-                            isSelected ? "check-circle" : "minus-circle"
-                          }
-                        />
-
-                        <span>
-                          {String.fromCharCode(65 + optionIndex)}.{" "}
-                          {option.option_text}
-                        </span>
-                      </span>
-
-                    </div>
-                  );
-                })}
-              </div>
-              {resource.data.assessment.show_explanation_after_submission && question.explanation && <div className="es-qr-explanation"><strong>Pembahasan</strong><p>{question.explanation}</p></div>}
-            </Card>
-          );
-        })}
-
-        {!visibleQuestions.length && (
-          <Card className="es-qr-empty">
-            Tidak ada soal sesuai filter yang dipilih.
+              {[
+                ["semua", "Semua Soal"],
+              ].map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  className={filter === value ? "is-selected" : ""}
+                  aria-pressed={filter === value}
+                  onClick={() => {
+                    setFilter(value);
+                    setPage(1);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </Card>
-        )}
-      </div>
 
-      <Card className="es-qr-pagination">
-        <p>
-          Menampilkan {visibleQuestions.length} butir soal dari total{" "}
-          {filteredQuestions.length} butir soal
-        </p>
+          <div className="es-qr-review-list">
+            {visibleQuestions.map(({ question, index }) => {
+              const isSkipped = attempt ? answers[index] === undefined : false;
+              return (
+                <Card className="es-qr-review-card" key={question.id}>
+                  <div className="es-qr-review-top">
+                    <div className="es-qr-review-number">
+                      <span>{index + 1}</span>
+                      <strong>Butir Soal No. {index + 1}</strong>
+                      <small>Bobot: {question.points} Poin</small>
+                    </div>
+                    {attempt && (
+                      <span className="es-qr-answer-status is-neutral">
+                        {isSkipped ? "BELUM DIJAWAB" : "DIJAWAB"}
+                      </span>
+                    )}
+                  </div>
+                  <p className="es-qr-question">{question.prompt}</p>
+                  <div className="es-qr-options">
+                    {(attempt?.optionOrderIds?.[String(question.id)]
+                      ? attempt.optionOrderIds[String(question.id)].map(id => question.options.find(option => option.id === id)).filter((option): option is (typeof question.options)[number] => Boolean(option))
+                      : question.options).map((option, optionIndex) => {
+                      const isSelected =
+                        attempt !== null &&
+                        answers[index] === optionIndex;
 
-        <div>
-          <button
-            type="button"
-            disabled={currentPage === 1}
-            onClick={() => setPage(currentPage - 1)}
-          >
-            Sebelumnya
-          </button>
+                      return (
+                        <div
+                          className={`es-qr-option ${
+                            isSelected ? "is-selected" : ""
+                          }`}
+                          key={option.id}
+                        >
+                          <span className="es-qr-option-copy">
+                            <Solar
+                              name={
+                                isSelected ? "check-circle" : "minus-circle"
+                              }
+                            />
 
-          <span>
-            {currentPage} / {totalPages}
-          </span>
+                            <span>
+                              {String.fromCharCode(65 + optionIndex)}.{" "}
+                              {option.option_text}
+                            </span>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {assessment?.show_explanation_after_submission && question.explanation && <div className="es-qr-explanation"><strong>Pembahasan</strong><p>{question.explanation}</p></div>}
+                </Card>
+              );
+            })}
+          </div>
 
-          <button
-            type="button"
-            disabled={currentPage === totalPages}
-            onClick={() => setPage(currentPage + 1)}
-          >
-            Selanjutnya
-          </button>
-        </div>
-      </Card>
+          <Card className="es-qr-pagination">
+            <p>
+              Menampilkan {visibleQuestions.length} butir soal dari total{" "}
+              {filteredQuestions.length} butir soal
+            </p>
+
+            <div>
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                Sebelumnya
+              </button>
+
+              <span>
+                {currentPage} / {totalPages}
+              </span>
+
+              <button
+                type="button"
+                disabled={currentPage === totalPages}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                Selanjutnya
+              </button>
+            </div>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

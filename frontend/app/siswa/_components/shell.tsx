@@ -57,22 +57,15 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
               onClick={() => setNotifications(!notifications)}
             >
               <Solar name="bell" />
-              <span className="es-dot" />
             </button>
             {notifications && (
               <div className="es-dropdown">
                 <strong>Notifikasi</strong>
                 <Link
                   onClick={() => setNotifications(false)}
-                  href="/siswa/mata-pelajaran/informatika/tugas/1"
+                  href="/siswa/mata-pelajaran"
                 >
-                  Notifikasi siswa belum tersedia dari API.
-                </Link>
-                <Link
-                  onClick={() => setNotifications(false)}
-                  href="/siswa/mata-pelajaran/informatika/kuis/1"
-                >
-                  Informasi asesmen tersedia pada halaman mata pelajaran.
+                  Lihat tugas dan asesmen pada halaman Mata Pelajaran.
                 </Link>
               </div>
             )}
@@ -113,12 +106,14 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
               {path.includes("hasil")
                 ? "Hasil & Evaluasi"
                 : path.includes("kuis")
-                  ? "Kuis Formatif"
+                  ? "Kuis & Asesmen"
                   : path.includes("tugas")
                     ? "Detail Tugas"
                     : path.includes("materi/")
                       ? "Detail Materi"
-                      : "Informatika"}
+                      : decodeURIComponent(path.split("/")[3] || "Detail Mata Pelajaran")
+                          .replace(/-/g, " ")
+                          .replace(/\b\w/g, (ch) => ch.toUpperCase())}
             </span>
           </>
         )}

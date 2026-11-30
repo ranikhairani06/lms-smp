@@ -1,10 +1,11 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { BackendError, backendRequest, SESSION_COOKIE, sessionToken } from "@/lib/backend";
+import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES } from "@/lib/uploadLimits";
 
 type Context = { params: Promise<{ path: string[] }> };
 
-const endpointMethods: Array<{ pattern: RegExp; methods: string[] }> = [
+const endpointMethods: Array<{ pattern: RegExp; methods: string[]; optionalUpload?: boolean }> = [
   { pattern: /^dashboard$/, methods: ["GET"] },
   { pattern: /^courses$/, methods: ["GET"] },
   { pattern: /^courses\/\d+$/, methods: ["GET"] },
@@ -12,7 +13,11 @@ const endpointMethods: Array<{ pattern: RegExp; methods: string[] }> = [
   { pattern: /^materials\/\d+\/complete$/, methods: ["POST"] },
   { pattern: /^assessments\/\d+$/, methods: ["GET"] },
   { pattern: /^assessments\/\d+\/draft$/, methods: ["PUT"] },
-  { pattern: /^assessments\/\d+\/submit$/, methods: ["POST"] },
+  { pattern: /^assessments\/\d+\/submit$/, methods: ["POST"], optionalUpload: true },
+  { pattern: /^submissions$/, methods: ["GET"] },
+  { pattern: /^grades\/report$/, methods: ["GET"] },
+  { pattern: /^activities$/, methods: ["GET"] },
+  { pattern: /^academic-years$/, methods: ["GET"] },
   { pattern: /^exam-sessions\/\d+\/logs$/, methods: ["POST"] },
   { pattern: /^profile$/, methods: ["GET"] },
   { pattern: /^profile\/class$/, methods: ["PUT"] },
@@ -28,6 +33,9 @@ async function handle(request: NextRequest, context: Context) {
     return new NextResponse(null, { status: 405, headers: { Allow: route.methods.join(", ") } });
   }
 
+  const contentType = request.headers.get("content-type")?.toLowerCase() || "";
+  const isMultipart = Boolean(route.optionalUpload && request.method !== "GET" && contentType.startsWith("multipart/form-data"));
+
   if (request.method !== "GET") {
     const origin = request.headers.get("origin");
     let originAllowed = true;
@@ -42,7 +50,7 @@ async function handle(request: NextRequest, context: Context) {
     if (!originAllowed || request.headers.get("sec-fetch-site") === "cross-site") {
       return NextResponse.json({ message: "Asal permintaan tidak diizinkan." }, { status: 403 });
     }
-    if (!request.headers.get("content-type")?.includes("application/json")) {
+    if (!isMultipart && !contentType.includes("application/json")) {
       return NextResponse.json({ message: "Gunakan format JSON." }, { status: 415 });
     }
   }
@@ -50,7 +58,32 @@ async function handle(request: NextRequest, context: Context) {
   try {
     const token = await sessionToken();
     if (!token) throw new BackendError("Silakan login kembali.", 401);
-    const body = request.method === "GET" ? undefined : JSON.stringify(await request.json());
+    let body: BodyInit | undefined;
+    if (request.method !== "GET") {
+      if (isMultipart) {
+        const contentLength = Number(request.headers.get("content-length") || 0);
+        if (contentLength > MAX_UPLOAD_FILE_SIZE_BYTES + 256 * 1024) {
+          return NextResponse.json({ message: "Ukuran berkas melebihi batas unggahan." }, { status: 413 });
+        }
+        const formData = await request.formData();
+        for (const value of formData.values()) {
+          if (value instanceof File) {
+            if (value.size === 0) {
+              return NextResponse.json({ message: "Berkas tidak boleh kosong." }, { status: 422 });
+            }
+            if (!isAllowedUploadExtension(value.name, "studentAssessment")) {
+              return NextResponse.json({ message: "Format berkas tidak didukung." }, { status: 422 });
+            }
+            if (value.size > MAX_UPLOAD_FILE_SIZE_BYTES) {
+              return NextResponse.json({ message: "Ukuran berkas melebihi batas unggahan." }, { status: 413 });
+            }
+          }
+        }
+        body = formData;
+      } else {
+        body = JSON.stringify(await request.json());
+      }
+    }
     const query = request.nextUrl.search;
     const data = await backendRequest<unknown>(`student/${endpoint}${query}`, {
       method: request.method,
@@ -62,7 +95,7 @@ async function handle(request: NextRequest, context: Context) {
     if (error instanceof SyntaxError) return NextResponse.json({ message: "JSON tidak valid." }, { status: 400 });
     if (error instanceof BackendError) {
       if (error.status === 401) (await cookies()).delete(SESSION_COOKIE);
-      return NextResponse.json({ message: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ message: error.message, ...(error.errors ? { errors: error.errors } : {}) }, { status: error.status, headers: { "Cache-Control": "no-store" } });
     }
     return NextResponse.json({ message: "Permintaan siswa gagal diproses." }, { status: 500 });
   }
