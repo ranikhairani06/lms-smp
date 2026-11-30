@@ -4,7 +4,7 @@ import { subjects, type Subject } from "../_components/data";
 import { SubjectList, SubjectSummary, MaterialList, AssessmentList } from "../_components/subjects";
 import { MaterialEditor, AssessmentEditor } from "../_components/editors";
 import { Submissions, Grading, AssessmentAnalysis } from "../_components/assessment-results";
-import { ClassList, ClassDetail, Gradebook, StudentProgress } from "../_components/classes";
+import { ClassDetail, Gradebook, StudentProgress } from "../_components/classes";
 import { ResultsExport, Notifications, TeacherProfile } from "../_components/account-screens";
 
 function resolveSubject(id?: string): Subject | null {
@@ -33,7 +33,6 @@ export default async function TeacherRoute({ params, searchParams }: { params: P
   const routeKey = path.join("/");
   if (path.length === 1) {
     if (section === "mata-pelajaran") return <SubjectList />;
-    if (section === "kelas") return <ClassList />;
     if (section === "hasil-belajar") return <ResultsExport />;
     if (section === "notifikasi") return <Notifications />;
     if (section === "profil") return <TeacherProfile user={user} />;
@@ -42,6 +41,13 @@ export default async function TeacherRoute({ params, searchParams }: { params: P
     const subject = resolveSubject(id);
     if (!subject) notFound();
     if (path.length === 2) return <SubjectSummary key={routeKey} subject={subject} teacher={user.name} />;
+    if (area === "kelas") {
+      const group = resolveClassGroup(item);
+      if (!group) notFound();
+      if (path.length === 4) return <ClassDetail key={routeKey} subject={subject} group={group} teacher={user.name} />;
+      if (path.length === 5 && action === "nilai") return <Gradebook key={routeKey} subject={subject} group={group} />;
+      if (path.length === 5 && action === "progres") return <StudentProgress key={routeKey} subject={subject} group={group} />;
+    }
     if (area === "materi") {
       if (path.length === 3) return <MaterialList key={routeKey} subject={subject} />;
       if (item === "baru" && path.length === 4) return <MaterialEditor key={routeKey} subject={subject} />;
@@ -57,13 +63,6 @@ export default async function TeacherRoute({ params, searchParams }: { params: P
         if (action === "nilai" && path.length === 6 && /^\d+$/.test(studentId)) return <Grading key={routeKey} subject={subject} assessment={item} studentId={studentId} />;
       }
     }
-  }
-  if (section === "kelas") {
-    const group = resolveClassGroup(id);
-    if (!group) notFound();
-    if (path.length === 2) return <ClassDetail key={routeKey} group={group} teacher={user.name} />;
-    if (path.length === 3 && area === "nilai") return <Gradebook key={routeKey} group={group} />;
-    if (path.length === 3 && area === "progres") return <StudentProgress key={routeKey} group={group} />;
   }
   notFound();
 }

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
-import { subjectUrl, classUrl, exportCsv, mean, type Subject } from "./data";
+import { subjectUrl, subjectClassUrl, exportCsv, mean, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
@@ -16,7 +16,7 @@ export function SubjectList() {
   const allCourses = resource.data || [];
   const rows = allCourses.map(course => {
     const mapped = subjectFromCourse(course);
-    return { ...mapped, grade: gradeFromCourseOrSubject(course, mapped), lastUpdatedAt: course.last_updated_at ?? null };
+    return { ...mapped, course, grade: gradeFromCourseOrSubject(course, mapped), lastUpdatedAt: course.last_updated_at ?? null };
   }).filter(subject => `${subject.name} ${subject.code}`.toLowerCase().includes(search.toLowerCase()) && (!grade || String(subject.grade ?? "") === grade));
   const totalClassIds = new Set(allCourses.flatMap(course => courseClassRoomIds(course)));
   const totalStudents = allCourses.length ? allCourses.reduce((sum, course) => sum + (course.students_count ?? 0), 0) : null;
@@ -38,7 +38,10 @@ export function SubjectList() {
             <div className="tg-subject-title"><h3>{subject.name}</h3><p className="tg-small">{subject.description}</p></div>
           </div>
           <div className="tg-between tg-subject-classes">
-            <div className="tg-inline tg-small"><span>Rombel:</span>{subject.classes.length ? subject.classes.map(group => <Link className="tg-subject-group" key={group} href={classUrl(group)}><Badge>{group}</Badge></Link>) : <Badge tone="muted">—</Badge>}</div>
+            <div className="tg-inline tg-small"><span>Rombel:</span>{subject.classes.length ? subject.classes.map(group => {
+              const matchedCourseId = subject.course.course_classes?.find(item => normalizeClassLabel(item.class_room_name) === group)?.course_id ?? subject.course.id;
+              return <Link className="tg-subject-group" key={group} href={subjectClassUrl(String(matchedCourseId), group)}><Badge>{group}</Badge></Link>;
+            }) : <Badge tone="muted">—</Badge>}</div>
             <Badge>{subject.students ?? "—"} Siswa Total</Badge>
           </div>
           <Progress value={subject.progress} label="Progres Materi Semester" emptyLabel="—" />
@@ -270,7 +273,7 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
                   </div>
                   <div className="tg-inline">
                     {!isActive && <Action href={subjectUrl(String(item.course_id))} secondary>Pilih</Action>}
-                    {label && <Link className="tg-link" href={classUrl(label)}>Buka Kelas <Solar name="arrow-right" /></Link>}
+                    {label && <Link className="tg-link" href={subjectClassUrl(String(item.course_id), label)}>Buka Kelas <Solar name="arrow-right" /></Link>}
                   </div>
                 </div>
               );
@@ -280,7 +283,7 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
                   <strong>Kelas {label}</strong>
                   <p className="tg-small">{apiCourse?.students_count ?? "—"} Siswa</p>
                 </div>
-                <Link className="tg-link" href={classUrl(label)}>Buka Kelas <Solar name="arrow-right" /></Link>
+                <Link className="tg-link" href={subjectClassUrl(String(apiCourse?.id ?? subject.id), label)}>Buka Kelas <Solar name="arrow-right" /></Link>
               </div>
             ))}
           </div>
@@ -419,10 +422,14 @@ export function AssessmentList({ subject }: { subject: Subject }) {
   const selectedApiType = type ? assessmentTypeForUiLabel(type) || type : "";
   const rows = list.filter(item => item.title.toLowerCase().includes(search.toLowerCase()) && (!selectedApiType || item.type === selectedApiType) && (!status || item.status === status));
   const courseGroups = courseClassNames(courseState.course);
+  const activeClassLabel = courseSingleClassName(courseState.course) || courseGroups[0] || subject.classes[0];
+  const gradebookHref = activeClassLabel
+    ? `${subjectClassUrl(String(courseState.course?.id ?? subject.id), activeClassLabel)}/nilai`
+    : base;
   const deletingItem = deletingId ? list.find(item => item.routeId === deletingId) : undefined;
   const deletingIsTask = deletingItem?.assessment_type === "practice";
   return <div className="tg-assessment-list">
-    <Heading title="Tugas & Asesmen Pembelajaran" action={<div className="tg-actions tg-assessment-heading-actions"><Action href={subject.classes[0] ? classUrl(subject.classes[0]) + "/nilai" : "/guru/kelas"} secondary>Rekap Nilai</Action><Action href={`${base}/asesmen/baru?jenis=tugas`} secondary><Solar name="pen-new-square" />Buat Tugas Baru</Action><Action href={`${base}/asesmen/baru?jenis=kuis`}><Solar name="pen-new-square" />Buat Asesmen Baru</Action></div>} />
+    <Heading title="Tugas & Asesmen Pembelajaran" action={<div className="tg-actions tg-assessment-heading-actions"><Action href={gradebookHref} secondary>Rekap Nilai</Action><Action href={`${base}/asesmen/baru?jenis=tugas`} secondary><Solar name="pen-new-square" />Buat Tugas Baru</Action><Action href={`${base}/asesmen/baru?jenis=kuis`}><Solar name="pen-new-square" />Buat Asesmen Baru</Action></div>} />
     <SubjectTabs subject={subject} tab="/asesmen" />
     <CourseClassSwitcher course={courseState.course} tab="/asesmen" />
     <div className="tg-assessment-overview">

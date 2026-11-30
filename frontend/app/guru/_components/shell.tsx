@@ -11,14 +11,13 @@ import { apiRequest } from "@/lib/api";
 import { initials, type AuthUser } from "@/lib/auth-types";
 import { Solar } from "../../siswa/_components/icon";
 import { Dialog } from "./ui";
-import { subjects, subjectUrl, classUrl } from "./data";
-import { courseForSubject, type TeacherCourse, type TeacherSubmission } from "./teacher-api";
+import { subjects, subjectUrl, subjectClassUrl } from "./data";
+import { courseAllIds, courseForSubject, type TeacherCourse, type TeacherSubmission } from "./teacher-api";
 import { useTeacherResource } from "./useTeacherApi";
 
 const menu = [
   { label: "Dashboard", href: "/guru", icon: "home-2" },
   { label: "Mata Pelajaran", href: "/guru/mata-pelajaran", icon: "book-2" },
-  { label: "Kelas Diampu", href: "/guru/kelas", icon: "users-group-rounded" },
   { label: "Hasil Pembelajaran", href: "/guru/hasil-belajar", icon: "chart-square" },
   { label: "Profil", href: "/guru/profil", icon: "user-circle" },
 ];
@@ -60,26 +59,31 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
   const subjectIdPart = parts[1] === "mata-pelajaran" ? parts[2] : undefined;
   const legacySubject = subjectIdPart ? subjects.find(item => item.id === subjectIdPart) : undefined;
   const dynamicCourse = subjectIdPart && /^\d+$/.test(subjectIdPart)
-    ? (notificationCourses.data || []).find(course => String(course.id) === subjectIdPart)
+    ? (notificationCourses.data || []).find(course => String(course.id) === subjectIdPart || courseAllIds(course).includes(Number(subjectIdPart)))
     : legacySubject
       ? courseForSubject(notificationCourses.data || [], legacySubject)
       : undefined;
   if (subjectIdPart && (legacySubject || /^\d+$/.test(subjectIdPart))) {
     const base = subjectUrl(subjectIdPart);
     crumbs.push({ label: dynamicCourse?.name || legacySubject?.name || "—", href: base });
-    const newAssessmentRoute = parts[3] === "asesmen" && parts[4] === "baru";
-    const isTaskForm = searchParams.get("jenis") === "tugas";
-    const manualGradingRoute = parts[3] === "asesmen" && parts[5] === "nilai" && Boolean(parts[6]);
-    if (parts[3] && !newAssessmentRoute && !manualGradingRoute) crumbs.push({ label: parts[3] === "materi" ? "Daftar Materi" : "Daftar Tugas & Asesmen", href: `${base}/${parts[3]}` });
-    if (manualGradingRoute) {
-      const assessmentTitle = notificationSubmissions.data?.find(item => String(item.assessment?.id) === parts[4])?.assessment?.title;
-      crumbs.push({ label: assessmentTitle || "—", href: `${base}/asesmen/${parts[4]}/pengumpulan` });
+    if (parts[3] === "kelas" && parts[4]) {
+      let decodedGroup = parts[4];
+      try { decodedGroup = decodeURIComponent(parts[4]); } catch { /* ignore */ }
+      const groupLabel = decodedGroup.trim().toUpperCase();
+      crumbs.push({ label: `Kelas ${groupLabel}`, href: subjectClassUrl(subjectIdPart, groupLabel) });
+      if (parts[5]) crumbs.push({ label: parts[5] === "nilai" ? "Buku Nilai" : "Progres Siswa", href: path });
+    } else {
+      const newAssessmentRoute = parts[3] === "asesmen" && parts[4] === "baru";
+      const isTaskForm = searchParams.get("jenis") === "tugas";
+      const manualGradingRoute = parts[3] === "asesmen" && parts[5] === "nilai" && Boolean(parts[6]);
+      if (parts[3] && !newAssessmentRoute && !manualGradingRoute) crumbs.push({ label: parts[3] === "materi" ? "Daftar Materi" : "Daftar Tugas & Asesmen", href: `${base}/${parts[3]}` });
+      if (manualGradingRoute) {
+        const assessmentTitle = notificationSubmissions.data?.find(item => String(item.assessment?.id) === parts[4])?.assessment?.title;
+        crumbs.push({ label: assessmentTitle || "—", href: `${base}/asesmen/${parts[4]}/pengumpulan` });
+      }
+      if (parts[4] && !manualGradingRoute) crumbs.push({ label: newAssessmentRoute ? (isTaskForm ? "Tambah Tugas" : "Tambah Asesmen") : parts[4] === "baru" ? "Tambah Baru" : parts[3] === "materi" ? "Edit Materi" : parts[5] === "edit" ? (isTaskForm ? "Edit Tugas" : "Edit Asesmen") : parts[5] === "pengumpulan" ? "Pengumpulan" : parts[5] === "analisis" ? "Analisis Hasil" : "Penilaian", href: path });
+      if (manualGradingRoute) crumbs.push({ label: "Nilai Asesmen Manual", href: path });
     }
-    if (parts[4] && !manualGradingRoute) crumbs.push({ label: newAssessmentRoute ? (isTaskForm ? "Tambah Tugas" : "Tambah Asesmen") : parts[4] === "baru" ? "Tambah Baru" : parts[3] === "materi" ? "Edit Materi" : parts[5] === "edit" ? (isTaskForm ? "Edit Tugas" : "Edit Asesmen") : parts[5] === "pengumpulan" ? "Pengumpulan" : parts[5] === "analisis" ? "Analisis Hasil" : "Penilaian", href: path });
-    if (manualGradingRoute) crumbs.push({ label: "Nilai Asesmen Manual", href: path });
-  } else if (parts[1] === "kelas" && parts[2]) {
-    crumbs.push({ label: `Kelas ${parts[2].toUpperCase()}`, href: classUrl(parts[2]) });
-    if (parts[3]) crumbs.push({ label: parts[3] === "nilai" ? "Buku Nilai" : "Progres Siswa", href: path });
   }
 
   const navigation: AppNavigationItem[] = menu.map(item => ({
@@ -89,7 +93,7 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
   }));
   const mobileNavigation: AppNavigationItem[] = navigation.map((item) => ({
     ...item,
-    label: item.label === "Hasil Pembelajaran" ? "Hasil" : item.label === "Mata Pelajaran" ? "Mapel" : item.label === "Kelas Diampu" ? "Kelas" : item.label,
+    label: item.label === "Hasil Pembelajaran" ? "Hasil" : item.label === "Mata Pelajaran" ? "Mapel" : item.label,
   }));
 
   return <>

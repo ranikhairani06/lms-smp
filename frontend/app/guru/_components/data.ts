@@ -24,7 +24,7 @@ export const materials = [
 export const classGroups = ["8A", "8B", "8C", "7A", "7B", "9A", "9B", "7C"];
 export const taskTitle = "Tugas 01: Analisis Topologi Jaringan Komputer & Skema LAN";
 export const subjectUrl = (id = "informatika-8") => `/guru/mata-pelajaran/${id}`;
-export const classUrl = (id = "8A") => `/guru/kelas/${id.toLowerCase()}`;
+export const subjectClassUrl = (subjectId: string, group = "8A") => `/guru/mata-pelajaran/${subjectId}/kelas/${encodeURIComponent(group.toLowerCase())}`;
 export const mean = (values: number[]) => values.reduce((sum, score) => sum + score, 0) / values.length;
 export const finalScore = (scores: number[]) => mean(scores.slice(0, 4)) * .6 + scores[4] * .4;
 export function exportCsv(name: string, rows: (string | number)[][]) {
