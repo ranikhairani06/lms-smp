@@ -1,17 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Solar } from "./icon";
 import {
-  Attachment,
   AssessmentInstructions,
   Badge,
   ButtonLink,
   Card,
-  Heading,
-  Progress,
-  Stats,
 } from "./ui";
 import { StudentEmpty, StudentError, StudentLoading } from "./api-state";
 import { ApiError } from "@/lib/api";
@@ -24,19 +20,30 @@ import {
   getStudentAcademicYears,
   getStudentActivities,
   getStudentAssessment,
-  getStudentCourse,
   getStudentCourseBySlug,
   getStudentCourses,
   getStudentDashboard,
   getStudentGradeReport,
   getStudentSubmissions,
   studentCourseSlug,
+  studentMaterialFileUrl,
   submitStudentAssessment,
   type StudentCourse,
   type StudentCourseDetail,
   type StudentSubmissionRow,
 } from "@/lib/student-api";
 const base = "/siswa/mata-pelajaran";
+
+function formatAcademicPeriodLabel(
+  yearName?: string | null,
+  semesterName?: string | null,
+  fallback = "Tahun Ajaran Aktif",
+) {
+  const parts: string[] = [];
+  if (semesterName) parts.push(`Semester ${semesterName}`);
+  if (yearName) parts.push(`Tahun Ajaran ${yearName}`);
+  return parts.length > 0 ? parts.join(" · ") : fallback;
+}
 
 function formatShortDate(value?: string | null) {
   if (!value) return "—";
@@ -66,16 +73,23 @@ function assessmentHref(courseSlug: string, assessment: { id: number; assessment
     : `${base}/${courseSlug}/kuis/${assessment.id}`;
 }
 
-function courseProgressPercent(course?: StudentCourseDetail | null): number {
+function courseProgressPercent(course?: StudentCourse | StudentCourseDetail | null): number {
   if (!course) return 0;
   if (typeof course.progress_percent === "number" && Number.isFinite(course.progress_percent)) {
     return Math.round(course.progress_percent);
   }
-  const allMaterials = course.sections.flatMap((section) => section.materials);
-  if (allMaterials.length === 0) return 0;
-  const completedIds = new Set(course.completed_material_ids ?? []);
-  const doneCount = allMaterials.filter((material) => material.is_completed || completedIds.has(material.id)).length;
-  return Math.round((doneCount / allMaterials.length) * 100);
+  if (typeof course.materials_count === "number" && course.materials_count > 0) {
+    const done = typeof course.completed_materials_count === "number" ? course.completed_materials_count : 0;
+    return Math.round((done / course.materials_count) * 100);
+  }
+  if (course.sections && course.sections.length > 0) {
+    const allMaterials = course.sections.flatMap((section) => section.materials);
+    if (allMaterials.length === 0) return 0;
+    const completedIds = new Set("completed_material_ids" in course ? (course.completed_material_ids ?? []) : []);
+    const doneCount = allMaterials.filter((material) => material.is_completed || completedIds.has(material.id)).length;
+    return Math.round((doneCount / allMaterials.length) * 100);
+  }
+  return 0;
 }
 
 function latestSubmissionMap(submissions: StudentSubmissionRow[]) {
@@ -89,22 +103,15 @@ function latestSubmissionMap(submissions: StudentSubmissionRow[]) {
 }
 
 async function loadDashboardPage() {
-  const [dashboard, user, submissions, gradeReport, academicYears] = await Promise.all([
+  const [dashboard, user, submissions, gradeReport, academicYears, materialActivities] = await Promise.all([
     getStudentDashboard(),
     getCurrentStudentUser(),
     getStudentSubmissions().catch(() => [] as StudentSubmissionRow[]),
     getStudentGradeReport().catch(() => null),
     getStudentAcademicYears().catch(() => null),
+    getStudentActivities("material").catch(() => []),
   ]);
-  const courseDetails = await Promise.all(dashboard.courses.map(async (course) => {
-    try {
-      return await getStudentCourse(course.id);
-    } catch {
-      return null;
-    }
-  }));
-  const loadedCourses = courseDetails.filter((course): course is StudentCourseDetail => course !== null);
-  return { dashboard, user, loadedCourses, submissions, gradeReport, academicYears };
+  return { dashboard, user, submissions, gradeReport, academicYears, materialActivities };
 }
 
 async function loadStudentCourses() {
@@ -114,18 +121,7 @@ async function loadStudentCourses() {
     getStudentGradeReport().catch(() => null),
     getStudentAcademicYears().catch(() => null),
   ]);
-  const courseDetails = await Promise.all(coursesRes.data.map(async (course) => {
-    try {
-      return await getStudentCourse(course.id);
-    } catch {
-      return null;
-    }
-  }));
-  const detailById = new Map<number, StudentCourseDetail>();
-  courseDetails.forEach((detail) => {
-    if (detail) detailById.set(detail.id, detail);
-  });
-  return { ...coursesRes, detailById, submissions, gradeReport, academicYears };
+  return { ...coursesRes, submissions, gradeReport, academicYears };
 }
 
 async function loadStudentProfilePage() {
@@ -139,19 +135,19 @@ async function loadStudentProfilePage() {
 
 function SubjectCard({
   subject,
-  detail,
-  pendingAssessments,
-  totalAssessments,
+  submissionCount,
   teacherName,
 }: {
   subject: StudentCourse;
-  detail?: StudentCourseDetail;
-  pendingAssessments: number;
-  totalAssessments: number;
+  submissionCount: number;
   teacherName?: string | null;
 }) {
   const slug = studentCourseSlug(subject.name);
-  const progress = detail ? courseProgressPercent(detail) : null;
+  const progress = courseProgressPercent(subject);
+  const materialsCount = subject.materials_count ?? 0;
+  const completedCount = subject.completed_materials_count ?? 0;
+  const displayTeacher = subject.teacher?.user?.name ?? teacherName ?? "Guru belum ditetapkan";
+  const displayClassRoom = subject.class_room?.name ?? `Kelas ${subject.target_grade}`;
 
   return (
     <Card className="es-mapel-card">
@@ -160,30 +156,30 @@ function SubjectCard({
       <div className="es-mapel-info">
         <p>
           <Solar name="user-rounded" />
-          <span>{teacherName || `Kelas ${subject.target_grade}`}</span>
+          <span>{displayTeacher}</span>
         </p>
 
         <p>
           <Solar name="book" />
-          <span>{detail ? `${detail.sections.flatMap((s) => s.materials).length} Modul Materi` : `Jenjang Kelas ${subject.target_grade}`}</span>
+          <span>{`${displayClassRoom} · ${materialsCount} Modul Materi`}</span>
         </p>
       </div>
 
       <div className="es-mapel-progress">
         <div className="es-mapel-progress-label">
           <span>Progres Belajar</span>
-          <strong>{progress !== null ? `${progress}%` : "—"}</strong>
+          <strong>{`${progress}%`}</strong>
         </div>
 
         <div
           className="es-mapel-progress-track"
           role="progressbar"
           aria-label={`Progres belajar ${subject.name}`}
-          aria-valuenow={progress ?? 0}
+          aria-valuenow={progress}
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <div style={{ width: `${progress ?? 0}%` }} />
+          <div style={{ width: `${progress}%` }} />
         </div>
       </div>
 
@@ -191,13 +187,13 @@ function SubjectCard({
         <Solar name="document-add" />
 
         <div>
-          <span>STATUS ASESMEN</span>
+          <span>RINGKASAN AKTIVITAS</span>
           <p>
-            {totalAssessments === 0
-              ? "Belum ada tugas atau asesmen"
-              : pendingAssessments > 0
-                ? `${pendingAssessments} dari ${totalAssessments} tugas/asesmen belum dikumpulkan`
-                : `Seluruh ${totalAssessments} tugas/asesmen sudah dikumpulkan`}
+            {materialsCount > 0
+              ? `${completedCount} dari ${materialsCount} modul selesai · ${submissionCount} pengumpulan asesmen`
+              : submissionCount > 0
+                ? `${submissionCount} tugas/asesmen telah dikumpulkan`
+                : "Buka mata pelajaran untuk melihat materi & asesmen"}
           </p>
         </div>
       </div>
@@ -217,55 +213,32 @@ export function Dashboard() {
   if (resource.status === "loading") return <StudentLoading title="Memuat dashboard siswa..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Dashboard siswa belum memiliki data." />;
-  const { dashboard, user, loadedCourses, submissions, gradeReport, academicYears } = resource.data;
+  const { dashboard, user, submissions, gradeReport, academicYears, materialActivities } = resource.data;
   const className = dashboard.student.class_room?.name ?? "Belum ditetapkan";
   const eligibleCourses = dashboard.expected_grade === null ? [] : dashboard.courses.filter((course) => course.target_grade <= dashboard.expected_grade!);
-  const detailById = new Map(loadedCourses.map((course) => [course.id, course]));
-  const subMap = latestSubmissionMap(submissions);
 
-  const dashboardAssessments = loadedCourses.flatMap((course) => course.sections.flatMap((section) => section.assessments.map((assessment) => ({
-    ...assessment,
-    courseName: course.name,
-    sectionTitle: section.title,
-    courseSlug: studentCourseSlug(course.name),
-  }))));
-  const dashboardMaterials = loadedCourses.flatMap((course) => {
-    const completedIds = new Set(course.completed_material_ids ?? []);
-    return course.sections.flatMap((section) => section.materials.map((material) => ({
-      ...material,
-      isCompleted: Boolean(material.is_completed || completedIds.has(material.id)),
-      courseName: course.name,
-      courseSlug: studentCourseSlug(course.name),
-    })));
-  });
-
-  const totalMaterials = dashboardMaterials.length;
-  const completedMaterials = dashboardMaterials.filter((m) => m.isCompleted).length;
+  const totalMaterials = eligibleCourses.reduce((sum, course) => sum + (course.materials_count ?? 0), 0);
+  const completedMaterials = eligibleCourses.reduce((sum, course) => sum + (course.completed_materials_count ?? 0), 0);
   const remainingMaterials = Math.max(0, totalMaterials - completedMaterials);
   const overallProgress = totalMaterials > 0 ? Math.round((completedMaterials / totalMaterials) * 100) : 0;
 
   const submittedAssessmentIds = new Set(submissions.map((s) => s.assessment_id).filter((id): id is number => id !== null));
   const completedTasks = gradeReport?.summary.passed_count ?? submittedAssessmentIds.size;
-  const ongoingTasks = dashboardAssessments.filter((a) => !submittedAssessmentIds.has(a.id)).length;
+  const pendingGradeCount = submissions.filter((s) => s.score === null).length;
   const overallAverage = gradeReport?.summary.overall_average;
 
-  const sortedLatestMaterials = [...dashboardMaterials].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "") || b.id - a.id);
-  const latestMaterial = sortedLatestMaterials[0];
+  const latestMaterialActivity = materialActivities[0] ?? null;
+  const latestMaterialCourseName = latestMaterialActivity?.description
+    || eligibleCourses.find((c) => c.id === latestMaterialActivity?.course_id)?.name
+    || "Mata Pelajaran";
+  const latestMaterialCourseSlug = studentCourseSlug(latestMaterialCourseName);
 
-  const upcomingExam = [...dashboardAssessments]
-    .filter((a) => a.is_exam || a.assessment_type === "midterm" || a.assessment_type === "final" || a.assessment_type === "daily_exam")
-    .filter((a) => !submittedAssessmentIds.has(a.id))
-    .sort((a, b) => (a.end_at || "9999").localeCompare(b.end_at || "9999"))[0];
+  const recentSubmissions = [...submissions]
+    .sort((a, b) => (b.submitted_at || "").localeCompare(a.submitted_at || ""))
+    .slice(0, 2);
 
-  const activeAssessments = [...dashboardAssessments]
-    .sort((a, b) => {
-      const aDone = submittedAssessmentIds.has(a.id) ? 1 : 0;
-      const bDone = submittedAssessmentIds.has(b.id) ? 1 : 0;
-      if (aDone !== bDone) return aDone - bDone;
-      return (a.end_at || "9999").localeCompare(b.end_at || "9999");
-    });
-
-  const activeYearLabel = academicYears?.active_year?.name ? `Tahun Ajaran ${academicYears.active_year.name}` : "Progres Belajar Aktif";
+  const activeSemesterName = dashboard.active_semester?.name ?? academicYears?.active_semester?.name ?? null;
+  const activePeriodLabel = formatAcademicPeriodLabel(academicYears?.active_year?.name, activeSemesterName, "Progres Belajar Aktif");
 
   return (
     <div className="es-dashboard">
@@ -299,33 +272,33 @@ export function Dashboard() {
 </Card>
      <div className="es-hero es-exam-banner">
         <div className="es-exam-date">
-          <span>{dashboard.class_update_required ? "KELAS" : upcomingExam ? assessmentLabel(upcomingExam.assessment_type, upcomingExam.is_exam) : "ASESMEN"}</span>
-          <strong>{dashboard.class_update_required ? "Perbarui" : upcomingExam?.end_at ? formatShortDate(upcomingExam.end_at) : "—"}</strong>
-          <small>{dashboard.class_update_required ? "Rombel perlu dipilih" : upcomingExam ? upcomingExam.courseName : "Belum ada ujian terjadwal"}</small>
+          <span>{dashboard.class_update_required ? "KELAS" : "PERIODE"}</span>
+          <strong>{dashboard.class_update_required ? "Perbarui" : activeSemesterName ? `Semester ${activeSemesterName}` : "Aktif"}</strong>
+          <small>{dashboard.class_update_required ? "Rombel perlu dipilih" : academicYears?.active_year?.name ? `TA ${academicYears.active_year.name}` : "Portal Belajar Siswa"}</small>
         </div>
 
         <div className="es-exam-copy">
-          <h2>{dashboard.class_update_required ? "Data kelas perlu diperbarui" : upcomingExam ? upcomingExam.title : "Tidak ada ujian mendesak saat ini"}</h2>
+          <h2>{dashboard.class_update_required ? "Data kelas perlu diperbarui" : `${eligibleCourses.length} Mata Pelajaran Aktif`}</h2>
           <p>
             {dashboard.class_update_required
               ? "Kelas yang ditetapkan berbeda dari tingkat kelas yang diharapkan. Perbarui rombongan belajar Anda di halaman Profil."
-              : upcomingExam
-                ? `Batas waktu: ${formatDateTime(upcomingExam.end_at)} · ${upcomingExam.sectionTitle}`
+              : totalMaterials > 0
+                ? `${completedMaterials} dari ${totalMaterials} modul materi telah diselesaikan (${overallProgress}%). Lanjutkan pembelajaran pada daftar mata pelajaran.`
                 : "Pantau daftar mata pelajaran untuk melihat materi dan tugas terbaru."}
           </p>
         </div>
 
         <ButtonLink
-          href={dashboard.class_update_required ? "/siswa/profil" : upcomingExam ? assessmentHref(upcomingExam.courseSlug, upcomingExam) : "/siswa/mata-pelajaran"}
+          href={dashboard.class_update_required ? "/siswa/profil" : "/siswa/mata-pelajaran"}
           variant="secondary"
           className="es-exam-button"
         >
-          {dashboard.class_update_required ? "Perbarui Kelas" : upcomingExam ? "Buka Asesmen" : "Lihat Mata Pelajaran"}
+          {dashboard.class_update_required ? "Perbarui Kelas" : "Lihat Mata Pelajaran"}
         </ButtonLink>
       </div>
      <Card
         className="es-semester-progress"
-        title={`Progres Belajar — ${activeYearLabel}`}
+        title={`Progres Belajar — ${activePeriodLabel}`}
         subtitle="Pantau pencapaian penyelesaian modul dan hasil asesmen Anda"
       >
         <div
@@ -354,13 +327,13 @@ export function Dashboard() {
           {[
             {
               value: String(completedTasks),
-              label: "Tugas Tuntas",
+              label: "Asesmen Tuntas",
               icon: "medal-ribbons-star",
               tone: "green",
             },
             {
-              value: String(ongoingTasks),
-              label: "Tugas Berjalan",
+              value: String(pendingGradeCount),
+              label: "Menunggu Nilai",
               icon: "clipboard-text",
               tone: "amber",
             },
@@ -372,7 +345,7 @@ export function Dashboard() {
             },
             {
               value: String(remainingMaterials),
-              label: "Modul Berjalan",
+              label: "Modul Tersisa",
               icon: "refresh",
               tone: "blue",
             },
@@ -417,10 +390,11 @@ export function Dashboard() {
             <div className="es-current-subjects-list">
               {eligibleCourses.slice(0, 2).map((course) => {
                 const slug = studentCourseSlug(course.name);
-                const detail = detailById.get(course.id);
-                const completedIds = new Set(detail?.completed_material_ids ?? []);
-                const courseMats = detail?.sections.flatMap((s) => s.materials) ?? [];
-                const nextMaterial = courseMats.find((m) => !(m.is_completed || completedIds.has(m.id))) ?? courseMats[0];
+                const courseProgress = courseProgressPercent(course);
+                const courseMaterialsCount = course.materials_count ?? 0;
+                const courseCompletedCount = course.completed_materials_count ?? 0;
+                const courseTeacher = course.teacher?.user?.name;
+                const courseClassRoom = course.class_room?.name ?? `Kelas ${dashboard.expected_grade ?? course.target_grade}`;
                 const icon = /ipa|sains|alam/i.test(course.name) ? "dna" : /matematika/i.test(course.name) ? "calculator" : "book-bookmark";
                 return <article className="es-current-subject" key={course.id}>
                 <div className="es-current-subject-label">
@@ -428,23 +402,24 @@ export function Dashboard() {
                     <Solar name={icon} />
                   </span>
                   <span className="es-current-subject-badge">
-                    {course.name}
+                    {courseClassRoom}
                   </span>
                 </div>
 
                 <div className="es-current-subject-copy">
-                  <h3>{course.name} Kelas {dashboard.expected_grade ?? course.target_grade}</h3>
+                  <h3>{course.name}</h3>
+                  {courseTeacher && <p>{courseTeacher}</p>}
                 </div>
 
                 <div className="es-current-subject-next">
                   <Solar name="arrow-right" />
                   <p>
-                    Selanjutnya: <strong>{nextMaterial ? nextMaterial.title : "Belum ada modul materi."}</strong>
+                    Progres: <strong>{courseMaterialsCount > 0 ? `${courseCompletedCount} dari ${courseMaterialsCount} modul (${courseProgress}%)` : "Belum ada modul materi."}</strong>
                   </p>
                 </div>
 
                 <ButtonLink
-                  href={nextMaterial ? `${base}/${slug}/materi/${nextMaterial.id}` : `${base}/${slug}`}
+                  href={`${base}/${slug}`}
                   className="es-current-subject-button"
                 >
                   Buka Modul {course.name}
@@ -455,8 +430,8 @@ export function Dashboard() {
             </div>
           </Card>
           <Card
-            title="Materi Baru Ditambahkan"
-            subtitle="Bahan ajar dan modul terbaru dari guru mata pelajaran"
+            title="Aktivitas Materi Terbaru"
+            subtitle="Modul terakhir yang Anda selesaikan"
             className="es-new-material"
           >
             <div className="es-new-material-row">
@@ -465,12 +440,12 @@ export function Dashboard() {
               </span>
 
               <div className="es-new-material-copy">
-                <h3>{latestMaterial?.title ?? "Belum ada materi terbaru"}</h3>
-                <p>{latestMaterial ? `${latestMaterial.type.toUpperCase()} · ${latestMaterial.courseName}` : "Buka mata pelajaran untuk melihat materi."}</p>
+                <h3>{latestMaterialActivity ? latestMaterialActivity.title.replace(/^Menyelesaikan materi:\s*/i, "") : "Belum ada aktivitas materi terbaru"}</h3>
+                <p>{latestMaterialActivity ? `${latestMaterialCourseName} · ${formatShortDate(latestMaterialActivity.occurred_at)}` : "Buka mata pelajaran untuk mulai mempelajari materi."}</p>
               </div>
 
               <ButtonLink
-                href={latestMaterial ? `${base}/${latestMaterial.courseSlug}/materi/${latestMaterial.id}` : "/siswa/mata-pelajaran"}
+                href={latestMaterialActivity?.material_id ? `${base}/${latestMaterialCourseSlug}/materi/${latestMaterialActivity.material_id}` : "/siswa/mata-pelajaran"}
                 variant="outline"
                 className="es-open-module"
               >
@@ -481,50 +456,55 @@ export function Dashboard() {
         </div>
         <div className="es-stack">
           <Card
-            title="Asesmen & Tugas Aktif"
+            title="Pengumpulan Asesmen Terbaru"
             className="es-active-assessments"
             action={
               <span className="es-assessments-count">
-                {dashboardAssessments.length} ASESMEN TERSEDIA
+                {submissions.length} PENGUMPULAN
               </span>
             }
           >
             <div className="es-assessments-list">
-              {activeAssessments.slice(0, 2).map((item) => {
-                const isTask = item.assessment_type === "practice" && !item.is_exam;
-                const submitted = subMap.get(item.id);
+              {recentSubmissions.map((sub) => {
+                const isTask = sub.assessment_type === "practice";
+                const courseSlug = sub.course_name ? studentCourseSlug(sub.course_name) : String(sub.course_id ?? "");
+                const href = sub.assessment_id && courseSlug
+                  ? (isTask ? `${base}/${courseSlug}/tugas/${sub.assessment_id}` : `${base}/${courseSlug}/kuis/${sub.assessment_id}/hasil?submission=${sub.submission_id}`)
+                  : "/siswa/mata-pelajaran";
                 return (
-                  <article className="es-assessment-item" key={item.id}>
+                  <article className="es-assessment-item" key={sub.submission_id}>
                     <div className="es-assessment-type-row">
                       <span className={`es-assessment-type ${isTask ? "es-assessment-type-task" : "es-assessment-type-quiz"}`}>
-                        {assessmentLabel(item.assessment_type, item.is_exam)}
+                        {assessmentLabel(sub.assessment_type, !isTask)}
                       </span>
-                      {submitted && <Badge tone="success">Sudah Dikumpulkan</Badge>}
+                      <Badge tone={typeof sub.score === "number" ? "success" : "neutral"}>
+                        {typeof sub.score === "number" ? `Skor ${sub.score}` : "Menunggu Nilai"}
+                      </Badge>
                     </div>
 
                     <div className="es-assessment-copy">
-                      <h3>{item.title}</h3>
-                      <p>{`${item.courseName} · ${item.sectionTitle}`}</p>
+                      <h3>{sub.assessment_title ?? "Asesmen"}</h3>
+                      <p>{sub.course_name ?? sub.subject_name ?? "Mata Pelajaran"}</p>
                     </div>
 
                     <div className="es-assessment-footer">
-                      <span className={`es-assessment-deadline ${!submitted ? "es-assessment-urgent" : ""}`}>
-                        <Solar name={isTask ? "upload" : "clock-circle"} />
-                        <span>{formatDateTime(item.end_at)}</span>
+                      <span className="es-assessment-deadline">
+                        <Solar name="clock-circle" />
+                        <span>{formatDateTime(sub.submitted_at)}</span>
                       </span>
 
                       <ButtonLink
-                        href={assessmentHref(item.courseSlug, item)}
+                        href={href}
                         className="es-assessment-action"
                       >
-                        {isTask ? "Buka Tugas" : "Buka Asesmen"}
+                        {isTask ? "Buka Tugas" : "Lihat Hasil"}
                       </ButtonLink>
                     </div>
                   </article>
                 );
               })}
-              {activeAssessments.length === 0 && (
-                <p className="es-small">Belum ada tugas atau asesmen aktif pada mata pelajaran Anda.</p>
+              {recentSubmissions.length === 0 && (
+                <p className="es-small">Belum ada tugas atau asesmen yang dikumpulkan. Buka Mata Pelajaran untuk mulai mengerjakan.</p>
               )}
             </div>
           </Card>
@@ -542,38 +522,35 @@ export function Subjects() {
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Daftar mata pelajaran belum tersedia." />;
 
-  const { detailById, submissions, gradeReport, academicYears } = resource.data;
+  const { submissions, gradeReport, academicYears } = resource.data;
   const subjects = resource.data.expected_grade === null ? [] : resource.data.data.filter((course) => course.target_grade <= resource.data.expected_grade!);
   if (subjects.length === 0) return <StudentEmpty title="Mata pelajaran yang dapat diakses belum tersedia." description="Tingkat kelas belum diketahui atau API belum mengembalikan mata pelajaran yang sesuai." />;
 
-  const submittedIds = new Set(submissions.map((s) => s.assessment_id).filter((id): id is number => id !== null));
   const teacherByCourseId = new Map<number, string>();
+  const submissionCountByCourseId = new Map<number, number>();
   submissions.forEach((s) => {
-    if (s.course_id !== null && s.teacher_name && !teacherByCourseId.has(s.course_id)) {
-      teacherByCourseId.set(s.course_id, s.teacher_name);
+    if (s.course_id !== null) {
+      submissionCountByCourseId.set(s.course_id, (submissionCountByCourseId.get(s.course_id) ?? 0) + 1);
+      if (s.teacher_name && !teacherByCourseId.has(s.course_id)) {
+        teacherByCourseId.set(s.course_id, s.teacher_name);
+      }
     }
   });
 
-  const enriched = subjects.map((course) => {
-    const detail = detailById.get(course.id);
-    const progress = detail ? courseProgressPercent(detail) : 0;
-    const courseAssessments = detail?.sections.flatMap((s) => s.assessments) ?? [];
-    const pendingAssessments = courseAssessments.filter((a) => !submittedIds.has(a.id)).length;
-    return {
-      course,
-      detail,
-      progress,
-      pendingAssessments,
-      totalAssessments: courseAssessments.length,
-      teacherName: teacherByCourseId.get(course.id) ?? null,
-    };
-  });
+  const enriched = subjects.map((course) => ({
+    course,
+    progress: courseProgressPercent(course),
+    submissionCount: submissionCountByCourseId.get(course.id) ?? 0,
+    teacherName: course.teacher?.user?.name ?? teacherByCourseId.get(course.id) ?? null,
+  }));
 
   const avgProgress = enriched.length > 0
     ? Math.round(enriched.reduce((sum, item) => sum + item.progress, 0) / enriched.length)
     : null;
-  const totalPendingAssessments = enriched.reduce((sum, item) => sum + item.pendingAssessments, 0);
+  const totalMaterialsAll = subjects.reduce((sum, c) => sum + (c.materials_count ?? 0), 0);
+  const completedMaterialsAll = subjects.reduce((sum, c) => sum + (c.completed_materials_count ?? 0), 0);
   const overallAverage = gradeReport?.summary.overall_average;
+  const periodLabel = formatAcademicPeriodLabel(academicYears?.active_year?.name, academicYears?.active_semester?.name, "Tahun Ajaran Aktif");
 
   const filtered = enriched
     .filter((item) => item.course.name.toLowerCase().includes(search.toLowerCase()))
@@ -592,7 +569,7 @@ export function Subjects() {
           <div className="es-subjects-heading-info">
             <div>
               <Solar name="document-text" />
-              <span>{academicYears?.active_year?.name ? `Tahun Ajaran ${academicYears.active_year.name}` : "Tahun Ajaran Aktif"}</span>
+              <span>{periodLabel}</span>
             </div>
           </div>
         </div>
@@ -608,13 +585,13 @@ export function Subjects() {
             label: "RATA-RATA PROGRES BELAJAR",
             value: avgProgress !== null ? `${avgProgress}%` : "—",
             icon: "book-bookmark",
-            hint: "Berdasarkan penyelesaian modul materi",
+            hint: `${completedMaterialsAll} dari ${totalMaterialsAll} modul selesai`,
           },
           {
-            label: "TUGAS & ASESMEN MENUNGGU",
-            value: `${totalPendingAssessments} Item`,
+            label: "TOTAL PENGUMPULAN",
+            value: `${submissions.length} Item`,
             icon: "clipboard-text",
-            hint: totalPendingAssessments > 0 ? "Belum dikumpulkan" : "Semua tugas sudah dikumpulkan",
+            hint: gradeReport?.summary.passed_count ? `${gradeReport.summary.passed_count} asesmen tuntas` : "Riwayat pengumpulan tugas & asesmen",
             tone: "orange",
           },
           {
@@ -685,9 +662,7 @@ export function Subjects() {
         {filtered.map((item) => (
           <SubjectCard
             subject={item.course}
-            detail={item.detail}
-            pendingAssessments={item.pendingAssessments}
-            totalAssessments={item.totalAssessments}
+            submissionCount={item.submissionCount}
             teacherName={item.teacherName}
             key={item.course.id}
           />
@@ -746,14 +721,14 @@ export function SubjectDetail() {
       release: material.created_at ? formatShortDate(material.created_at) : "—",
       status: isDone ? "done" : "active",
       completed: completedAt ? formatShortDate(completedAt) : isDone ? "Sudah selesai" : undefined,
-      lastRead: undefined as string | undefined,
       attachment: material.file_path ? material.file_path.split("/").pop() : undefined,
     };
   }));
   const assessments = course.sections.flatMap((section) => section.assessments.map((assessment) => ({ ...assessment, sectionTitle: section.title })));
   const subMap = latestSubmissionMap(submissions);
   const courseSubmissions = submissions.filter((s) => s.course_id === course.id);
-  const teacherName = courseSubmissions.find((s) => s.teacher_name)?.teacher_name ?? null;
+  const teacherName = course.teacher?.user?.name ?? courseSubmissions.find((s) => s.teacher_name)?.teacher_name ?? null;
+  const classRoomLabel = course.class_room?.name ?? `Kelas ${course.target_grade}`;
 
   const progress = courseProgressPercent(course);
   const completedMaterialsCount = materialItems.filter((m) => m.status === "done").length;
@@ -836,7 +811,7 @@ export function SubjectDetail() {
         label: "KELAS",
         icon: "home-2",
         secondLine: undefined,
-        value: `Kelas ${course.target_grade}`,
+        value: classRoomLabel,
         hint: `${materialItems.length} modul · ${assessments.length} asesmen`,
       },
       {
@@ -1075,7 +1050,7 @@ export function SubjectDetail() {
                       </div>
 
                       <a
-                        href={currentMaterial.file_url ?? currentMaterial.file_path}
+                        href={studentMaterialFileUrl(currentMaterial) ?? "#"}
                         target="_blank"
                         rel="noopener noreferrer"
                         download
@@ -1523,7 +1498,7 @@ export function SubjectDetail() {
                   title: assessment.title,
                   topic: `${assessmentLabel(assessment.assessment_type, assessment.is_exam)} · ${assessment.sectionTitle}`,
                   button: sub && !isTask ? "Lihat Hasil" : isTask ? "Buka Tugas" : "Buka Asesmen",
-                  href: sub && !isTask ? `${b}/kuis/${assessment.id}/hasil` : assessmentHref(subject.id, assessment),
+                  href: sub && !isTask ? `${b}/kuis/${assessment.id}/hasil?submission=${sub.submission_id}` : assessmentHref(subject.id, assessment),
                   icon: "arrow-right",
                 };
               })
@@ -1593,7 +1568,54 @@ export function Material() {
   const [finished, setFinished] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [pdfState, setPdfState] = useState<{ source: string | null; url: string | null; error: string }>({
+    source: null,
+    url: null,
+    error: "",
+  });
   useAutoDismiss(actionError, () => setActionError(""));
+
+  const loadedMaterial = resource.status === "ready" ? resource.data.material : null;
+  const loadedFileName = loadedMaterial?.file_path?.split("/").pop() ?? loadedMaterial?.file_url?.split("/").pop()?.split("?")[0] ?? "";
+  const loadedProtectedUrl = loadedMaterial ? studentMaterialFileUrl(loadedMaterial) : null;
+  const loadedIsPdf = Boolean(
+    loadedMaterial && loadedProtectedUrl && (loadedMaterial.type === "pdf" || /\.pdf$/i.test(loadedFileName)),
+  );
+
+  useEffect(() => {
+    if (!loadedIsPdf || !loadedProtectedUrl) return;
+    let revoked = false;
+    let objectUrl: string | null = null;
+    const controller = new AbortController();
+
+    fetch(loadedProtectedUrl, { credentials: "same-origin", signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Gagal memuat pratinjau PDF.");
+        const blob = await res.blob();
+        if (revoked) return;
+        objectUrl = URL.createObjectURL(blob);
+        setPdfState({ source: loadedProtectedUrl, url: objectUrl, error: "" });
+      })
+      .catch((err) => {
+        if (revoked || (err instanceof DOMException && err.name === "AbortError")) return;
+        setPdfState({
+          source: loadedProtectedUrl,
+          url: null,
+          error: "Pratinjau PDF tidak dapat dimuat. Gunakan tombol unduh untuk membuka berkas.",
+        });
+      });
+
+    return () => {
+      revoked = true;
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [loadedIsPdf, loadedProtectedUrl]);
+
+  const pdfBlobUrl = loadedIsPdf && pdfState.source === loadedProtectedUrl ? pdfState.url : null;
+  const pdfError = loadedIsPdf && pdfState.source === loadedProtectedUrl ? pdfState.error : "";
+  const pdfLoading = Boolean(loadedIsPdf && loadedProtectedUrl && pdfState.source !== loadedProtectedUrl);
+
   if (resource.status === "loading") return <StudentLoading title="Memuat materi..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Materi belum tersedia." />;
@@ -1605,7 +1627,14 @@ export function Material() {
   const previousMaterial = allMaterials[materialIndex - 1];
   const previousCompleted = Boolean(previousMaterial && (previousMaterial.is_completed || completedIds.has(previousMaterial.id)));
   const nextMaterial = allMaterials[materialIndex + 1];
-  const resolvedFileUrl = material.file_url ?? material.file_path ?? null;
+  const protectedFileUrl = studentMaterialFileUrl(material);
+  const hasFile = Boolean(protectedFileUrl);
+  const fileName = material.file_path?.split("/").pop() ?? material.file_url?.split("/").pop()?.split("?")[0] ?? material.title;
+  const isVideo = Boolean(hasFile && (material.type === "video" || /\.(mp4|webm|ogv|mov)$/i.test(fileName)));
+  const isAudio = Boolean(hasFile && !isVideo && (material.type === "audio" || /\.(mp3|wav|ogg|m4a|aac)$/i.test(fileName)));
+  const isPdf = Boolean(hasFile && !isVideo && !isAudio && (material.type === "pdf" || /\.pdf$/i.test(fileName)));
+  const teacherName = course.teacher?.user?.name ?? "—";
+
   async function markCompleted() {
     if (isCompleted || saving) return;
     setSaving(true);
@@ -1619,6 +1648,7 @@ export function Material() {
       setSaving(false);
     }
   }
+
   return (
     <div className="es-material-detail">
       <Card className="es-material-detail-heading">
@@ -1629,7 +1659,7 @@ export function Material() {
             <p>
               <Solar name="user-rounded" />
               <span>
-                Guru: <strong>Informasi tidak tersedia dari API.</strong>
+                Guru: <strong>{teacherName}</strong>
               </span>
             </p>
 
@@ -1666,10 +1696,10 @@ export function Material() {
 
         <div className="es-material-detail-resources">
           {[
-            { icon: "videocamera", label: "Informasi video tidak tersedia dari API" },
-            { icon: "book-2", label: material.body ? "Konten bacaan tersedia" : "Konten bacaan tidak tersedia" },
-            { icon: "link", label: material.file_path ? "1 Berkas Lampiran" : "Berkas lampiran tidak tersedia" },
-            { icon: "pen-new-square", label: relatedAssessment ? "1 Asesmen tersedia" : "Asesmen tidak tersedia" },
+            { icon: "document-text", label: `Tipe: ${material.type.toUpperCase()}` },
+            { icon: "book-2", label: material.body ? "Konten bacaan tersedia" : "Tanpa catatan bacaan" },
+            { icon: "link", label: hasFile ? "1 Berkas Lampiran" : "Tanpa berkas lampiran" },
+            { icon: "pen-new-square", label: relatedAssessment ? "1 Asesmen tersedia" : "Tidak ada asesmen terkait" },
           ].map((item) => (
             <div key={item.label}>
               <span>
@@ -1683,12 +1713,38 @@ export function Material() {
 
       <div className="es-material-detail-columns">
         <div className="es-material-detail-main">
-          {material.type === "video" && resolvedFileUrl && (
+          {isVideo && protectedFileUrl && (
             <Card className="es-md-video-card">
               <div className="es-md-section-heading">
                 <h2>Video Pembelajaran</h2>
               </div>
-              <video controls src={resolvedFileUrl} style={{ width: "100%", borderRadius: "12px", background: "#000" }} />
+              <video controls src={protectedFileUrl} style={{ width: "100%", borderRadius: "12px", background: "#000" }} />
+            </Card>
+          )}
+
+          {isAudio && protectedFileUrl && (
+            <Card className="es-md-video-card">
+              <div className="es-md-section-heading">
+                <h2>Audio Pembelajaran</h2>
+              </div>
+              <audio controls src={protectedFileUrl} style={{ width: "100%" }} />
+            </Card>
+          )}
+
+          {isPdf && protectedFileUrl && (
+            <Card className="es-md-video-card">
+              <div className="es-md-section-heading">
+                <h2>Pratinjau Dokumen PDF</h2>
+              </div>
+              {pdfLoading && <p className="es-small">Memuat dokumen PDF...</p>}
+              {pdfError && <p className="es-small" role="alert">{pdfError}</p>}
+              {pdfBlobUrl && (
+                <iframe
+                  src={pdfBlobUrl}
+                  title={material.title}
+                  style={{ width: "100%", height: "600px", border: "1px solid var(--es-border, #d9e2ec)", borderRadius: "12px" }}
+                />
+              )}
             </Card>
           )}
 
@@ -1699,7 +1755,7 @@ export function Material() {
 
             <div className="es-md-reading-copy">
               <h3>{material.title}</h3>
-              <p>{material.body ?? "Konten bacaan belum tersedia dari API."}</p>
+              <p>{material.body ?? "Belum ada catatan bacaan tambahan untuk materi ini."}</p>
             </div>
           </Card>
 
@@ -1710,30 +1766,30 @@ export function Material() {
             </div>
 
             <div className="es-md-file-list">
-              {material.file_path ? [{ name: material.file_path.split("/").pop() ?? material.title, size: material.type, tone: "red" }].map((file) => (
-                <div className="es-md-file" key={file.name}>
-                  <span
-                    className={`es-md-file-icon es-md-file-icon-${file.tone}`}
-                  >
+              {hasFile && protectedFileUrl ? (
+                <div className="es-md-file">
+                  <span className="es-md-file-icon es-md-file-icon-red">
                     <Solar name="file-text" />
                   </span>
 
                   <div className="es-md-file-copy">
-                    <strong>{file.name}</strong>
-                    <span>{file.size}</span>
+                    <strong>{fileName}</strong>
+                    <span>{material.type.toUpperCase()}</span>
                   </div>
 
                   <a
-                    href={resolvedFileUrl ?? "#"}
+                    href={protectedFileUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    download
+                    download={fileName}
                     className="es-md-file-download"
                   >
                     Unduh
                   </a>
                 </div>
-              )) : <p>Berkas lampiran belum tersedia dari API.</p>}
+              ) : (
+                <p>Tidak ada berkas lampiran pada materi ini.</p>
+              )}
             </div>
           </Card>
         </div>
@@ -1824,7 +1880,7 @@ export function Assignment() {
       .flatMap((section) => section.assessments.map((item) => ({ ...item, sectionTitle: section.title })))
       .find((item) => String(item.id) === assignmentId);
     if (!assessment) throw new ApiError("Tugas tidak ditemukan.", 404);
-    const detail = await getStudentAssessment(assessment.id).catch(() => null);
+    const detail = await getStudentAssessment(assessment.id, { preview: true }).catch(() => null);
     return { course, assessment, detail, submissions };
   }, [assignmentId, subjectSlug]);
   const resource = useStudentResource(loadAssignment);
@@ -2145,13 +2201,19 @@ export function LearningProgress() {
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Mata pelajaran belum tersedia." />;
 
-  const { data: courseList, detailById, submissions, gradeReport, academicYears } = resource.data;
+  const { data: courseList, submissions, gradeReport, academicYears } = resource.data;
   const submittedIds = new Set(submissions.map((s) => s.assessment_id).filter((id): id is number => id !== null));
 
   const teacherByCourseId = new Map<number, string>();
+  const submissionsByCourseId = new Map<number, StudentSubmissionRow[]>();
   submissions.forEach((s) => {
-    if (s.course_id !== null && s.teacher_name && !teacherByCourseId.has(s.course_id)) {
-      teacherByCourseId.set(s.course_id, s.teacher_name);
+    if (s.course_id !== null) {
+      const list = submissionsByCourseId.get(s.course_id) ?? [];
+      list.push(s);
+      submissionsByCourseId.set(s.course_id, list);
+      if (s.teacher_name && !teacherByCourseId.has(s.course_id)) {
+        teacherByCourseId.set(s.course_id, s.teacher_name);
+      }
     }
   });
 
@@ -2165,28 +2227,25 @@ export function LearningProgress() {
   });
 
   const courses = courseList.map((course) => {
-    const detail = detailById.get(course.id);
-    const completedIds = new Set(detail?.completed_material_ids ?? []);
-    const mats = detail?.sections.flatMap((s) => s.materials) ?? [];
-    const doneMats = mats.filter((m) => m.is_completed || completedIds.has(m.id)).length;
-
-    const courseAssessments = detail?.sections.flatMap((s) => s.assessments) ?? [];
-    const doneAssessments = courseAssessments.filter((a) => submittedIds.has(a.id)).length;
-    const progress = detail ? courseProgressPercent(detail) : 0;
+    const totalMats = course.materials_count ?? 0;
+    const doneMats = course.completed_materials_count ?? 0;
+    const courseSubs = submissionsByCourseId.get(course.id) ?? [];
+    const passedSubs = courseSubs.filter((s) => s.is_passed || s.kktp_status === "tuntas").length;
+    const progress = courseProgressPercent(course);
     const avgScore = subjectGradeByCourseId.get(course.id);
 
     return {
       id: studentCourseSlug(course.name),
       name: course.name,
-      teacher: teacherByCourseId.get(course.id) ?? `Jenjang Kelas ${course.target_grade}`,
+      teacher: course.teacher?.user?.name ?? teacherByCourseId.get(course.id) ?? course.class_room?.name ?? `Jenjang Kelas ${course.target_grade}`,
       score: typeof avgScore === "number" ? avgScore.toFixed(1) : "—",
       scoreNum: typeof avgScore === "number" ? avgScore : null,
       progress,
-      totalMats: mats.length,
+      totalMats,
       doneMats,
-      materials: `${doneMats} / ${mats.length} Modul Selesai`,
-      assessments: `${doneAssessments} / ${courseAssessments.length} Asesmen Selesai`,
-      complete: courseAssessments.length > 0 && doneAssessments === courseAssessments.length,
+      materials: `${doneMats} / ${totalMats} Modul Selesai`,
+      assessments: `${courseSubs.length} Pengumpulan${passedSubs > 0 ? ` (${passedSubs} Tuntas)` : ""}`,
+      complete: courseSubs.length > 0 && passedSubs === courseSubs.length,
     };
   });
 
@@ -2224,7 +2283,7 @@ export function LearningProgress() {
       kktp: sub.kktp,
       statusLabel,
       href: sub.assessment_id && courseSlug
-        ? (isTask ? `${base}/${courseSlug}/tugas/${sub.assessment_id}` : `${base}/${courseSlug}/kuis/${sub.assessment_id}/hasil`)
+        ? (isTask ? `${base}/${courseSlug}/tugas/${sub.assessment_id}` : `${base}/${courseSlug}/kuis/${sub.assessment_id}/hasil?submission=${sub.submission_id}`)
         : base,
       action: isTask ? "Lihat Tugas" : "Lihat Hasil",
     };
@@ -2253,7 +2312,7 @@ export function LearningProgress() {
 
         <span className="es-lp-semester">
           <Solar name="document-text" />
-          {academicYears?.active_year?.name ? `Tahun Ajaran ${academicYears.active_year.name}` : "Tahun Ajaran Aktif"}
+          {formatAcademicPeriodLabel(academicYears?.active_year?.name, academicYears?.active_semester?.name, "Tahun Ajaran Aktif")}
         </span>
       </Card>
 
@@ -2737,7 +2796,7 @@ function AssessmentHistory({
       type: rowType,
       order: Number.isFinite(occurredMs) ? occurredMs : 0,
       href: sub.assessment_id
-        ? (isTask ? `${base}/${courseSlug}/tugas/${sub.assessment_id}` : `${base}/${courseSlug}/kuis/${sub.assessment_id}/hasil`)
+        ? (isTask ? `${base}/${courseSlug}/tugas/${sub.assessment_id}` : `${base}/${courseSlug}/kuis/${sub.assessment_id}/hasil?submission=${sub.submission_id}`)
         : base,
     };
   });
@@ -3004,6 +3063,7 @@ export function Profile() {
     : "—";
 
   const activeYearName = academicYears?.active_year?.name ?? "—";
+  const activeSemesterName = dashboard.active_semester?.name ?? academicYears?.active_semester?.name ?? null;
 
   const identity = [
     ["Nama Lengkap", user.name],
@@ -3013,6 +3073,7 @@ export function Profile() {
 
   const academic = [
     ["Tahun Ajaran Aktif", activeYearName],
+    ["Semester Aktif", activeSemesterName ? `Semester ${activeSemesterName}` : "—"],
     ["Tingkat & Kelas", `Kelas ${className}`],
     ["Angkatan", String(studentRecord.cohort_year)],
     ["Status Keaktifan", studentRecord.is_active ? "Aktif" : "Tidak aktif"],

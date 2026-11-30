@@ -20,6 +20,31 @@ export type StudentRecord = {
   class_room: StudentClass | null;
 };
 
+export type StudentCourseTeacher = {
+  id: number;
+  user_id: number;
+  user?: {
+    id: number;
+    name: string;
+  } | null;
+};
+
+export type StudentCourseClassRoom = {
+  id: number;
+  name: string;
+  grade_level: number;
+};
+
+export type StudentSemester = {
+  id: number;
+  academic_year_id: number;
+  name: string;
+  semester_number: number;
+  start_date: string | null;
+  end_date: string | null;
+  is_active: boolean;
+};
+
 export type StudentCourse = {
   id: number;
   teacher_id: number | null;
@@ -27,6 +52,11 @@ export type StudentCourse = {
   description: string | null;
   target_grade: number;
   is_active: boolean;
+  teacher?: StudentCourseTeacher | null;
+  class_room?: StudentCourseClassRoom | null;
+  materials_count?: number;
+  completed_materials_count?: number;
+  progress_percent?: number;
   sections?: StudentSection[];
 };
 
@@ -107,6 +137,7 @@ export type StudentDashboard = {
   student: StudentRecord;
   expected_grade: number | null;
   class_update_required: boolean;
+  active_semester?: StudentSemester | null;
   courses: StudentCourse[];
 };
 
@@ -179,6 +210,24 @@ export type StudentSubmissionRow = {
   feedback: string | null;
 };
 
+export type StudentSubmissionAnswer = {
+  id: number;
+  question_id: number;
+  question_type: string;
+  question_prompt: string;
+  question_points: number;
+  answer_text: string | null;
+  selected_option_text: string | null;
+  file_path: string | null;
+  file_url: string | null;
+  is_correct: boolean | null;
+  points_awarded: number | null;
+};
+
+export type StudentSubmissionDetail = StudentSubmissionRow & {
+  answers: StudentSubmissionAnswer[];
+};
+
 export type StudentGradeReportSubject = {
   subject_id: number | null;
   subject_name: string | null;
@@ -236,6 +285,7 @@ export type StudentAcademicYearItem = {
 
 export type StudentAcademicYearsData = {
   active_year: { id: number; name: string; start_year?: number | null; is_active?: boolean } | null;
+  active_semester?: StudentSemester | null;
   current_class: StudentClass | null;
   academic_years: StudentAcademicYearItem[];
 };
@@ -359,8 +409,12 @@ function isExamSession(value: unknown): value is StudentExamSession {
     isString(value.started_at) && isString(value.expires_at) && isNullableString(value.submitted_at) && isString(value.status);
 }
 
-export async function getStudentAssessment(assessmentId: number | string): Promise<StudentAssessmentResponse> {
-  return unwrap(await apiRequest<DataEnvelope<unknown>>(`student/assessments/${encodeURIComponent(String(assessmentId))}`), (value): value is StudentAssessmentResponse =>
+export async function getStudentAssessment(
+  assessmentId: number | string,
+  options?: { preview?: boolean },
+): Promise<StudentAssessmentResponse> {
+  const suffix = options?.preview ? "?preview=1" : "";
+  return unwrap(await apiRequest<DataEnvelope<unknown>>(`student/assessments/${encodeURIComponent(String(assessmentId))}${suffix}`), (value): value is StudentAssessmentResponse =>
     isRecord(value) && isAssessment(value.assessment) && typeof value.can_attempt === "boolean" &&
     (value.exam_session === null || isExamSession(value.exam_session)) &&
     (value.remaining_seconds === null || isNumber(value.remaining_seconds)), "asesmen");
@@ -409,6 +463,24 @@ export async function getStudentSubmissions(): Promise<StudentSubmissionRow[]> {
     throw new ApiError("Data pengumpulan siswa tidak dapat diproses.", 502);
   }
   return response.data as StudentSubmissionRow[];
+}
+
+export async function getStudentSubmissionDetail(submissionId: number | string): Promise<StudentSubmissionDetail> {
+  const response = await apiRequest<DataEnvelope<unknown>>(`student/submissions/${encodeURIComponent(String(submissionId))}`);
+  if (!isRecord(response) || !isRecord(response.data) || !Array.isArray(response.data.answers)) {
+    throw new ApiError("Rincian hasil asesmen tidak dapat diproses.", 502);
+  }
+  return response.data as StudentSubmissionDetail;
+}
+
+export function studentMaterialFileUrl(
+  material: Pick<StudentMaterial, "id" | "file_path" | "file_url">,
+): string | null {
+  if (!material.file_path && !material.file_url) return null;
+  if (material.file_path && /^https?:\/\//i.test(material.file_path)) {
+    return material.file_url ?? material.file_path;
+  }
+  return `/api/student/materials/${encodeURIComponent(String(material.id))}/file`;
 }
 
 export async function getStudentGradeReport(filters?: { academic_year_id?: number; subject_id?: number }): Promise<StudentGradeReport> {

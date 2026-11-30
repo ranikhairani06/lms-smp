@@ -50,7 +50,7 @@ function backendUrl(path: string) {
 export async function backendFetch(path: string, options: RequestInit = {}, token?: string) {
   const url = backendUrl(path);
   const headers = new Headers(options.headers);
-  headers.set("Accept", "application/json");
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -70,7 +70,7 @@ export async function backendFetch(path: string, options: RequestInit = {}, toke
 
 export async function backendRequest<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const headers = new Headers(options.headers);
-  headers.set("Accept", "application/json");
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
   let response: Response;
   try {
     response = await backendFetch(path, { ...options, headers }, token);

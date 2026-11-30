@@ -2,18 +2,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Solar } from "./icon";
-import { AssessmentInstructions, Badge, ButtonLink, Card, Heading, Stats } from "./ui";
-import {
-  saveQuizAttempt,
-  useQuizAttempt,
-  type QuizAttempt as Attempt,
-} from "./quiz-store";
+import { AssessmentInstructions, ButtonLink, Card } from "./ui";
 import { StudentEmpty, StudentError, StudentLoading } from "./api-state";
 import { useStudentResource } from "@/lib/useStudentResource";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
-import { getStudentAssessment, getStudentSubmissions, logStudentExamActivity, saveStudentAssessmentDraft, submitStudentAssessment, type StudentSubmissionRow } from "@/lib/student-api";
+import {
+  getStudentAssessment,
+  getStudentSubmissionDetail,
+  getStudentSubmissions,
+  logStudentExamActivity,
+  saveStudentAssessmentDraft,
+  submitStudentAssessment,
+  type StudentAssessment,
+  type StudentSubmissionDetail,
+  type StudentSubmissionRow,
+} from "@/lib/student-api";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel } from "@/lib/uploadLimits";
 
 function assessmentTypeLabel(type?: string | null, isExam?: boolean) {
@@ -43,6 +48,17 @@ function shuffleWithSeed<T>(items: T[], seed: number): T[] {
   return shuffled;
 }
 
+function orderAssessmentQuestions(assessment: StudentAssessment, seed: number | null) {
+  const source = assessment.questions ?? [];
+  if (seed === null) return source;
+  const ordered = assessment.shuffle_questions ? shuffleWithSeed(source, seed) : source;
+  return ordered.map((question) => (
+    assessment.shuffle_options
+      ? { ...question, options: shuffleWithSeed(question.options, seed ^ Math.imul(question.id, 2654435761)) }
+      : question
+  ));
+}
+
 export function QuizIntro() {
   const params = useParams();
   const router = useRouter();
@@ -50,7 +66,7 @@ export function QuizIntro() {
   const quizId = typeof params.quiz === "string" ? params.quiz : String(params.quiz?.[0] ?? "");
   const loadAssessment = useCallback(async () => {
     const [assessmentData, submissions] = await Promise.all([
-      getStudentAssessment(quizId),
+      getStudentAssessment(quizId, { preview: true }),
       getStudentSubmissions().catch(() => [] as StudentSubmissionRow[]),
     ]);
     return { ...assessmentData, submissions };
@@ -62,7 +78,7 @@ export function QuizIntro() {
   if (resource.status === "loading") return <StudentLoading title="Memuat asesmen..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Asesmen belum tersedia." />;
-  const { assessment, can_attempt: canAttempt, submissions } = resource.data;
+  const { assessment, can_attempt: canAttempt, exam_session: activeSession, remaining_seconds: remainingSeconds, submissions } = resource.data;
   const title = assessment.title;
   const notStartedYet = Boolean(assessment.start_at && nowMs < new Date(assessment.start_at).getTime());
   const deadlinePassed = Boolean(assessment.end_at && nowMs >= new Date(assessment.end_at).getTime());
@@ -71,6 +87,7 @@ export function QuizIntro() {
 
   const assessmentSubs = submissions.filter((s) => s.assessment_id === assessment.id);
   const usedAttempts = assessmentSubs.length;
+  const latestSubmissionId = assessmentSubs[0]?.submission_id ?? null;
 
   const questionBreakdown = ["multiple_choice", "true_false", "essay", "file_upload"]
     .map((type, idx) => {
@@ -224,7 +241,7 @@ export function QuizIntro() {
                   router.push(`${b}/kerjakan`);
                 }}
               >
-                Mulai Pengerjaan Sekarang
+                {activeSession ? "Lanjutkan Pengerjaan" : "Mulai Pengerjaan Sekarang"}
                 <Solar name="alt-arrow-right" />
               </Link>
             ) : (
@@ -242,11 +259,16 @@ export function QuizIntro() {
               </button>
             )}
             {usedAttempts > 0 && (
-              <ButtonLink href={`${b}/hasil`} variant="outline">
+              <ButtonLink href={latestSubmissionId ? `${b}/hasil?submission=${latestSubmissionId}` : `${b}/hasil`} variant="outline">
                 Lihat Hasil Sebelumnya
               </ButtonLink>
             )}
           </div>
+          {activeSession && typeof remainingSeconds === "number" && (
+            <p className="es-small" style={{ marginTop: "10px" }}>
+              Sesi ujian aktif masih berjalan (sisa waktu sekitar {Math.max(1, Math.ceil(remainingSeconds / 60))} menit).
+            </p>
+          )}
         </Card>
 
         <Card className="es-qi-help-card">
@@ -405,12 +427,8 @@ export function QuizWork() {
   const assessmentResponse = resource.status === "ready" ? resource.data : null;
   const assessment = assessmentResponse?.assessment ?? null;
   const questions = useMemo(() => {
-    const source = assessment?.questions ?? [];
-    if (!assessment || shuffleSeed === null) return source;
-    const ordered = assessment.shuffle_questions ? shuffleWithSeed(source, shuffleSeed) : source;
-    return ordered.map(question => assessment.shuffle_options
-      ? { ...question, options: shuffleWithSeed(question.options, shuffleSeed ^ Math.imul(question.id, 2654435761)) }
-      : question);
+    if (!assessment) return [];
+    return orderAssessmentQuestions(assessment, shuffleSeed);
   }, [assessment, shuffleSeed]);
   const durationSeconds = assessmentResponse?.remaining_seconds ?? (assessment?.duration_minutes ? assessment.duration_minutes * 60 : null);
 
@@ -478,39 +496,86 @@ export function QuizWork() {
 
   useEffect(() => {
     if (!assessmentResponse) return;
+    let cancelled = false;
+    let savedSeed = 0;
+    let localAnswers: Record<number, number> | null = null;
+    let localTextAnswers: Record<number, string> | null = null;
+    let hadStorageError = false;
     try {
       const raw = sessionStorage.getItem(storageKey);
-      let savedSeed = 0;
       if (raw) {
-        const saved = JSON.parse(raw) as Attempt;
+        const saved = JSON.parse(raw) as {
+          answers?: Record<number, number>;
+          textAnswers?: Record<number, string>;
+          submitted?: boolean;
+          shuffleSeed?: number;
+        };
         savedSeed = saved.shuffleSeed || 0;
         if (saved && !saved.submitted) {
-          setAnswers(saved.answers || {});
-          setRemaining(durationSeconds ?? 0);
-        } else {
-          setRemaining(durationSeconds ?? 0);
+          localAnswers = saved.answers || null;
+          localTextAnswers = saved.textAnswers || null;
         }
-      } else {
-        setRemaining(durationSeconds ?? 0);
       }
       if (!savedSeed) savedSeed = Number(sessionStorage.getItem(`${storageKey}:shuffle-seed`)) || 0;
       if (!savedSeed) {
         savedSeed = window.crypto.getRandomValues(new Uint32Array(1))[0] || 1;
         sessionStorage.setItem(`${storageKey}:shuffle-seed`, String(savedSeed));
       }
-      setShuffleSeed(savedSeed);
     } catch {
-      setStorageError(true);
-      setRemaining(durationSeconds ?? 0);
+      hadStorageError = true;
+      if (!savedSeed) savedSeed = 1;
     }
-    setLoaded(true);
+
+    const orderedQuestions = orderAssessmentQuestions(assessmentResponse.assessment, savedSeed);
+    const serverDraft = assessmentResponse.draft_answers;
+    const restoredAnswers: Record<number, number> = {};
+    const restoredTextAnswers: Record<number, string> = {};
+
+    if (serverDraft && Object.keys(serverDraft).length > 0) {
+      orderedQuestions.forEach((question, index) => {
+        const rawVal = serverDraft[String(question.id)];
+        if (rawVal === undefined || rawVal === null || String(rawVal) === "") return;
+        if (question.type === "essay") {
+          restoredTextAnswers[question.id] = String(rawVal);
+        } else if (question.type === "multiple_choice") {
+          const optIdx = question.options.findIndex((opt) => String(opt.id) === String(rawVal));
+          if (optIdx >= 0) restoredAnswers[index] = optIdx;
+        } else if (question.type === "true_false") {
+          const optIdx = question.options.findIndex((opt) => String(opt.id) === String(rawVal));
+          if (optIdx >= 0) {
+            restoredAnswers[index] = optIdx;
+          } else {
+            const normalized = String(rawVal).toLowerCase();
+            if (normalized === "true" || normalized === "1") restoredAnswers[index] = 0;
+            else if (normalized === "false" || normalized === "0") restoredAnswers[index] = 1;
+          }
+        }
+      });
+    } else {
+      if (localAnswers) Object.assign(restoredAnswers, localAnswers);
+      if (localTextAnswers) Object.assign(restoredTextAnswers, localTextAnswers);
+    }
+
+    lastSavedDraft.current = toAssessmentAnswers(orderedQuestions, restoredAnswers, restoredTextAnswers);
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setStorageError(hadStorageError);
+      setShuffleSeed(savedSeed);
+      setAnswers(restoredAnswers);
+      setTextAnswers(restoredTextAnswers);
+      setRemaining(durationSeconds ?? 0);
+      setLoaded(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [assessmentResponse, durationSeconds, storageKey]);
 
   useEffect(() => {
     if (!loaded || !assessmentResponse?.exam_session || loggedSession.current === assessmentResponse.exam_session.id) return;
     loggedSession.current = assessmentResponse.exam_session.id;
     void logStudentExamActivity(assessmentResponse.exam_session.id, "started");
-  }, [assessmentResponse]);
+  }, [assessmentResponse, loaded]);
 
   useEffect(() => {
     if (!loaded || !assessment || !assessmentResponse?.can_attempt || (Object.keys(answers).length === 0 && Object.keys(textAnswers).length === 0) || submitting.current) return;
@@ -524,6 +589,7 @@ export function QuizWork() {
         .then(async () => {
           await saveStudentAssessmentDraft(assessment.id, payload);
           lastSavedDraft.current = payload;
+          setSavedAt(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date()));
           setSubmitError("");
         })
         .catch(() => {
@@ -556,45 +622,43 @@ export function QuizWork() {
         await logStudentExamActivity(assessmentResponse.exam_session.id, timeExpired ? "auto_submitted" : "submitted").catch(() => undefined);
       }
       const result = await submitStudentAssessment(assessment.id, payload, fileAnswers);
-      const attempt: Attempt = {
-        answers,
-        submitted: true,
-        duration: Math.max(0, (durationSeconds ?? 0) - remaining),
-        submittedAt: result.submitted_at,
-        serverScore: result.score,
-        serverStatus: result.status,
-        passingScore: assessment.passing_score,
-        shuffleSeed: shuffleSeed ?? undefined,
-        questionOrderIds: questions.map(question => question.id),
-        optionOrderIds: Object.fromEntries(questions.map(question => [String(question.id), question.options.map(option => option.id)])),
-      };
-      saveQuizAttempt(subjectSlug, quizId, attempt);
-      sessionStorage.removeItem(storageKey);
-      sessionStorage.removeItem(`${storageKey}:shuffle-seed`);
-      router.push(`${b}/hasil`);
+      try {
+        sessionStorage.removeItem(storageKey);
+        sessionStorage.removeItem(`${storageKey}:shuffle-seed`);
+      } catch {
+        // ignore storage cleanup errors
+      }
+      router.push(`${b}/hasil?submission=${result.id}`);
     } catch {
       setSubmitError("Jawaban belum dapat dikirim. Silakan coba lagi.");
       submitting.current = false;
     }
-  }, [assessment, assessmentResponse, answers, b, durationSeconds, fileAnswers, questions, quizId, remaining, router, shuffleSeed, storageKey, subjectSlug, textAnswers]);
+  }, [assessment, assessmentResponse, answers, b, fileAnswers, questions, router, storageKey, textAnswers]);
 
   useEffect(() => {
-    if (loaded && durationSeconds !== null && remaining === 0) void submit(true);
+    if (!loaded || durationSeconds === null || remaining !== 0) return;
+    const timeout = window.setTimeout(() => {
+      void submit(true);
+    }, 0);
+    return () => window.clearTimeout(timeout);
   }, [durationSeconds, loaded, remaining, submit]);
 
   useEffect(() => {
-    if (!loaded || Object.keys(answers).length === 0) return;
+    if (!loaded || (Object.keys(answers).length === 0 && Object.keys(textAnswers).length === 0)) return;
+    let cancelled = false;
+    let failed = false;
     try {
-      const raw = sessionStorage.getItem(storageKey);
-      const saved = raw ? (JSON.parse(raw) as Attempt) : null;
-      sessionStorage.setItem(storageKey, JSON.stringify({ answers, submitted: false, shuffleSeed }));
-      setSavedAt(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date()));
-      setStorageError(false);
-      const sessionId = assessmentResponse?.exam_session?.id;
+      sessionStorage.setItem(storageKey, JSON.stringify({ answers, textAnswers, submitted: false, shuffleSeed }));
     } catch {
-      setStorageError(true);
+      failed = true;
     }
-  }, [answers, assessmentResponse, loaded, shuffleSeed, storageKey]);
+    queueMicrotask(() => {
+      if (!cancelled) setStorageError(failed);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [answers, loaded, shuffleSeed, storageKey, textAnswers]);
 
   if (resource.status === "loading") return <StudentLoading title="Memuat soal asesmen..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
@@ -780,10 +844,10 @@ export function QuizWork() {
 
               <span>
                 {storageError
-                  ? "Draft gagal tersimpan di perangkat"
+                  ? "Penyimpanan sementara perangkat tidak tersedia"
                   : savedAt
-                    ? `Draft tersimpan di perangkat pada ${savedAt} WIB`
-                    : "Jawaban akan tersimpan sebagai draft di perangkat"}
+                    ? `Draft tersimpan ke server pada ${savedAt} WIB`
+                    : "Jawaban kuis tersimpan otomatis sebagai draft ke server"}
               </span>
             </span>
 
@@ -976,51 +1040,100 @@ export function QuizWork() {
 }
 export function QuizResult() {
   const params = useParams();
-  const subjectSlug = typeof params.subject === "string" ? params.subject : String(params.subject?.[0] ?? "");
+  const searchParams = useSearchParams();
   const quizId = typeof params.quiz === "string" ? params.quiz : String(params.quiz?.[0] ?? "");
+  const submissionParam = searchParams.get("submission");
+
   const loadResult = useCallback(async () => {
-    const [assessmentData, submissions] = await Promise.all([
-      getStudentAssessment(quizId).catch(() => null),
+    const numericQuizId = Number(quizId);
+    const [assessmentPreview, submissions] = await Promise.all([
+      getStudentAssessment(quizId, { preview: true }).catch(() => null),
       getStudentSubmissions().catch(() => [] as StudentSubmissionRow[]),
     ]);
-    const numericId = Number(quizId);
-    const serverSubmission = submissions.find((s) => s.assessment_id === numericId) ?? null;
-    return { assessmentData, serverSubmission };
-  }, [quizId]);
+
+    const allowedStatuses = new Set(["submitted", "graded", "auto_submitted"]);
+    let targetSubmissionId: number | null = submissionParam && /^\d+$/.test(submissionParam)
+      ? Number(submissionParam)
+      : null;
+
+    if (targetSubmissionId === null) {
+      const matching = submissions.filter(
+        (s) => s.assessment_id === numericQuizId && allowedStatuses.has(s.status),
+      );
+      const fallback = submissions.filter((s) => s.assessment_id === numericQuizId);
+      targetSubmissionId = (matching[0] ?? fallback[0])?.submission_id ?? null;
+    }
+
+    let submissionDetail: StudentSubmissionDetail | null = null;
+    if (targetSubmissionId !== null) {
+      submissionDetail = await getStudentSubmissionDetail(targetSubmissionId);
+    }
+
+    return { assessmentPreview, submissionDetail };
+  }, [quizId, submissionParam]);
+
   const resource = useStudentResource(loadResult);
-  const attempt = useQuizAttempt(subjectSlug, quizId);
-  const [filter, setFilter] = useState("semua");
+  const [filter, setFilter] = useState<"semua" | "benar" | "salah" | "menunggu">("semua");
   const [page, setPage] = useState(1);
 
   if (resource.status === "loading") return <StudentLoading title="Memuat hasil asesmen..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Asesmen tidak ditemukan." />;
 
-  const { assessmentData, serverSubmission } = resource.data;
-  const assessment = assessmentData?.assessment ?? null;
-  if (!attempt && !serverSubmission) {
+  const { assessmentPreview, submissionDetail } = resource.data;
+  const assessment = assessmentPreview?.assessment ?? null;
+
+  if (!submissionDetail) {
     return <StudentEmpty title="Hasil asesmen belum tersedia." description="Anda belum mengumpulkan asesmen ini." />;
   }
 
-  const questions = assessment?.questions ?? [];
-  const answers = attempt?.answers || {};
-  const score = serverSubmission?.score ?? attempt?.serverScore ?? null;
-  const passingScore = serverSubmission?.kktp ?? attempt?.passingScore ?? assessment?.passing_score ?? null;
-  const passed = serverSubmission?.is_passed ?? (score !== null && passingScore !== null && score >= passingScore);
-  const teacherName = serverSubmission?.teacher_name ?? null;
-  const feedback = serverSubmission?.feedback ?? null;
-  const submittedAtText = serverSubmission?.submitted_at || attempt?.submittedAt
-    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date((serverSubmission?.submitted_at || attempt?.submittedAt)!))
+  const score = submissionDetail.score ?? null;
+  const passingScore = submissionDetail.kktp ?? assessment?.passing_score ?? null;
+  const passed = submissionDetail.is_passed ?? (score !== null && passingScore !== null && score >= passingScore);
+  const teacherName = submissionDetail.teacher_name ?? null;
+  const feedback = submissionDetail.feedback ?? null;
+  const submittedAtText = submissionDetail.submitted_at
+    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(submissionDetail.submitted_at))
     : "—";
-  const durationText = attempt ? `${Math.floor(attempt.duration / 60)}m ${attempt.duration % 60}s` : "—";
-  const orderedQuestions = attempt?.questionOrderIds?.length
-    ? attempt.questionOrderIds.map(id => questions.find(question => question.id === id)).filter((question): question is (typeof questions)[number] => Boolean(question))
-    : questions;
-  const filteredQuestions = orderedQuestions.map((question, index) => ({ question, index }));
-  const pageSize = 2;
-  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / pageSize));
+
+  const answers = submissionDetail.answers ?? [];
+  const correctCount = answers.filter((a) => a.is_correct === true).length;
+  const wrongCount = answers.filter((a) => a.is_correct === false).length;
+  const pendingCount = answers.filter((a) => a.is_correct === null).length;
+
+  const indexedAnswers = answers.map((answer, index) => ({ answer, index }));
+  const filteredAnswers = indexedAnswers.filter(({ answer }) => {
+    if (filter === "benar") return answer.is_correct === true;
+    if (filter === "salah") return answer.is_correct === false;
+    if (filter === "menunggu") return answer.is_correct === null;
+    return true;
+  });
+
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(filteredAnswers.length / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const visibleQuestions = filteredQuestions.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const visibleAnswers = filteredAnswers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const filterOptions: Array<["semua" | "benar" | "salah" | "menunggu", string]> = [
+    ["semua", `Semua (${answers.length})`],
+    ["benar", `Benar (${correctCount})`],
+    ["salah", `Salah (${wrongCount})`],
+    ...(pendingCount > 0 ? [["menunggu", `Menunggu Nilai (${pendingCount})`] as ["menunggu", string]] : []),
+  ];
+
+  function formatStudentAnswer(answer: StudentSubmissionDetail["answers"][number]): string {
+    if (answer.selected_option_text) return answer.selected_option_text;
+    if (answer.answer_text !== null && answer.answer_text !== "") {
+      if (answer.question_type === "true_false") {
+        const lower = answer.answer_text.toLowerCase();
+        if (lower === "true" || lower === "1") return "Benar";
+        if (lower === "false" || lower === "0") return "Salah";
+      }
+      return answer.answer_text;
+    }
+    if (answer.file_path) return answer.file_path.split("/").pop() ?? answer.file_path;
+    return "Tidak dijawab";
+  }
 
   return (
     <div className="es-qr">
@@ -1028,7 +1141,7 @@ export function QuizResult() {
         <div className="es-qr-heading-copy">
           <h1>
             <span>Hasil &amp; Evaluasi:</span>
-            {assessment?.title ?? serverSubmission?.assessment_title ?? "Asesmen"}
+            {submissionDetail.assessment_title ?? assessment?.title ?? "Asesmen"}
           </h1>
 
           <div className="es-qr-heading-meta">
@@ -1067,7 +1180,7 @@ export function QuizResult() {
             onClick={() => window.print()}
           >
             <Solar name="download" />
-            Unduh Lembar Pembahasan (PDF)
+            Unduh Lembar Hasil (PDF)
           </button>
         </div>
 
@@ -1118,18 +1231,19 @@ export function QuizResult() {
         {[
           {
             label: "PERCOBAAN KE",
-            value: String(serverSubmission?.attempt_no ?? 1),
+            value: String(submissionDetail.attempt_no ?? 1),
             suffix: assessment ? `/ ${assessment.maximum_attempt >= 999 ? "Bebas" : assessment.maximum_attempt}` : undefined,
             icon: "check-circle",
             tone: "green",
             hint: "Riwayat pengumpulan dari server",
           },
           {
-            label: "WAKTU PENGERJAAN",
-            value: durationText,
-            icon: "clock-circle",
+            label: "JAWABAN BENAR",
+            value: `${correctCount}`,
+            suffix: `/ ${answers.length}`,
+            icon: "clipboard-check",
             tone: "blue",
-            hint: attempt ? "Durasi pengerjaan pada sesi ini" : "Data durasi lokal tidak tersedia",
+            hint: wrongCount > 0 ? `${wrongCount} salah${pendingCount > 0 ? `, ${pendingCount} menunggu nilai` : ""}` : pendingCount > 0 ? `${pendingCount} menunggu penilaian guru` : "Seluruh jawaban tercatat",
           },
           {
             label: "STANDAR KKTP",
@@ -1163,22 +1277,20 @@ export function QuizResult() {
         ))}
       </div>
 
-      {questions.length > 0 && (
+      {answers.length > 0 && (
         <>
           <Card className="es-qr-review-heading">
             <div>
-              <h2>Ringkasan Pembahasan &amp; Butir Soal</h2>
-              <p>Daftar butir soal evaluasi</p>
+              <h2>Rincian Jawaban &amp; Penilaian</h2>
+              <p>Hasil koreksi per butir soal berdasarkan data pengumpulan Anda</p>
             </div>
 
             <div
               className="es-qr-filters"
               role="group"
-              aria-label="Filter pembahasan soal"
+              aria-label="Filter rincian jawaban"
             >
-              {[
-                ["semua", "Semua Soal"],
-              ].map(([value, label]) => (
+              {filterOptions.map(([value, label]) => (
                 <button
                   type="button"
                   key={value}
@@ -1196,64 +1308,79 @@ export function QuizResult() {
           </Card>
 
           <div className="es-qr-review-list">
-            {visibleQuestions.map(({ question, index }) => {
-              const isSkipped = attempt ? answers[index] === undefined : false;
+            {visibleAnswers.map(({ answer, index }) => {
+              const statusTone =
+                answer.is_correct === true
+                  ? "is-correct"
+                  : answer.is_correct === false
+                    ? "is-wrong"
+                    : "is-neutral";
+              const statusText =
+                answer.is_correct === true
+                  ? "BENAR"
+                  : answer.is_correct === false
+                    ? "SALAH"
+                    : "MENUNGGU PENILAIAN";
+              const pointsText =
+                answer.points_awarded !== null
+                  ? `Poin: ${answer.points_awarded} / ${answer.question_points}`
+                  : `Bobot: ${answer.question_points} Poin`;
+
               return (
-                <Card className="es-qr-review-card" key={question.id}>
+                <Card className="es-qr-review-card" key={answer.id}>
                   <div className="es-qr-review-top">
                     <div className="es-qr-review-number">
                       <span>{index + 1}</span>
                       <strong>Butir Soal No. {index + 1}</strong>
-                      <small>Bobot: {question.points} Poin</small>
+                      <small>{questionTypeLabel(answer.question_type)} · {pointsText}</small>
                     </div>
-                    {attempt && (
-                      <span className="es-qr-answer-status is-neutral">
-                        {isSkipped ? "BELUM DIJAWAB" : "DIJAWAB"}
-                      </span>
-                    )}
+                    <span className={`es-qr-answer-status ${statusTone}`}>
+                      {statusText}
+                    </span>
                   </div>
-                  <p className="es-qr-question">{question.prompt}</p>
+                  <p className="es-qr-question">{answer.question_prompt}</p>
                   <div className="es-qr-options">
-                    {(attempt?.optionOrderIds?.[String(question.id)]
-                      ? attempt.optionOrderIds[String(question.id)].map(id => question.options.find(option => option.id === id)).filter((option): option is (typeof question.options)[number] => Boolean(option))
-                      : question.options).map((option, optionIndex) => {
-                      const isSelected =
-                        attempt !== null &&
-                        answers[index] === optionIndex;
-
-                      return (
-                        <div
-                          className={`es-qr-option ${
-                            isSelected ? "is-selected" : ""
-                          }`}
-                          key={option.id}
+                    <div className={`es-qr-option ${statusTone}`}>
+                      <span className="es-qr-option-copy">
+                        <Solar
+                          name={
+                            answer.is_correct === true
+                              ? "check-circle"
+                              : answer.is_correct === false
+                                ? "close-circle"
+                                : "info-circle"
+                          }
+                        />
+                        <span>
+                          <strong>Jawaban Anda:</strong> {formatStudentAnswer(answer)}
+                        </span>
+                      </span>
+                      {answer.file_url && (
+                        <a
+                          href={answer.file_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="es-qr-option-note"
                         >
-                          <span className="es-qr-option-copy">
-                            <Solar
-                              name={
-                                isSelected ? "check-circle" : "minus-circle"
-                              }
-                            />
-
-                            <span>
-                              {String.fromCharCode(65 + optionIndex)}.{" "}
-                              {option.option_text}
-                            </span>
-                          </span>
-                        </div>
-                      );
-                    })}
+                          Lihat Berkas
+                        </a>
+                      )}
+                    </div>
                   </div>
-                  {assessment?.show_explanation_after_submission && question.explanation && <div className="es-qr-explanation"><strong>Pembahasan</strong><p>{question.explanation}</p></div>}
                 </Card>
               );
             })}
+            {visibleAnswers.length === 0 && (
+              <Card>
+                <p className="es-small">Tidak ada butir soal pada kategori filter ini.</p>
+              </Card>
+            )}
           </div>
 
           <Card className="es-qr-pagination">
             <p>
-              Menampilkan {visibleQuestions.length} butir soal dari total{" "}
-              {filteredQuestions.length} butir soal
+              Menampilkan {visibleAnswers.length} butir soal dari total{" "}
+              {filteredAnswers.length} butir soal
             </p>
 
             <div>

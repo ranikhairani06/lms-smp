@@ -1,20 +1,22 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { BackendError, backendRequest, SESSION_COOKIE, sessionToken } from "@/lib/backend";
+import { BackendError, backendFetch, backendRequest, SESSION_COOKIE, sessionToken } from "@/lib/backend";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES } from "@/lib/uploadLimits";
 
 type Context = { params: Promise<{ path: string[] }> };
 
-const endpointMethods: Array<{ pattern: RegExp; methods: string[]; optionalUpload?: boolean }> = [
+const endpointMethods: Array<{ pattern: RegExp; methods: string[]; optionalUpload?: boolean; isBinary?: boolean }> = [
   { pattern: /^dashboard$/, methods: ["GET"] },
   { pattern: /^courses$/, methods: ["GET"] },
   { pattern: /^courses\/\d+$/, methods: ["GET"] },
   { pattern: /^courses\/\d+\/enroll$/, methods: ["POST"] },
   { pattern: /^materials\/\d+\/complete$/, methods: ["POST"] },
+  { pattern: /^materials\/\d+\/file$/, methods: ["GET"], isBinary: true },
   { pattern: /^assessments\/\d+$/, methods: ["GET"] },
   { pattern: /^assessments\/\d+\/draft$/, methods: ["PUT"] },
   { pattern: /^assessments\/\d+\/submit$/, methods: ["POST"], optionalUpload: true },
   { pattern: /^submissions$/, methods: ["GET"] },
+  { pattern: /^submissions\/\d+$/, methods: ["GET"] },
   { pattern: /^grades\/report$/, methods: ["GET"] },
   { pattern: /^activities$/, methods: ["GET"] },
   { pattern: /^academic-years$/, methods: ["GET"] },
@@ -85,6 +87,40 @@ async function handle(request: NextRequest, context: Context) {
       }
     }
     const query = request.nextUrl.search;
+    if (route.isBinary) {
+      const forwardHeaders = new Headers({ Accept: "*/*" });
+      const range = request.headers.get("range");
+      if (range) forwardHeaders.set("Range", range);
+      const upstream = await backendFetch(`student/${endpoint}${query}`, {
+        method: "GET",
+        headers: forwardHeaders,
+      }, token);
+      if (!upstream.ok && upstream.status !== 206) {
+        if (upstream.status === 401) (await cookies()).delete(SESSION_COOKIE);
+        const errData = await upstream.json().catch(() => null);
+        return NextResponse.json(
+          { message: errData?.message || "Berkas materi tidak dapat dimuat." },
+          { status: upstream.status, headers: { "Cache-Control": "no-store" } },
+        );
+      }
+      const responseHeaders = new Headers({ "Cache-Control": "private, no-store" });
+      for (const headerName of [
+        "content-type",
+        "content-disposition",
+        "content-length",
+        "content-range",
+        "accept-ranges",
+        "etag",
+        "last-modified",
+      ]) {
+        const val = upstream.headers.get(headerName);
+        if (val) responseHeaders.set(headerName, val);
+      }
+      return new NextResponse(upstream.body, {
+        status: upstream.status,
+        headers: responseHeaders,
+      });
+    }
     const data = await backendRequest<unknown>(`student/${endpoint}${query}`, {
       method: request.method,
       ...(body === undefined ? {} : { body }),
