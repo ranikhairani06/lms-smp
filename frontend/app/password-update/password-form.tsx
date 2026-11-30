@@ -11,6 +11,7 @@ import styles from "./password-update.module.css";
 
 export default function PasswordForm({ user }: { user: AuthUser }) {
   const router = useRouter();
+  const profileHref = user.role === "teacher" ? "/guru/profil" : user.role === "student" ? "/siswa/profil" : user.role === "parent" ? "/orang-tua/profil" : "/admin/profil";
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -274,7 +275,7 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
               )}
 
               <div className={styles.actions}>
-                <a className={styles.backButton} href="/login">
+                <a className={styles.backButton} href={profileHref}>
                   <Icon name="arrow-left" />
                   Kembali
                 </a>

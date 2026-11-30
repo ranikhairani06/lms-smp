@@ -60,7 +60,7 @@ export default async function TeacherRoute({ params, searchParams }: { params: P
       if (item !== "baru" && action !== "edit") {
         if (action === "pengumpulan" && path.length === 5) return <Submissions key={routeKey} subject={subject} assessment={item} />;
         if (action === "analisis" && path.length === 5) return <AssessmentAnalysis key={routeKey} subject={subject} assessment={item} />;
-        if (action === "nilai" && path.length === 6 && /^\d+$/.test(studentId)) return <Grading key={routeKey} subject={subject} assessment={item} studentId={studentId} />;
+        if (action === "nilai" && path.length === 6 && /^\d+$/.test(studentId)) return <Grading key={routeKey} subject={subject} assessment={item} studentId={studentId} fromAnalysis={query.from === "analisis"} />;
       }
     }
   }
