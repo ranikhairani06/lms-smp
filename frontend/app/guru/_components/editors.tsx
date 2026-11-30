@@ -5,7 +5,7 @@ import { Solar } from "../../siswa/_components/icon";
 import { subjectUrl, type Subject } from "./data";
 import { type AssessmentKind, type SavedMaterial, type SavedAssessment, type Question } from "./store";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation } from "./useTeacherApi";
-import { assessmentTypeForUiLabel, collectCourseClassStudentCounts, courseClassNames, courseSingleClassName, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, type TeacherCourse, type TeacherSection } from "./teacher-api";
+import { assessmentTypeForUiLabel, collectCourseClassStudentCounts, courseClassNames, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, type TeacherCourse, type TeacherSection } from "./teacher-api";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel, uploadFileExtension } from "@/lib/uploadLimits";
@@ -221,19 +221,16 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   useAutoDismiss(message, () => setMessage(""));
   useAutoDismiss(error, () => setError(""));
   const classStudentCounts = collectCourseClassStudentCounts([...(allCourses.data || []), courseState.course]);
-  const currentCourseClass = courseSingleClassName(courseState.course);
-  const availableTeacherClasses = [...new Set([
-    ...courseClassNames(courseState.course),
-    ...(subject.classes || []),
-    ...(allCourses.data || []).flatMap(course => courseClassNames(course)),
-  ])];
+  const eligibleClasses = courseEligibleClassNames(courseState.course, allCourses.data);
   const targetGradeLabel = gradeFromCourseOrSubject(courseState.course, subject);
-  const targetSubject = { ...subject, classes: currentCourseClass ? [currentCourseClass] : subject.classes };
-  const initialTargets = currentCourseClass ? [currentCourseClass] : [];
+  const targetSubject = { ...subject, classes: eligibleClasses };
   const apiMaterial = sections.flatMap(item => item.materials || []).find(item => String(item.id) === editId);
-  const resolvedMaterialTargets = Array.isArray(apiMaterial?.target_classes) && apiMaterial.target_classes.length > 0
-    ? apiMaterial.target_classes
-    : initialTargets;
+  const rawSavedMaterialTargets = Array.isArray(apiMaterial?.target_classes) && apiMaterial.target_classes.length > 0
+    ? apiMaterial.target_classes.map(normalizeClassLabel).filter(Boolean)
+    : [];
+  const resolvedMaterialTargets = rawSavedMaterialTargets.length > 0
+    ? (eligibleClasses.length > 0 ? rawSavedMaterialTargets.filter(group => eligibleClasses.includes(group)) : rawSavedMaterialTargets)
+    : eligibleClasses;
   const initial: SavedMaterial = { id: currentId, subject: subject.id, title: apiMaterial?.title || "", description: apiMaterial?.description || "", topic: "", content: apiMaterial?.body || "", targets: resolvedMaterialTargets, files: apiMaterial?.file_path ? [formatMaterialFileLabel(apiMaterial)] : [], status: apiMaterial?.is_published === false ? "Draf" : "Diterbitkan" };
   const form = modified || initial;
   const submitError = error || fieldErrorMessage(createMaterial.fieldErrors) || createMaterial.error || fieldErrorMessage(updateMaterial.fieldErrors) || updateMaterial.error || deleteMaterial.error || "";
@@ -256,7 +253,10 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
     formData.set("type", materialType);
     formData.set("target_grade", String(targetGrade));
     formData.set("is_published", publish ? "1" : "0");
-    form.targets.forEach(group => {
+    const validTargets = eligibleClasses.length > 0
+      ? form.targets.filter(group => eligibleClasses.includes(group))
+      : form.targets;
+    validTargets.forEach(group => {
       if (group.trim()) formData.append("target_classes[]", group.trim());
     });
     if (form.content.trim()) formData.set("body", form.content);
@@ -286,7 +286,16 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
     })();
   }
   function addFiles(files: File[]) { if (files.length > 1) { setError("API hanya menerima satu berkas materi per permintaan."); return; } const file = files[0]; if (!file) return; if (!isAllowedUploadExtension(file.name, "teacherMaterial") || file.size > MAX_UPLOAD_FILE_SIZE_BYTES) { setError(`Pilih berkas materi yang diizinkan dengan ukuran maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`); return; } setError(""); setSelectedFile(file); change({ files: [file.name] }); }
-  return <><Heading title={editId ? "Edit Materi Pembelajaran" : "Publikasikan Materi Pembelajaran"} description="Susun materi ajar digital, lampiran pendukung, dan sasaran rombongan belajar." /><form className="tg-stack" onSubmit={(event: FormEvent) => { event.preventDefault(); persist(true); }}><div className="tg-columns"><div className="tg-stack"><Card title="Informasi Dasar Materi" description="Identitas modul pembelajaran"><div className="tg-stack"><Field label="Judul Materi Pembelajaran *"><input required maxLength={120} value={form.title} onChange={event => change({ title: event.target.value })} placeholder="Contoh: Pengantar Logika Percabangan & Flowchart" /></Field><Field label="Mata Pelajaran"><div className="tg-readonly">{courseState.course?.name || "—"}</div></Field>{!editId && sections.length > 1 && <Field label="Bab / Bagian (Section)"><select value={selectedSectionId ?? sections[0]?.id ?? ""} onChange={event => setSelectedSectionId(Number(event.target.value))}>{sections.map(sec => <option key={sec.id} value={sec.id}>{sec.title}</option>)}</select></Field>}<Field label="Deskripsi Singkat Pengantar *"><textarea required maxLength={300} value={form.description} onChange={event => change({ description: event.target.value })} /><small>{form.description.length} / 300 karakter</small></Field></div></Card><Card title="Isi Konten Pembelajaran" description="Susun penjelasan materi dan contoh kode" action={<Button type="button" tone="outline" onClick={() => setPreview(!preview)}>{preview ? "Edit Teks" : "Pratinjau"}</Button>}>{preview ? <article className="tg-document" style={{ whiteSpace: "pre-wrap" }}>{form.content || "Konten materi belum ditulis."}</article> : <Field label="Konten materi *"><textarea className="tg-editor" required value={form.content} onChange={event => change({ content: event.target.value })} placeholder="Tuliskan penjelasan materi di sini..." /></Field>}<p className="tg-small tg-divider">Total kata: {form.content.trim() ? form.content.trim().split(/\s+/).length : 0} · Karakter: {form.content.length}</p></Card></div><aside className="tg-stack"><Targets className="tg-assessment-targets" subject={targetSubject} selected={form.targets} change={targets => change({ targets })} description={`Tentukan rombel jenjang kelas ${targetGradeLabel ?? "—"} yang menerima materi:`} summaryLabel="Total Akumulasi Siswa" showSelectAll={false} compactLabels allowAddClass classStudentCounts={classStudentCounts} suggestedClasses={availableTeacherClasses} /><Card title="Lampiran Berkas Pendukung" description="Bahan ajar, LKPD, atau panduan praktikum"><div className="tg-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addFiles([...event.dataTransfer.files]); }}><strong>Tarik berkas ke sini atau telusuri</strong><label className="tg-button tg-button-outline tg-file-picker">Telusuri Berkas<input aria-label="Pilih lampiran materi" type="file" multiple accept={uploadAccept("teacherMaterial")} onChange={event => { addFiles([...(event.target.files || [])]); event.target.value = ""; }} /></label><small>{`Format: ${uploadExtensionsLabel("teacherMaterial")} · Maks. ${MAX_UPLOAD_FILE_SIZE_LABEL}`}</small></div><div className="tg-stack tg-divider">{form.files.map(file => <div className="tg-between" key={file}><span className="tg-small" style={{ overflowWrap: "anywhere" }}>{file}</span><Button type="button" tone="ghost" onClick={() => { setSelectedFile(null); change({ files: form.files.filter(value => value !== file) }); }} aria-label={`Hapus ${file}`}>Hapus</Button></div>)}<p className="tg-small">Pratinjau menyimpan nama lampiran. Berkas belum diunggah ke server.</p></div></Card></aside></div>{submitError && <div role="alert"><Notice tone="error">{submitError}</Notice></div>}{message && <div role="status"><Notice tone="success">{message}</Notice></div>}<div className="tg-form-actions"><Action href={`${subjectUrl(subject.id)}/materi`} secondary>← Kembali ke Materi</Action><div className="tg-actions">{editId && <Button type="button" tone="danger" disabled={deleteMaterial.loading} onClick={() => setConfirmDelete(true)}>Hapus Materi</Button>}<Button type="button" tone="outline" disabled={createMaterial.loading || updateMaterial.loading} onClick={() => persist(false)}>Simpan sebagai Draf</Button><Button type="submit" disabled={createMaterial.loading || updateMaterial.loading}>{editId ? (form.status === "Draf" ? "Publikasikan Sekarang" : "Simpan Perubahan") : "Publikasikan Sekarang"}</Button></div></div></form>{confirmDelete && <Dialog title="Hapus materi ini?" onClose={() => setConfirmDelete(false)}><p>Materi yang dihapus tidak dapat dikembalikan.</p><div className="tg-actions"><Button type="button" tone="outline" onClick={() => setConfirmDelete(false)}>Batal</Button><Button type="button" tone="danger" disabled={deleteMaterial.loading} onClick={() => { void deleteMaterial.run(undefined, `materials/${editId}`).then(() => setConfirmDelete(false)); }}>Hapus Materi</Button></div></Dialog>}</>;
+  return <><Heading title={editId ? "Edit Materi Pembelajaran" : "Publikasikan Materi Pembelajaran"} description="Susun materi ajar digital, lampiran pendukung, dan sasaran rombongan belajar." /><form className="tg-stack" onSubmit={(event: FormEvent) => { event.preventDefault(); persist(true); }}><div className="tg-columns"><div className="tg-stack"><Card title="Informasi Dasar Materi" description="Identitas modul pembelajaran"><div className="tg-stack"><Field label="Judul Materi Pembelajaran *"><input required maxLength={120} value={form.title} onChange={event => change({ title: event.target.value })} placeholder="Contoh: Pengantar Logika Percabangan & Flowchart" /></Field><Field label="Mata Pelajaran"><div className="tg-readonly">{courseState.course?.name || "—"}</div></Field>{!editId && sections.length > 1 && <Field label="Bab / Bagian (Section)"><select value={selectedSectionId ?? sections[0]?.id ?? ""} onChange={event => setSelectedSectionId(Number(event.target.value))}>{sections.map(sec => <option key={sec.id} value={sec.id}>{sec.title}</option>)}</select></Field>}<Field label="Deskripsi Singkat Pengantar *"><textarea required maxLength={300} value={form.description} onChange={event => change({ description: event.target.value })} /><small>{form.description.length} / 300 karakter</small></Field></div></Card><Card title="Isi Konten Pembelajaran" description="Susun penjelasan materi dan contoh kode" action={<Button type="button" tone="outline" onClick={() => setPreview(!preview)}>{preview ? "Edit Teks" : "Pratinjau"}</Button>}>{preview ? <article className="tg-document" style={{ whiteSpace: "pre-wrap" }}>{form.content || "Konten materi belum ditulis."}</article> : <Field label="Konten materi *"><textarea className="tg-editor" required value={form.content} onChange={event => change({ content: event.target.value })} placeholder="Tuliskan penjelasan materi di sini..." /></Field>}<p className="tg-small tg-divider">Total kata: {form.content.trim() ? form.content.trim().split(/\s+/).length : 0} · Karakter: {form.content.length}</p></Card></div><aside className="tg-stack"><Targets className="tg-assessment-targets" subject={targetSubject} selected={form.targets} change={targets => change({ targets })} description={`Tentukan rombel jenjang kelas ${targetGradeLabel ?? "—"} yang menerima materi:`} summaryLabel="Total Akumulasi Siswa" showSelectAll={false} compactLabels allowAddClass={false} classStudentCounts={classStudentCounts} /><Card title="Lampiran Berkas Pendukung" description="Bahan ajar, LKPD, atau panduan praktikum"><div className="tg-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addFiles([...event.dataTransfer.files]); }}><strong>Tarik berkas ke sini atau telusuri</strong><label className="tg-button tg-button-outline tg-file-picker">Telusuri Berkas<input aria-label="Pilih lampiran materi" type="file" multiple accept={uploadAccept("teacherMaterial")} onChange={event => { addFiles([...(event.target.files || [])]); event.target.value = ""; }} /></label><small>{`Format: ${uploadExtensionsLabel("teacherMaterial")} · Maks. ${MAX_UPLOAD_FILE_SIZE_LABEL}`}</small></div><div className="tg-stack tg-divider">{form.files.map(file => <div className="tg-between" key={file}><span className="tg-small" style={{ overflowWrap: "anywhere" }}>{file}</span><Button type="button" tone="ghost" onClick={() => { setSelectedFile(null); change({ files: form.files.filter(value => value !== file) }); }} aria-label={`Hapus ${file}`}>Hapus</Button></div>)}<p className="tg-small">Pratinjau menyimpan nama lampiran. Berkas belum diunggah ke server.</p></div></Card></aside></div>{submitError && <div role="alert"><Notice tone="error">{submitError}</Notice></div>}{message && <div role="status"><Notice tone="success">{message}</Notice></div>}<div className="tg-form-actions"><Action href={`${subjectUrl(subject.id)}/materi`} secondary>← Kembali ke Materi</Action><div className="tg-actions">{editId && <Button type="button" tone="danger" disabled={deleteMaterial.loading} onClick={() => setConfirmDelete(true)}>Hapus Materi</Button>}<Button type="button" tone="outline" disabled={createMaterial.loading || updateMaterial.loading} onClick={() => persist(false)}>Simpan sebagai Draf</Button><Button type="submit" disabled={createMaterial.loading || updateMaterial.loading}>{editId ? (form.status === "Draf" ? "Publikasikan Sekarang" : "Simpan Perubahan") : "Publikasikan Sekarang"}</Button></div></div></form>{confirmDelete && <Dialog title="Hapus materi ini?" onClose={() => setConfirmDelete(false)}><p>Materi yang dihapus tidak dapat dikembalikan.</p><div className="tg-actions"><Button type="button" tone="outline" onClick={() => setConfirmDelete(false)}>Batal</Button><Button type="button" tone="danger" disabled={deleteMaterial.loading} onClick={() => { void deleteMaterial.run(undefined, `materials/${editId}`).then(() => setConfirmDelete(false)); }}>Hapus Materi</Button></div></Dialog>}</>;
+}
+function gradeFromClassName(className: string): number | null {
+  const normalized = normalizeClassLabel(className).toUpperCase();
+  const match = normalized.match(/^(7|8|9|VII|VIII|IX)(?:\b|[^0-9IVX])/);
+  if (!match) return null;
+  if (match[1] === "7" || match[1] === "VII") return 7;
+  if (match[1] === "8" || match[1] === "VIII") return 8;
+  if (match[1] === "9" || match[1] === "IX") return 9;
+  return null;
 }
 function courseEligibleClassNames(course: TeacherCourse | null | undefined, allCourses: TeacherCourse[] | null | undefined): string[] {
   if (!course) return [];
@@ -307,7 +316,13 @@ function courseEligibleClassNames(course: TeacherCourse | null | undefined, allC
       return false;
     })
     .flatMap(candidate => courseClassNames(candidate));
-  return [...new Set([...directClasses, ...siblingClasses])];
+  const combined = [...new Set([...directClasses, ...siblingClasses])];
+  if (!courseGrade) return combined;
+  const gradeMatched = combined.filter(name => {
+    const detectedGrade = gradeFromClassName(name);
+    return detectedGrade === null || detectedGrade === Number(courseGrade);
+  });
+  return gradeMatched.length > 0 ? gradeMatched : combined;
 }
 function assessmentDateLabel(value: string, includeYear = false) {
   const [year, month, day] = value.split("-").map(Number);
