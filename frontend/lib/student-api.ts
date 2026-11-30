@@ -313,12 +313,29 @@ function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function isNumeric(value: unknown): boolean {
+  return toFiniteNumber(value) !== null;
+}
+
 function isString(value: unknown): value is string {
   return typeof value === "string";
 }
 
 function isNullableString(value: unknown): value is string | null {
   return value === null || isString(value);
+}
+
+function isOptionalNullableString(value: unknown): value is string | null | undefined {
+  return value === undefined || isNullableString(value);
 }
 
 function isStudentClass(value: unknown): value is StudentClass {
@@ -344,12 +361,13 @@ function isMaterial(value: unknown): value is StudentMaterial {
 
 function isAssessmentSummary(value: unknown): value is StudentAssessmentSummary {
   return isRecord(value) && isNumber(value.id) && isNumber(value.section_id) && isString(value.title) &&
-    isNullableString(value.description) && isNumber(value.target_grade) && typeof value.is_exam === "boolean" &&
+    isOptionalNullableString(value.description) && isNumber(value.target_grade) && typeof value.is_exam === "boolean" &&
     (value.require_fullscreen === undefined || typeof value.require_fullscreen === "boolean") &&
     (value.anti_copy_paste === undefined || typeof value.anti_copy_paste === "boolean") &&
-    (value.duration_minutes === null || isNumber(value.duration_minutes)) && isNullableString(value.start_at) &&
-    isNullableString(value.end_at) && isNumber(value.maximum_attempt) &&
-    (value.passing_score === null || isNumber(value.passing_score)) &&
+    (value.duration_minutes === null || value.duration_minutes === undefined || isNumeric(value.duration_minutes)) &&
+    isOptionalNullableString(value.start_at) &&
+    isOptionalNullableString(value.end_at) && isNumeric(value.maximum_attempt) &&
+    (value.passing_score === null || value.passing_score === undefined || isNumeric(value.passing_score)) &&
     (value.show_explanation_after_submission === undefined || typeof value.show_explanation_after_submission === "boolean") &&
     (value.shuffle_questions === undefined || typeof value.shuffle_questions === "boolean") &&
     (value.shuffle_options === undefined || typeof value.shuffle_options === "boolean");
@@ -383,8 +401,16 @@ export async function getStudentCourses(): Promise<StudentCoursesResponse> {
 }
 
 export async function getStudentCourse(courseId: number | string): Promise<StudentCourseDetail> {
-  return unwrap(await apiRequest<DataEnvelope<unknown>>(`student/courses/${encodeURIComponent(String(courseId))}`), (value): value is StudentCourseDetail =>
+  const course = unwrap(await apiRequest<DataEnvelope<unknown>>(`student/courses/${encodeURIComponent(String(courseId))}`), (value): value is StudentCourseDetail =>
     isCourse(value) && Array.isArray(value.sections) && value.sections.every(isSection), "detail mata pelajaran");
+
+  return {
+    ...course,
+    sections: course.sections.map((section) => ({
+      ...section,
+      assessments: section.assessments.map((assessment) => normalizeAssessmentSummary(assessment)),
+    })),
+  };
 }
 
 function isQuestionOption(value: unknown): value is StudentQuestionOption {
@@ -393,8 +419,8 @@ function isQuestionOption(value: unknown): value is StudentQuestionOption {
 
 function isQuestion(value: unknown): value is StudentQuestion {
   return isRecord(value) && isNumber(value.id) && isNumber(value.assessment_id) && isString(value.type) &&
-    isString(value.prompt) && isNumber(value.points) && isNumber(value.position) &&
-    (value.explanation === undefined || isNullableString(value.explanation)) &&
+    isString(value.prompt) && isNumeric(value.points) && isNumeric(value.position) &&
+    isOptionalNullableString(value.explanation) &&
     Array.isArray(value.options) && value.options.every(isQuestionOption);
 }
 
@@ -406,7 +432,23 @@ function isAssessment(value: unknown): value is StudentAssessment {
 
 function isExamSession(value: unknown): value is StudentExamSession {
   return isRecord(value) && isNumber(value.id) && isNumber(value.assessment_id) && isNumber(value.student_id) &&
-    isString(value.started_at) && isString(value.expires_at) && isNullableString(value.submitted_at) && isString(value.status);
+    isString(value.started_at) && isString(value.expires_at) && isOptionalNullableString(value.submitted_at) && isString(value.status);
+}
+
+function normalizeAssessmentSummary<T extends StudentAssessmentSummary>(assessment: T): T {
+  return {
+    ...assessment,
+    description: assessment.description ?? null,
+    start_at: assessment.start_at ?? null,
+    end_at: assessment.end_at ?? null,
+    duration_minutes: assessment.duration_minutes === null || assessment.duration_minutes === undefined
+      ? null
+      : (toFiniteNumber(assessment.duration_minutes) ?? null),
+    maximum_attempt: toFiniteNumber(assessment.maximum_attempt) ?? 1,
+    passing_score: assessment.passing_score === null || assessment.passing_score === undefined
+      ? null
+      : (toFiniteNumber(assessment.passing_score) ?? null),
+  };
 }
 
 export async function getStudentAssessment(
@@ -414,10 +456,25 @@ export async function getStudentAssessment(
   options?: { preview?: boolean },
 ): Promise<StudentAssessmentResponse> {
   const suffix = options?.preview ? "?preview=1" : "";
-  return unwrap(await apiRequest<DataEnvelope<unknown>>(`student/assessments/${encodeURIComponent(String(assessmentId))}${suffix}`), (value): value is StudentAssessmentResponse =>
+  const data = unwrap(await apiRequest<DataEnvelope<unknown>>(`student/assessments/${encodeURIComponent(String(assessmentId))}${suffix}`), (value): value is StudentAssessmentResponse =>
     isRecord(value) && isAssessment(value.assessment) && typeof value.can_attempt === "boolean" &&
     (value.exam_session === null || isExamSession(value.exam_session)) &&
     (value.remaining_seconds === null || isNumber(value.remaining_seconds)), "asesmen");
+
+  return {
+    ...data,
+    assessment: {
+      ...normalizeAssessmentSummary(data.assessment),
+      questions: data.assessment.questions.map((question) => ({
+        ...question,
+        points: toFiniteNumber(question.points) ?? 0,
+        position: toFiniteNumber(question.position) ?? 0,
+      })),
+    },
+    exam_session: data.exam_session
+      ? { ...data.exam_session, submitted_at: data.exam_session.submitted_at ?? null }
+      : null,
+  };
 }
 
 export async function completeStudentMaterial(materialId: number): Promise<void> {
@@ -449,12 +506,19 @@ export async function submitStudentAssessment(
   } else {
     body = JSON.stringify({ answers });
   }
-  return unwrap(await apiRequest<DataEnvelope<unknown>>(`student/assessments/${assessmentId}/submit`, {
+  const submission = unwrap(await apiRequest<DataEnvelope<unknown>>(`student/assessments/${assessmentId}/submit`, {
     method: "POST",
     body,
   }), (value): value is StudentSubmission => isRecord(value) && isNumber(value.id) && isNumber(value.assessment_id) &&
     isNumber(value.student_id) && isNumber(value.attempt_no) && isString(value.submitted_at) &&
-    (value.score === null || isNumber(value.score)) && isString(value.status) && isNullableString(value.feedback), "hasil asesmen");
+    (value.score === null || value.score === undefined || isNumeric(value.score)) && isString(value.status) &&
+    isOptionalNullableString(value.feedback), "hasil asesmen");
+
+  return {
+    ...submission,
+    score: submission.score === null || submission.score === undefined ? null : (toFiniteNumber(submission.score) ?? null),
+    feedback: submission.feedback ?? null,
+  };
 }
 
 export async function getStudentSubmissions(): Promise<StudentSubmissionRow[]> {
