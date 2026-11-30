@@ -18,6 +18,43 @@ function redirectExpired(router: ReturnType<typeof useRouter>, error: unknown) {
   if (error instanceof ApiError && error.status === 401) router.replace("/login?role=teacher&reason=session-expired");
 }
 
+const NUMERIC_API_FIELDS = new Set([
+  "score",
+  "passing_score",
+  "points",
+  "points_awarded",
+  "max_score",
+  "kktp",
+  "average_score",
+  "highest_score",
+  "lowest_score",
+  "pass_rate_percent",
+  "completion_percent",
+  "mastery_percent",
+  "progress_percent",
+  "material_progress_percent",
+  "late_penalty_per_day",
+]);
+
+function normalizeApiNumerics<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(item => normalizeApiNumerics(item)) as unknown as T;
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (NUMERIC_API_FIELDS.has(key) && typeof entry === "string" && entry.trim() !== "") {
+        const parsed = Number(entry);
+        out[key] = Number.isFinite(parsed) ? parsed : entry;
+      } else {
+        out[key] = normalizeApiNumerics(entry);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export function useTeacherResource<T>(path: string, enabled = true): ResourceState<T> {
   const router = useRouter();
   const [data, setData] = useState<T | null>(null);
@@ -34,9 +71,10 @@ export function useTeacherResource<T>(path: string, enabled = true): ResourceSta
     try {
       const response = await apiRequest<unknown>(`teacher/${path}`);
       if (current !== requestId.current) return;
-      const payload = response && typeof response === "object" && "data" in response
+      const rawPayload = response && typeof response === "object" && "data" in response
         ? (response as { data: T }).data
         : response as T;
+      const payload = normalizeApiNumerics(rawPayload);
       setData(payload);
       setEmpty(Array.isArray(payload) && payload.length === 0);
     } catch (cause) {
@@ -133,11 +171,11 @@ export function useTeacherCourses(enabled = true) {
       const response = await apiRequest<TeacherCoursesResponse | TeacherCourse[]>("teacher/courses");
       if (current !== requestId.current) return;
       if (Array.isArray(response)) {
-        setData(response);
+        setData(normalizeApiNumerics(response));
         setAcademicYear(null);
         setSemester(null);
       } else {
-        setData(Array.isArray(response?.data) ? response.data : []);
+        setData(Array.isArray(response?.data) ? normalizeApiNumerics(response.data) : []);
         setAcademicYear(response?.academic_year ?? null);
         setSemester(response?.semester ?? null);
       }
@@ -195,7 +233,7 @@ export function useTeacherCoursesProgress(courseIds: number[]) {
     setError(null);
     try {
       const results = await Promise.all(
-        ids.map(async id => unwrapData<TeacherCourseProgress>(await apiRequest<unknown>(`teacher/courses/${id}/progress`))),
+        ids.map(async id => normalizeApiNumerics(unwrapData<TeacherCourseProgress>(await apiRequest<unknown>(`teacher/courses/${id}/progress`)))),
       );
       if (current !== requestId.current) return;
       setData(results);
