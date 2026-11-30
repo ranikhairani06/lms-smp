@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import AppShell from "@/components/lms/shell/AppShell";
+import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import LogoutButton from "@/components/lms/LogoutButton";
 import { initials, type AuthUser } from "@/lib/auth-types";
@@ -22,6 +23,7 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
   const path = usePathname();
   const [notifications, setNotifications] = useState(false);
   const [logout, setLogout] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const active = menus.find((item) =>
     item.href === "/siswa" ? path === item.href : path.startsWith(item.href),
   ) || menus[1];
@@ -46,7 +48,6 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
       navigation={navigation}
       topbar={{
         title: active.label,
-        leadingIcon: <span className="es-menu-decoration" aria-hidden="true"><Solar name="hamburger-menu" /></span>,
         rightSlot: <div className="es-top-actions">
           <div className="es-notification-wrap">
             <button
@@ -80,6 +81,9 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
         </div>,
       }}
       footer={<>LMS SMP Terpadu · Sistem Administrasi &amp; Pembelajaran Terpadu</>}
+      collapsed={collapsed}
+      onToggleCollapse={() => setCollapsed((prev) => !prev)}
+      menuIcon={<Solar name="hamburger-menu" />}
       mobileNavigation={mobileNavigation}
       mobileNavigationBreakpoint="narrow"
       mobileNavigationPresentation="bar"
@@ -89,7 +93,7 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
       logout={
         <button className="es-logout" type="button" onClick={() => setLogout(true)}>
           <Solar name="logout-2" />
-          Logout
+          <span className={shellStyles.logoutLabel}>Logout</span>
         </button>
       }
       className="student-app"

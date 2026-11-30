@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import AppShell from "@/components/lms/shell/AppShell";
+import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import { Solar } from "../siswa/_components/icon";
 import { initials } from "@/lib/auth-types";
@@ -74,7 +75,6 @@ export default function ParentShell({ children }: { children: ReactNode }) {
         collapsed={collapsed}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
         menuIcon={<Solar name="hamburger-menu" />}
-        collapseBehavior="hide"
         footer={<>LMS SMP Terpadu · Sistem Administrasi &amp; Pembelajaran Terpadu</>}
         mobileNavigation={navigation}
         mobileNavigationLabel="Navigasi orang tua mobile"
@@ -89,7 +89,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
             onClick={() => setLogoutOpen(true)}
           >
             <Solar name="logout-2" />
-            Keluar
+            <span className={shellStyles.logoutLabel}>Keluar</span>
           </button>
         }
         className="parent-app"

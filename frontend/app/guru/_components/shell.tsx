@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import AppShell from "@/components/lms/shell/AppShell";
+import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import LogoutButton from "@/components/lms/LogoutButton";
 import { apiRequest } from "@/lib/api";
@@ -119,13 +120,12 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
       mobileNavigation={mobileNavigation}
       showMobileLogout={false}
       collapsed={collapsed}
-      onToggleCollapse={() => setCollapsed(!collapsed)}
+      onToggleCollapse={() => setCollapsed((prev) => !prev)}
       menuIcon={<Solar name="hamburger-menu" />}
       navigationLabel="Navigasi guru"
       mobileNavigationLabel="Navigasi guru mobile"
-      collapseBehavior="hide"
       mobileNavigationMode="teacher"
-      logout={<button className="tg-logout" onClick={() => setLogout(true)}><Solar name="logout-2" />Keluar</button>}
+      logout={<button className="tg-logout" onClick={() => setLogout(true)}><Solar name="logout-2" /><span className={shellStyles.logoutLabel}>Keluar</span></button>}
       className={`lms-theme teacher-app ${dashboardRoute ? "tg-dashboard-shell" : ""}`}
     >
       <nav className="tg-breadcrumb" aria-label="Breadcrumb">

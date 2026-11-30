@@ -192,7 +192,9 @@
 /* Restore desktop shell geometry for consumers opting into the narrower mobile breakpoint. */
 @media (min-width: 641px) and (max-width: 760px) {
   .narrowMobileNavigation.appShell { display: grid; grid-template-columns: var(--shell-sidebar-width) minmax(0, 1fr); grid-template-rows: var(--shell-topbar-height) minmax(0, 1fr); column-gap: var(--space-lg); row-gap: var(--space-lg); padding: var(--space-md); }
+  .narrowMobileNavigation.appShell.collapsed { grid-template-columns: var(--shell-sidebar-collapsed-width) minmax(0, 1fr); }
   .narrowMobileNavigation .topbar { top: var(--space-md); min-height: var(--shell-topbar-height); padding: 0 var(--space-lg); }
+  .narrowMobileNavigation .menuToggle { display: grid; }
   .narrowMobileNavigation .sidebar { display: flex; }
   .narrowMobileNavigation .mainArea { min-height: calc(100vh - var(--shell-topbar-height) - var(--space-xl) - var(--space-md)); }
   .narrowMobileNavigation .mainContent { padding: var(--space-md) 0; }
