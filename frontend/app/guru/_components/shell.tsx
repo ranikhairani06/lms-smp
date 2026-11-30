@@ -7,11 +7,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
-import LogoutButton from "@/components/lms/LogoutButton";
+import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 import { apiRequest } from "@/lib/api";
 import { initials, type AuthUser } from "@/lib/auth-types";
 import { Solar } from "../../siswa/_components/icon";
-import { Dialog } from "./ui";
 import { subjects, subjectUrl, subjectClassUrl } from "./data";
 import { courseAllIds, courseForSubject, type TeacherCourse, type TeacherSubmission } from "./teacher-api";
 import { useTeacherResource } from "./useTeacherApi";
@@ -125,7 +124,7 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
       navigationLabel="Navigasi guru"
       mobileNavigationLabel="Navigasi guru mobile"
       mobileNavigationMode="teacher"
-      logout={<button className="tg-logout" onClick={() => setLogout(true)}><Solar name="logout-2" /><span className={shellStyles.logoutLabel}>Keluar</span></button>}
+      logout={<button className="tg-logout" type="button" onClick={() => setLogout(true)}><Solar name="logout-2" /><span className={shellStyles.logoutLabel}>Keluar</span></button>}
       className={`lms-theme teacher-app ${dashboardRoute ? "tg-dashboard-shell" : ""}`}
     >
       <nav className="tg-breadcrumb" aria-label="Breadcrumb">
@@ -135,8 +134,8 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
         </span>)}
       </nav>
       <div className="tg-page" id="teacher-content">{children}</div>
-      <button className="tg-mobile-logout tg-logout" onClick={() => setLogout(true)}><Solar name="logout-2" />Keluar dari akun</button>
+      <button className="tg-mobile-logout tg-logout" type="button" onClick={() => setLogout(true)}><Solar name="logout-2" />Keluar dari akun</button>
     </AppShell>
-    {logout && <Dialog title="Keluar dari EduSpace?" onClose={() => setLogout(false)}><p>Anda dapat masuk kembali dengan akun guru.</p><div className="tg-actions"><button className="tg-button tg-button-outline" onClick={() => setLogout(false)}>Batal</button><LogoutButton className="tg-button tg-button-primary" /></div></Dialog>}
+    <LogoutConfirmModal open={logout} portalName="guru" onClose={() => setLogout(false)} />
   </>;
 }

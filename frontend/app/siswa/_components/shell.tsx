@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
-import LogoutButton from "@/components/lms/LogoutButton";
+import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 import { initials, type AuthUser } from "@/lib/auth-types";
 import { Solar } from "./icon";
 
@@ -123,30 +123,7 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
         )}
       </nav>
       <div className="es-page" id="student-content">{children}</div>
-      {logout && (
-        <div className="es-modal-overlay">
-          <section
-            className="es-card es-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="logout-title"
-          >
-            <h2 id="logout-title">Keluar dari portal siswa?</h2>
-            <p>Kamu akan kembali ke halaman login.</p>
-            <div className="es-actions">
-              <button
-                autoFocus
-                className="es-button es-button-outline"
-                type="button"
-                onClick={() => setLogout(false)}
-              >
-                Batal
-              </button>
-              <LogoutButton className="es-button" />
-            </div>
-          </section>
-        </div>
-      )}
+      <LogoutConfirmModal open={logout} portalName="siswa" onClose={() => setLogout(false)} />
     </AppShell>
   );
 }

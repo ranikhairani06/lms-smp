@@ -8,7 +8,7 @@ import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import { Solar } from "../siswa/_components/icon";
 import { initials } from "@/lib/auth-types";
-import LogoutButton from "@/components/lms/LogoutButton";
+import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 
 const menu = [
   { label: "Dashboard", icon: "home-2", href: "/orang-tua" },
@@ -103,29 +103,7 @@ export default function ParentShell({ children }: { children: ReactNode }) {
         <div className="parent-page">{children}</div>
       </AppShell>
 
-      {logoutOpen && (
-        <div className="parent-modal-backdrop">
-          <section
-            className="parent-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="parent-logout-title"
-          >
-            <h2 id="parent-logout-title">Keluar dari portal orang tua?</h2>
-            <p>Anda akan kembali ke halaman login.</p>
-            <div className="parent-modal-actions">
-              <button
-                type="button"
-                className="parent-button parent-button-outline"
-                onClick={() => setLogoutOpen(false)}
-              >
-                Batal
-              </button>
-              <LogoutButton className="parent-button" />
-            </div>
-          </section>
-        </div>
-      )}
+      <LogoutConfirmModal open={logoutOpen} portalName="orang tua" onClose={() => setLogoutOpen(false)} />
     </>
   );
 }

@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { initials, type AuthUser } from "@/lib/auth-types";
-import LogoutButton from "@/components/lms/LogoutButton";
+import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
@@ -30,6 +30,7 @@ const reportLinks = [
 export default function AdminShell({ children, user }: { children: ReactNode; user: AuthUser }) {
   const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const inUsers = pathname.startsWith("/admin/pengguna");
   const inMaster = pathname.startsWith("/admin/master-data");
   const inReports = pathname.startsWith("/admin/laporan");
@@ -82,27 +83,35 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
   );
 
   return (
-    <AppShell
-      brand={{
-        href: "/admin",
-        icon: <AdminIcon name="square-academic-cap-bold-duotone" size={24} />,
-        title: "EduSpace LMS",
-        subtitle: "Portal Admin",
-      }}
-      navigation={navigation}
-      topbar={{ title: currentTitle, rightSlot }}
-      footer={<>LMS SMP Terpadu &bull; Sistem Administrasi &amp; Pembelajaran Terpadu</>}
-      mobileNavigation={mobileNavigation}
-      collapsed={sidebarCollapsed}
-      onToggleCollapse={() => setSidebarCollapsed((collapsed) => !collapsed)}
-      menuIcon={<AdminIcon name="hamburger-menu-linear" size={19} />}
-      navigationLabel="Navigasi administrator"
-      mobileNavigationLabel="Navigasi admin mobile"
-      mainClassName={s.mainArea}
-      className={s.adminShell}
-      logout={<LogoutButton><AdminIcon name="logout-2-linear" size={24} /><span className={shellStyles.logoutLabel}>Logout</span></LogoutButton>}
-    >
-      {children}
-    </AppShell>
+    <>
+      <AppShell
+        brand={{
+          href: "/admin",
+          icon: <AdminIcon name="square-academic-cap-bold-duotone" size={24} />,
+          title: "EduSpace LMS",
+          subtitle: "Portal Admin",
+        }}
+        navigation={navigation}
+        topbar={{ title: currentTitle, rightSlot }}
+        footer={<>LMS SMP Terpadu &bull; Sistem Administrasi &amp; Pembelajaran Terpadu</>}
+        mobileNavigation={mobileNavigation}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((collapsed) => !collapsed)}
+        menuIcon={<AdminIcon name="hamburger-menu-linear" size={19} />}
+        navigationLabel="Navigasi administrator"
+        mobileNavigationLabel="Navigasi admin mobile"
+        mainClassName={s.mainArea}
+        className={s.adminShell}
+        logout={
+          <button type="button" onClick={() => setLogoutOpen(true)}>
+            <AdminIcon name="logout-2-linear" size={24} />
+            <span className={shellStyles.logoutLabel}>Logout</span>
+          </button>
+        }
+      >
+        {children}
+      </AppShell>
+      <LogoutConfirmModal open={logoutOpen} portalName="admin" onClose={() => setLogoutOpen(false)} />
+    </>
   );
 }
