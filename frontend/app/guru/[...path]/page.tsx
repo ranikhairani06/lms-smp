@@ -48,7 +48,7 @@ export default async function TeacherRoute({ params, searchParams }: { params: P
       if (action === "edit" && path.length === 5) return <MaterialEditor key={routeKey} subject={subject} editId={item} />;
     }
     if (area === "asesmen") {
-      if (path.length === 3) return <AssessmentList key={`${routeKey}-${query.tugas !== undefined ? "tugas" : "asesmen"}`} subject={subject} />;
+      if (path.length === 3) return <AssessmentList key={routeKey} subject={subject} />;
       if (item === "baru" && path.length === 4) return <AssessmentEditor key={routeKey} subject={subject} kind={query.jenis === "tugas" ? "tugas" : "kuis"} />;
       if (action === "edit" && path.length === 5) return <AssessmentEditor key={routeKey} subject={subject} editId={item} />;
       if (item !== "baru" && action !== "edit") {

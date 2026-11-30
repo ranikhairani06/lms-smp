@@ -238,7 +238,7 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
     if (!targetGrade) { setError("Tingkat kelas materi tidak dapat ditentukan dari mata pelajaran ini."); return; }
     if (!courseState.course) { setError(courseState.error || "Course belum tersedia untuk menyimpan materi."); return; }
     const extension = selectedFile ? uploadFileExtension(selectedFile.name) : "";
-    const fileTypes: Record<string, string> = { jpg: "file", jpeg: "file", png: "file", gif: "file", webp: "file", pdf: "pdf", mp3: "audio", wav: "audio", m4a: "audio", aac: "audio", ogg: "audio", mp4: "video", mov: "video", avi: "video", webm: "video", mkv: "video" };
+    const fileTypes: Record<string, string> = { pdf: "pdf", pptx: "file", jpg: "file", jpeg: "file", png: "file", docx: "file", mp4: "video" };
     if (selectedFile && (!isAllowedUploadExtension(selectedFile.name, "teacherMaterial") || selectedFile.size > MAX_UPLOAD_FILE_SIZE_BYTES)) { setError(`Pilih berkas materi yang diizinkan dengan ukuran maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`); return; }
     const existingFileLabel = apiMaterial?.file_path ? formatMaterialFileLabel(apiMaterial) : "";
     const keepExistingFile = Boolean(editId && !selectedFile && apiMaterial?.file_path && (form.files.includes(apiMaterial.file_path) || form.files.includes(existingFileLabel)));
@@ -300,7 +300,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
   const activeEditId = editId || (pendingAssessmentId.current ? String(pendingAssessmentId.current) : undefined);
   const apiAssessment = sections.flatMap(item => item.assessments || []).find(item => String(item.id) === activeEditId);
   const formKind: AssessmentKind = requestedKind === "tugas" ? "tugas" : requestedKind === "kuis" ? "kuis" : editId ? (apiAssessment?.assessment_type === "practice" ? "tugas" : "kuis") : kind;
-  const targetListHref = formKind === "tugas" ? `${subjectUrl(subject.id)}/asesmen?tugas` : `${subjectUrl(subject.id)}/asesmen`;
+  const targetListHref = `${subjectUrl(subject.id)}/asesmen`;
   const deleteAssessment = useTeacherMutation("DELETE", `assessments/${editId || 0}`, async () => { await courseState.reload(); router.push(targetListHref); }, async () => { await courseState.reload(); });
   const submitError = error || fieldErrorMessage(createAssessment.fieldErrors) || createAssessment.error || fieldErrorMessage(updateAssessment.fieldErrors) || updateAssessment.error || deleteAssessment.error || "";
   const editing = Boolean(activeEditId);

@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
 import { subjectUrl, classUrl, exportCsv, mean, type Subject } from "./data";
@@ -55,8 +54,7 @@ export function SubjectTabs({ subject, tab = "" }: { subject: Subject; tab?: str
   const items = [
     { label: "Ringkasan & Silabus", href: base },
     { label: "Daftar Materi", href: base + "/materi" },
-    { label: "Daftar Tugas", href: base + "/asesmen?tugas" },
-    { label: "Daftar Asesmen", href: base + "/asesmen" },
+    { label: "Daftar Tugas & Asesmen", href: base + "/asesmen" },
   ];
   const uniqueItems = items.filter((item, index, all) => all.findIndex(candidate => candidate.label === item.label) === index);
   return <Tabs active={base + tab} items={uniqueItems} className="tg-subject-tabs" />;
@@ -406,43 +404,49 @@ export function MaterialList({ subject }: { subject: Subject }) {
     {deletingId && <Dialog title="Hapus materi ini?" onClose={() => setDeletingId(null)}><p>Materi yang dihapus tidak dapat dikembalikan.</p><div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteMaterial.loading} onClick={() => { void deleteMaterial.run(undefined, `materials/${deletingId}`); }}>Hapus Materi</Button></div></Dialog>}
   </div>;
 }
+function assessmentTypeLabel(type: TeacherAssessment["assessment_type"]) {
+  if (type === "practice") return "Tugas";
+  if (type === "midterm") return "UTS";
+  if (type === "final") return "UAS";
+  return "Asesmen / Kuis";
+}
 export function AssessmentList({ subject }: { subject: Subject }) {
-  const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const submissionsState = useTeacherResource<TeacherSubmission[]>("submissions"); const searchParams = useSearchParams(); const isTaskView = searchParams.get("tugas") !== null;
+  const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const submissionsState = useTeacherResource<TeacherSubmission[]>("submissions");
   const [search, setSearch] = useState(""); const [type, setType] = useState(""); const [status, setStatus] = useState(""); const [deletingId, setDeletingId] = useState<string | null>(null);
   const deleteAssessment = useTeacherMutation("DELETE", "assessments/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
   const assessments = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.assessments || []) as TeacherAssessment[]);
-  const assessmentList = assessments.map(item => ({ ...item, id: String(item.id), routeId: String(item.id), type: item.assessment_type, status: item.is_published ? "Diterbitkan" : "Draf" }));
-  const taskList = assessmentList.filter(item => item.assessment_type === "practice");
-  const quizAssessmentList = assessmentList.filter(item => item.assessment_type !== "practice");
-  const list = isTaskView ? taskList : quizAssessmentList;
+  const list = assessments.map(item => ({ ...item, id: String(item.id), routeId: String(item.id), type: item.assessment_type, status: item.is_published ? "Diterbitkan" : "Draf" }));
   const selectedApiType = type ? assessmentTypeForUiLabel(type) || type : "";
   const rows = list.filter(item => item.title.toLowerCase().includes(search.toLowerCase()) && (!selectedApiType || item.type === selectedApiType) && (!status || item.status === status));
   const courseGroups = courseClassNames(courseState.course);
+  const deletingItem = deletingId ? list.find(item => item.routeId === deletingId) : undefined;
+  const deletingIsTask = deletingItem?.assessment_type === "practice";
   return <div className="tg-assessment-list">
-    <Heading title={isTaskView ? "Tugas Pembelajaran" : "Asesmen Pembelajaran"} action={<div className="tg-actions tg-assessment-heading-actions">{isTaskView && <Action href={subject.classes[0] ? classUrl(subject.classes[0]) + "/nilai" : "/guru/kelas"} secondary>Rekap Nilai</Action>}<Action href={`${base}/asesmen/baru?jenis=${isTaskView ? "tugas" : "kuis"}`}><Solar name="pen-new-square" />{isTaskView ? "Buat Tugas Baru" : "Buat Asesmen Baru"}</Action></div>} />
-    <SubjectTabs subject={subject} tab={isTaskView ? "/asesmen?tugas" : "/asesmen"} />
-    <CourseClassSwitcher course={courseState.course} tab={isTaskView ? "/asesmen?tugas" : "/asesmen"} />
-    {!isTaskView && <div className="tg-assessment-overview">
-      {/* TODO-DATA: ringkasan aktif dan terjadwal belum bersumber dari data backend. */}
-      <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon"><Solar name="clipboard-list" /></span><span>TOTAL ASESMEN AKTIF</span></div><strong>{quizAssessmentList.filter(item => item.is_published).length} Asesmen</strong></Card>
-      <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon tg-assessment-summary-scheduled"><Solar name="calendar" /></span><span>ASESMEN TERJADWAL</span></div><strong>{quizAssessmentList.filter(item => item.start_at).length} Asesmen</strong></Card>
-    </div>}
+    <Heading title="Tugas & Asesmen Pembelajaran" action={<div className="tg-actions tg-assessment-heading-actions"><Action href={subject.classes[0] ? classUrl(subject.classes[0]) + "/nilai" : "/guru/kelas"} secondary>Rekap Nilai</Action><Action href={`${base}/asesmen/baru?jenis=tugas`} secondary><Solar name="pen-new-square" />Buat Tugas Baru</Action><Action href={`${base}/asesmen/baru?jenis=kuis`}><Solar name="pen-new-square" />Buat Asesmen Baru</Action></div>} />
+    <SubjectTabs subject={subject} tab="/asesmen" />
+    <CourseClassSwitcher course={courseState.course} tab="/asesmen" />
+    <div className="tg-assessment-overview">
+      <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon"><Solar name="clipboard-list" /></span><span>TOTAL TUGAS &amp; ASESMEN AKTIF</span></div><strong>{list.filter(item => item.is_published).length} Item</strong></Card>
+      <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon tg-assessment-summary-scheduled"><Solar name="calendar" /></span><span>TERJADWAL</span></div><strong>{list.filter(item => item.start_at).length} Item</strong></Card>
+    </div>
     <Card className="tg-assessment-filter-card"><div className="tg-toolbar">
-      <Search value={search} onChange={setSearch} placeholder={isTaskView ? "Cari judul tugas..." : "Cari judul asesmen..."} />
+      <Search value={search} onChange={setSearch} placeholder="Cari judul tugas atau asesmen..." />
       <span className="tg-assessment-sort-label">Urutkan:</span>
-      {/* TODO-DATA: pengurutan waktu belum tersedia; kontrol ditampilkan mengikuti desain. */}
       <select aria-label="Urutkan waktu" disabled><option>Semua Waktu</option></select>
-      <select aria-label={isTaskView ? "Kategori tugas" : "Kategori asesmen"} value={type} onChange={event => setType(event.target.value)}>
+      <select aria-label="Kategori tugas atau asesmen" value={type} onChange={event => setType(event.target.value)}>
         <option value="">Semua Kategori</option>
-        {isTaskView
-          ? <><option>Tugas</option><option>Latihan</option></>
-          : <><option>Kuis</option><option>Ujian Harian</option><option>UTS</option><option>UAS</option></>}
+        <option>Tugas</option>
+        <option>Latihan</option>
+        <option>Kuis</option>
+        <option>Ujian Harian</option>
+        <option>UTS</option>
+        <option>UAS</option>
       </select>
-      <select className="tg-assessment-status-filter" aria-label={isTaskView ? "Status tugas" : "Status asesmen"} value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option>Belum dinilai</option><option>Berjalan</option><option>Telah Ditutup</option><option>Ditutup</option><option>Draf</option><option>Diterbitkan</option></select>
+      <select className="tg-assessment-status-filter" aria-label="Status tugas atau asesmen" value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option>Diterbitkan</option><option>Draf</option></select>
     </div></Card>
     {rows.map(item => {
       const routeId = item.routeId;
-      const taskRecord = isTaskView;
+      const taskRecord = item.assessment_type === "practice";
       const itemSubmissions = (submissionsState.data || []).filter(submission => String(submission.assessment?.id) === String(item.id));
       const itemScores = itemSubmissions.filter(submission => typeof submission.score === "number").map(submission => submission.score as number);
       const itemGraded = itemScores.length;
@@ -476,7 +480,7 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       return <Card key={item.id} className={`tg-assessment-card tg-assessment-record ${taskRecord ? "tg-task-record" : item.status === "Berjalan" ? "tg-quiz-state-running" : item.status === "Telah Ditutup" ? "tg-quiz-state-closed" : ""}`}>
         <div className="tg-assessment-record-content">
           <div className="tg-assessment-record-heading">
-            <div className="tg-assessment-record-meta">{taskRecord ? <Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas {courseSingleClassName(courseState.course) || courseClassName(courseState.course) || "—"} ({totalCourseStudents ?? "—"} siswa)</Badge></div>
+            <div className="tg-assessment-record-meta"><Badge tone={taskRecord ? "primary" : "info"}>{assessmentTypeLabel(item.assessment_type)}</Badge>{taskRecord ? <Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas {courseSingleClassName(courseState.course) || courseClassName(courseState.course) || "—"} ({totalCourseStudents ?? "—"} siswa)</Badge></div>
             <div className={`tg-assessment-deadline ${taskRecord ? "" : "tg-assessment-finished"}`}><span>{taskRecord ? "Tenggat Pengumpulan" : "Selesai Pada"}</span><strong>{displayDate(item.end_at)}</strong></div>
           </div>
           <h2>{item.title}</h2>
@@ -488,16 +492,15 @@ export function AssessmentList({ subject }: { subject: Subject }) {
             </div>
             <div className="tg-assessment-groups">{itemGroupPending.map(({ group, pending, students, missing, completed }) => <div className="tg-assessment-group" key={group}><div><strong>Kelas {gradeRoman[group[0]] || group[0]}-{group.slice(1)}</strong><span>{students} Siswa • {missing ? `${missing} Belum Kumpul` : "100% Kumpul"}</span></div><div className="tg-assessment-group-status"><Badge tone={pending > 0 ? "error" : "success"}>{pending} Tunggu</Badge><span className="tg-assessment-completed">{completed} Selesai</span></div></div>)}</div>
           </> : <div className="tg-quiz-metrics">{itemMetrics.map(metric => <div key={metric.label} className={`tg-quiz-metric tg-quiz-metric-${metric.tone}`}><strong>{metric.label}</strong><b>{metric.value}</b><span>{metric.note}</span></div>)}</div>}
-          <div className="tg-assessment-record-actions"><Action href={`${base}/asesmen/${routeId}/edit?jenis=${taskRecord ? "tugas" : "kuis"}`} secondary><Solar name="pen-new-square" />Edit</Action><Button tone="danger" onClick={() => setDeletingId(routeId)}>Hapus</Button>{taskRecord ? <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Periksa Pengumpulan</Action></> : <><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil & Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />Pengumpulan</Action></>}</div>
+          <div className="tg-assessment-record-actions"><Action href={`${base}/asesmen/${routeId}/edit?jenis=${taskRecord ? "tugas" : "kuis"}`} secondary><Solar name="pen-new-square" />Edit</Action><Button tone="danger" onClick={() => setDeletingId(routeId)}>Hapus</Button><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil &amp; Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />{taskRecord ? "Periksa Pengumpulan" : "Pengumpulan"}</Action></div>
         </div>
       </Card>;
     })}
     {deleteAssessment.error && <Notice tone="error">{deleteAssessment.error}</Notice>}
-    {!rows.length && <Card><Empty text={courseState.error || submissionsState.error || (courseState.loading || submissionsState.loading ? (isTaskView ? "Memuat tugas..." : "Memuat asesmen...") : (!search && !type && !status ? (isTaskView ? "Belum ada tugas pada mata pelajaran ini." : "Belum ada asesmen pada mata pelajaran ini.") : undefined))} reset={() => { setSearch(""); setType(""); setStatus(""); void courseState.reload(); void submissionsState.reload(); }} /></Card>}
-    <Card className="tg-assessment-pagination"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length}</strong> {isTaskView ? "Tugas Terdaftar" : "Asesmen Terdaftar"}</span><div className="tg-pages" aria-label={isTaskView ? "Halaman tugas" : "Halaman asesmen"}>
-      {/* TODO-DATA: pagination belum tersedia; angka dan panah hanya mengikuti bentuk desain. */}
-      <span className="is-disabled" aria-hidden="true">←</span><span aria-current="page">1</span><span>2</span><span>3</span><span aria-hidden="true">→</span>
+    {!rows.length && <Card><Empty text={courseState.error || submissionsState.error || (courseState.loading || submissionsState.loading ? "Memuat tugas & asesmen..." : (!search && !type && !status ? "Belum ada tugas atau asesmen pada mata pelajaran ini." : undefined))} reset={() => { setSearch(""); setType(""); setStatus(""); void courseState.reload(); void submissionsState.reload(); }} /></Card>}
+    <Card className="tg-assessment-pagination"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length}</strong> Tugas &amp; Asesmen Terdaftar</span><div className="tg-pages" aria-label="Halaman tugas dan asesmen">
+      <span className="is-disabled" aria-hidden="true">←</span><span aria-current="page">1</span><span aria-hidden="true">→</span>
     </div></Card>
-    {deletingId && <Dialog title={isTaskView ? "Hapus tugas ini?" : "Hapus asesmen ini?"} onClose={() => setDeletingId(null)}><p>{isTaskView ? "Tugas beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan." : "Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan."}</p><div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${deletingId}`); }}>{isTaskView ? "Hapus Tugas" : "Hapus Asesmen"}</Button></div></Dialog>}
+    {deletingId && <Dialog title={deletingIsTask ? "Hapus tugas ini?" : "Hapus asesmen ini?"} onClose={() => setDeletingId(null)}><p>{deletingIsTask ? "Tugas beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan." : "Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan."}</p><div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${deletingId}`); }}>{deletingIsTask ? "Hapus Tugas" : "Hapus Asesmen"}</Button></div></Dialog>}
   </div>;
 }

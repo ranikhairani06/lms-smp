@@ -26,8 +26,6 @@ const menu = [
 export default function TeacherShell({ user, children }: { user: AuthUser; children: ReactNode }) {
   const path = usePathname();
   const searchParams = useSearchParams();
-  const normalizedPath = path.replace(/\/+$/, "");
-  const taskListRoute = normalizedPath.endsWith("/asesmen") && searchParams.get("tugas") !== null;
   const dashboardRoute = path === "/guru";
   const notificationRoute = path === "/guru/notifikasi";
   const [logout, setLogout] = useState(false);
@@ -72,7 +70,7 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
     const newAssessmentRoute = parts[3] === "asesmen" && parts[4] === "baru";
     const isTaskForm = searchParams.get("jenis") === "tugas";
     const manualGradingRoute = parts[3] === "asesmen" && parts[5] === "nilai" && Boolean(parts[6]);
-    if (parts[3] && !newAssessmentRoute && !manualGradingRoute) crumbs.push({ label: parts[3] === "materi" ? "Daftar Materi" : taskListRoute ? "Daftar Tugas" : "Daftar Asesmen", href: taskListRoute ? `${base}/asesmen?tugas` : `${base}/${parts[3]}` });
+    if (parts[3] && !newAssessmentRoute && !manualGradingRoute) crumbs.push({ label: parts[3] === "materi" ? "Daftar Materi" : "Daftar Tugas & Asesmen", href: `${base}/${parts[3]}` });
     if (manualGradingRoute) {
       const assessmentTitle = notificationSubmissions.data?.find(item => String(item.assessment?.id) === parts[4])?.assessment?.title;
       crumbs.push({ label: assessmentTitle || "—", href: `${base}/asesmen/${parts[4]}/pengumpulan` });
