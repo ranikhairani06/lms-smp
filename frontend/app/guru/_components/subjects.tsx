@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
 import { subjectUrl, classUrl, exportCsv, mean, type Subject } from "./data";
@@ -13,21 +13,7 @@ const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" 
 
 export function SubjectList() {
   const [search, setSearch] = useState(""); const [grade, setGrade] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
-  const [assignmentId, setAssignmentId] = useState("");
-  const [courseName, setCourseName] = useState("");
-  const [courseDesc, setCourseDesc] = useState("");
-  const [createMessage, setCreateMessage] = useState("");
-  useAutoDismiss(createMessage, () => setCreateMessage(""));
   const resource = useTeacherCourses();
-  const createCourse = useTeacherMutation("POST", "courses", async () => {
-    setCreateOpen(false);
-    setAssignmentId("");
-    setCourseName("");
-    setCourseDesc("");
-    setCreateMessage("Mata pelajaran berhasil ditambahkan.");
-    await resource.reload();
-  });
   const allCourses = resource.data || [];
   const rows = allCourses.map(course => {
     const mapped = subjectFromCourse(course);
@@ -38,8 +24,7 @@ export function SubjectList() {
   const academicYearName = resource.academicYear?.name || allCourses[0]?.academic_year?.name || "—";
 
   return <div className="tg-subject-list">
-    <Heading hero title="Mata Pelajaran" description={`Daftar mata pelajaran yang diampu pada Tahun Ajaran ${academicYearName}`} action={<div className="tg-inline"><Badge><Solar name="calendar" />{formatAcademicPeriod(resource.academicYear || allCourses[0]?.academic_year, resource.semester)}</Badge><Button onClick={() => setCreateOpen(true)}><Solar name="add-circle" />Buat Mapel</Button></div>} />
-    {(createMessage || createCourse.error) && <Notice tone={createCourse.error ? "error" : "success"}>{fieldErrorMessage(createCourse.fieldErrors) || createCourse.error || createMessage}</Notice>}
+    <Heading hero title="Mata Pelajaran" description={`Daftar mata pelajaran yang diampu pada Tahun Ajaran ${academicYearName}`} action={<Badge><Solar name="calendar" />{formatAcademicPeriod(resource.academicYear || allCourses[0]?.academic_year, resource.semester)}</Badge>} />
     <Stats items={[
       { label: "TOTAL MAPEL DIAMPU", value: <><span className="tg-subject-stat-number">{resource.data?.length ?? "—"}</span><span className="tg-subject-stat-title">Mata Pelajaran Terdaftar</span></>, note: "", icon: "book-2" },
       { label: "TOTAL ROMBEL MENGAJAR", value: <><span className="tg-subject-stat-number">{totalClassIds.size || "—"}</span><span className="tg-subject-stat-title">Kelas Aktif</span></>, note: "", icon: "users-group-rounded" },
@@ -63,24 +48,6 @@ export function SubjectList() {
       </Card>)}
     </div>
     {!rows.length && <Card><Empty text={resource.error || (resource.loading ? "Memuat data mata pelajaran..." : "Mata pelajaran tidak ditemukan")} reset={() => { setSearch(""); setGrade(""); void resource.reload(); }} /></Card>}
-    {createOpen && <Dialog title="Buat Mata Pelajaran (Course)" onClose={() => setCreateOpen(false)}>
-      <form className="tg-stack tg-divider" onSubmit={event => {
-        event.preventDefault();
-        const numericId = Number(assignmentId);
-        if (!Number.isInteger(numericId) || numericId <= 0) return;
-        void createCourse.run({
-          teaching_assignment_id: numericId,
-          ...(courseName.trim() ? { name: courseName.trim() } : {}),
-          ...(courseDesc.trim() ? { description: courseDesc.trim() } : {}),
-        });
-      }}>
-        <label className="tg-field"><span>ID Penugasan Mengajar (Teaching Assignment) *</span><input type="number" min={1} required value={assignmentId} onChange={event => setAssignmentId(event.target.value)} placeholder="Contoh: 1" /></label>
-        <label className="tg-field"><span>Nama Mata Pelajaran (Opsional)</span><input maxLength={255} value={courseName} onChange={event => setCourseName(event.target.value)} placeholder="Kosongkan untuk memakai nama mapel dari penugasan" /></label>
-        <label className="tg-field"><span>Deskripsi (Opsional)</span><textarea rows={3} value={courseDesc} onChange={event => setCourseDesc(event.target.value)} placeholder="Deskripsi singkat mata pelajaran..." /></label>
-        {createCourse.error && <Notice tone="error">{fieldErrorMessage(createCourse.fieldErrors) || createCourse.error}</Notice>}
-        <div className="tg-actions"><Button type="button" tone="outline" onClick={() => setCreateOpen(false)}>Batal</Button><Button type="submit" disabled={createCourse.loading}>{createCourse.loading ? "Menyimpan..." : "Buat Mata Pelajaran"}</Button></div>
-      </form>
-    </Dialog>}
   </div>;
 }
 export function SubjectTabs({ subject, tab = "" }: { subject: Subject; tab?: string }) {
@@ -128,7 +95,6 @@ function CourseClassSwitcher({ course, tab = "" }: { course?: TeacherCourse | nu
   );
 }
 export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher: string }) {
-  const router = useRouter();
   const base = subjectUrl(subject.id);
   const courseState = useTeacherCourse(subject);
   const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
@@ -154,15 +120,6 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
   const [atpSemester, setAtpSemester] = useState("1");
   const [atpStatus, setAtpStatus] = useState<"planned" | "in_progress" | "completed">("planned");
   const [deletingAtp, setDeletingAtp] = useState<TeacherLearningObjective | null>(null);
-  const [editCourseOpen, setEditCourseOpen] = useState(false);
-  const [editCourseName, setEditCourseName] = useState("");
-  const [editCourseDesc, setEditCourseDesc] = useState("");
-  const [editCourseActive, setEditCourseActive] = useState(true);
-  const [deleteCourseOpen, setDeleteCourseOpen] = useState(false);
-  const [newSectionTitle, setNewSectionTitle] = useState("");
-  const [editingSection, setEditingSection] = useState<TeacherSection | null>(null);
-  const [editSectionTitle, setEditSectionTitle] = useState("");
-  const [deletingSection, setDeletingSection] = useState<TeacherSection | null>(null);
   const [message, setMessage] = useState("");
   useAutoDismiss(message, () => setMessage(""));
 
@@ -186,32 +143,6 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
     setDeletingAtp(null);
     setMessage("Alur Tujuan Pembelajaran (ATP) berhasil dihapus.");
     await Promise.all([syllabusState.reload(), courseState.reload()]);
-  });
-
-  const updateCourse = useTeacherMutation("PUT", `courses/${apiCourse?.id ?? 0}`, async () => {
-    setEditCourseOpen(false);
-    setMessage("Informasi mata pelajaran berhasil diperbarui.");
-    await courseState.reload();
-  });
-  const deleteCourse = useTeacherMutation("DELETE", `courses/${apiCourse?.id ?? 0}`, async () => {
-    setDeleteCourseOpen(false);
-    router.push("/guru/mata-pelajaran");
-  });
-  const createSection = useTeacherMutation("POST", `courses/${apiCourse?.id ?? 0}/sections`, async () => {
-    setNewSectionTitle("");
-    setMessage("Bab / bagian berhasil ditambahkan.");
-    await courseState.reload();
-  });
-  const updateSection = useTeacherMutation("PUT", "sections/0", async () => {
-    setEditingSection(null);
-    setEditSectionTitle("");
-    setMessage("Nama bab / bagian berhasil diperbarui.");
-    await courseState.reload();
-  });
-  const deleteSection = useTeacherMutation("DELETE", "sections/0", async () => {
-    setDeletingSection(null);
-    setMessage("Bab / bagian berhasil dihapus.");
-    await courseState.reload();
   });
 
   const syllabusData = syllabusState.data?.syllabus ?? apiCourse?.syllabus ?? null;
@@ -279,14 +210,10 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
     ? Math.min(100, Math.round((activeSubmissions.length / activeStudentsTotal) * 100))
     : 0;
 
-  const mutationError = fieldErrorMessage(updateCourse.fieldErrors) || updateCourse.error || deleteCourse.error || fieldErrorMessage(createSection.fieldErrors) || createSection.error || fieldErrorMessage(updateSection.fieldErrors) || updateSection.error || deleteSection.error || fieldErrorMessage(saveSyllabus.fieldErrors) || saveSyllabus.error || fieldErrorMessage(createAtp.fieldErrors) || createAtp.error || fieldErrorMessage(updateAtp.fieldErrors) || updateAtp.error || deleteAtp.error;
+  const mutationError = fieldErrorMessage(saveSyllabus.fieldErrors) || saveSyllabus.error || fieldErrorMessage(createAtp.fieldErrors) || createAtp.error || fieldErrorMessage(updateAtp.fieldErrors) || updateAtp.error || deleteAtp.error;
 
   return <div className="tg-subject-summary">
-    <Heading title={`Detail Mata Pelajaran ${apiCourse?.name || "—"}`} action={<div className="tg-actions">
-      {apiCourse && <Button tone="outline" onClick={() => { setEditCourseName(apiCourse.name); setEditCourseDesc(apiCourse.description || ""); setEditCourseActive(apiCourse.is_active !== false); setEditCourseOpen(true); }}><Solar name="pen-new-square" />Edit Mapel</Button>}
-      {apiCourse && <Button tone="danger" onClick={() => setDeleteCourseOpen(true)}>Hapus Mapel</Button>}
-      <Button onClick={openCpModal}>Kelola Capaian Pembelajaran (CP)</Button>
-    </div>} />
+    <Heading title={`Detail Mata Pelajaran ${apiCourse?.name || "—"}`} action={<Button onClick={openCpModal}>Kelola Capaian Pembelajaran (CP)</Button>} />
     <SubjectTabs subject={subject} />
     <CourseClassSwitcher course={apiCourse} />
     <Stats items={[
@@ -297,30 +224,6 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
     ]} />
     {(courseState.error || mutationError || message) && <Notice tone={courseState.error || mutationError ? "error" : "info"}>{courseState.error || mutationError || message}</Notice>}
     <div className="tg-columns">
-      <div className="tg-stack">
-      <Card title="Bab & Bagian Pembelajaran (Section)" description="Kelola struktur pertemuan atau bab pada mata pelajaran ini">
-        <div className="tg-stack">
-          {courseSections.map((sec, idx) => <div key={sec.id} className="tg-subcard tg-soft tg-between">
-            <div>
-              <strong>{String(idx + 1).padStart(2, "0")}. {sec.title}</strong>
-              <p className="tg-small">{(sec.materials || []).length} materi · {(sec.assessments || []).length} asesmen</p>
-            </div>
-            <div className="tg-inline">
-              <Button tone="outline" onClick={() => { setEditingSection(sec); setEditSectionTitle(sec.title); }}>Ubah</Button>
-              <Button tone="danger" onClick={() => setDeletingSection(sec)}>Hapus</Button>
-            </div>
-          </div>)}
-          {!courseSections.length && <p className="tg-small">Belum ada bab / bagian. Tambahkan di bawah ini atau otomatis dibuat saat menambah materi/asesmen.</p>}
-          {apiCourse && <form className="tg-inline tg-divider" onSubmit={event => {
-            event.preventDefault();
-            if (!newSectionTitle.trim()) return;
-            void createSection.run({ title: newSectionTitle.trim() }, `courses/${apiCourse.id}/sections`);
-          }}>
-            <input style={{ flex: 1 }} maxLength={255} value={newSectionTitle} onChange={event => setNewSectionTitle(event.target.value)} placeholder="Judul bab / bagian baru, mis. Pertemuan 2..." />
-            <Button type="submit" disabled={createSection.loading || !newSectionTitle.trim()}>{createSection.loading ? "Menambah..." : "+ Tambah Bab"}</Button>
-          </form>}
-        </div>
-      </Card>
       <Card title="Alur Tujuan Pembelajaran" description={syllabusData?.cp_description || undefined} action={<div className="tg-inline"><select aria-label="Semester silabus" value={semester} onChange={event => setSemester(event.target.value)}><option>Ganjil</option><option>Genap</option></select>{apiCourse && <Button tone="outline" onClick={openAddAtp}>+ Tambah ATP</Button>}</div>}>
         <Table headers={["No", "Kode", "Tujuan Pembelajaran", "Status", "Aksi"]}>
           {objectives.map((item, index) => {
@@ -349,7 +252,6 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
           <Action href={activeAssessment ? `${base}/asesmen/${activeAssessment.id}/pengumpulan` : `${base}/asesmen`}><Solar name="clipboard-check" />Periksa Tugas</Action>
         </div>
       </Card>
-      </div>
       <aside className="tg-stack">
         <Card title="Distribusi Nilai & Ketuntasan" action={<Badge tone={passRate !== null ? (passRate >= 75 ? "success" : "warning") : "muted"}>{passRate !== null ? `${passRate}% Tuntas` : scores.length ? `${scores.length} Nilai` : "—"}</Badge>}>
           <strong className="tg-grade-total">{averageScore !== null ? averageScore.toFixed(1) : "—"} <small>/ 100 Rata-rata Gabungan</small></strong>
@@ -453,36 +355,6 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
     {deletingAtp && <Dialog title="Hapus tujuan pembelajaran ini?" onClose={() => setDeletingAtp(null)}>
       <p>ATP <strong>{deletingAtp.code} — {deletingAtp.title}</strong> akan dihapus permanen.</p>
       <div className="tg-actions"><Button tone="outline" onClick={() => setDeletingAtp(null)}>Batal</Button><Button tone="danger" disabled={deleteAtp.loading} onClick={() => void deleteAtp.run(undefined, `learning-objectives/${deletingAtp.id}`)}>{deleteAtp.loading ? "Menghapus..." : "Hapus ATP"}</Button></div>
-    </Dialog>}
-    {editCourseOpen && apiCourse && <Dialog title="Edit Informasi Mata Pelajaran" onClose={() => setEditCourseOpen(false)}>
-      <form className="tg-stack tg-divider" onSubmit={event => {
-        event.preventDefault();
-        if (!editCourseName.trim()) return;
-        void updateCourse.run({ name: editCourseName.trim(), description: editCourseDesc.trim() || null, is_active: editCourseActive }, `courses/${apiCourse.id}`);
-      }}>
-        <label className="tg-field"><span>Nama Mata Pelajaran *</span><input required maxLength={255} value={editCourseName} onChange={event => setEditCourseName(event.target.value)} /></label>
-        <label className="tg-field"><span>Deskripsi</span><textarea rows={3} value={editCourseDesc} onChange={event => setEditCourseDesc(event.target.value)} /></label>
-        <label className="tg-inline"><input type="checkbox" checked={editCourseActive} onChange={event => setEditCourseActive(event.target.checked)} /><span>Mata pelajaran aktif</span></label>
-        <div className="tg-actions"><Button type="button" tone="outline" onClick={() => setEditCourseOpen(false)}>Batal</Button><Button type="submit" disabled={updateCourse.loading}>{updateCourse.loading ? "Menyimpan..." : "Simpan Perubahan"}</Button></div>
-      </form>
-    </Dialog>}
-    {deleteCourseOpen && apiCourse && <Dialog title="Hapus mata pelajaran ini?" onClose={() => setDeleteCourseOpen(false)}>
-      <p>Mata pelajaran <strong>{apiCourse.name}</strong> akan dinonaktifkan dan dihapus dari daftar mata pelajaran Anda.</p>
-      <div className="tg-actions"><Button tone="outline" onClick={() => setDeleteCourseOpen(false)}>Batal</Button><Button tone="danger" disabled={deleteCourse.loading} onClick={() => void deleteCourse.run(undefined, `courses/${apiCourse.id}`)}>{deleteCourse.loading ? "Menghapus..." : "Hapus Mata Pelajaran"}</Button></div>
-    </Dialog>}
-    {editingSection && <Dialog title="Ubah Nama Bab / Bagian" onClose={() => setEditingSection(null)}>
-      <form className="tg-stack tg-divider" onSubmit={event => {
-        event.preventDefault();
-        if (!editSectionTitle.trim()) return;
-        void updateSection.run({ title: editSectionTitle.trim() }, `sections/${editingSection.id}`);
-      }}>
-        <label className="tg-field"><span>Judul Bab / Bagian *</span><input required maxLength={255} value={editSectionTitle} onChange={event => setEditSectionTitle(event.target.value)} /></label>
-        <div className="tg-actions"><Button type="button" tone="outline" onClick={() => setEditingSection(null)}>Batal</Button><Button type="submit" disabled={updateSection.loading}>{updateSection.loading ? "Menyimpan..." : "Simpan"}</Button></div>
-      </form>
-    </Dialog>}
-    {deletingSection && <Dialog title="Hapus bab / bagian ini?" onClose={() => setDeletingSection(null)}>
-      <p>Bab <strong>{deletingSection.title}</strong> beserta materi dan asesmen di dalamnya akan dihapus.</p>
-      <div className="tg-actions"><Button tone="outline" onClick={() => setDeletingSection(null)}>Batal</Button><Button tone="danger" disabled={deleteSection.loading} onClick={() => void deleteSection.run(undefined, `sections/${deletingSection.id}`)}>{deleteSection.loading ? "Menghapus..." : "Hapus Bab"}</Button></div>
     </Dialog>}
   </div>;
 }
