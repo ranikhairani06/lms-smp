@@ -29,12 +29,9 @@ import {
   getStudentCourses,
   getStudentDashboard,
   getStudentGradeReport,
-  getStudentProfile,
   getStudentSubmissions,
-  saveStudentProfiling,
   studentCourseSlug,
   submitStudentAssessment,
-  updateStudentClass,
   type StudentCourse,
   type StudentCourseDetail,
   type StudentSubmissionRow,
@@ -132,13 +129,12 @@ async function loadStudentCourses() {
 }
 
 async function loadStudentProfilePage() {
-  const [profile, dashboard, user, academicYears] = await Promise.all([
-    getStudentProfile(),
+  const [dashboard, user, academicYears] = await Promise.all([
     getStudentDashboard(),
     getCurrentStudentUser(),
     getStudentAcademicYears().catch(() => null),
   ]);
-  return { profile, dashboard, user, academicYears };
+  return { dashboard, user, academicYears };
 }
 
 function SubjectCard({
@@ -2995,23 +2991,11 @@ export function History() {
 }
 export function Profile() {
   const resource = useStudentResource(loadStudentProfilePage);
-  const [selectedClassId, setSelectedClassId] = useState<string>("");
-  const [savingClass, setSavingClass] = useState(false);
-  const [classNotice, setClassNotice] = useState("");
-  const [classError, setClassError] = useState("");
-  const [profilingAnswers, setProfilingAnswers] = useState<Record<number, number> | null>(null);
-  const [savingProfiling, setSavingProfiling] = useState(false);
-  const [profilingNotice, setProfilingNotice] = useState("");
-  const [profilingError, setProfilingError] = useState("");
-  useAutoDismiss(classNotice, () => setClassNotice(""));
-  useAutoDismiss(classError, () => setClassError(""));
-  useAutoDismiss(profilingNotice, () => setProfilingNotice(""));
-  useAutoDismiss(profilingError, () => setProfilingError(""));
 
   if (resource.status === "loading") return <StudentLoading title="Memuat profil siswa..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Profil siswa belum tersedia." />;
-  const { profile, dashboard, user, academicYears } = resource.data;
+  const { dashboard, user, academicYears } = resource.data;
   const studentRecord = dashboard.student;
   const className = studentRecord.class_room?.name ?? "Belum ditetapkan";
   const birthDate = studentRecord.birth_date ? new Date(studentRecord.birth_date) : null;
@@ -3020,15 +3004,6 @@ export function Profile() {
     : "—";
 
   const activeYearName = academicYears?.active_year?.name ?? "—";
-  const currentClassValue = selectedClassId || (studentRecord.class_room_id ? String(studentRecord.class_room_id) : "");
-
-  const initialProfiling: Record<number, number> = {};
-  if (profile.saved_answers) {
-    Object.entries(profile.saved_answers).forEach(([qId, val]) => {
-      initialProfiling[Number(qId)] = Number(val);
-    });
-  }
-  const activeProfiling = profilingAnswers ?? initialProfiling;
 
   const identity = [
     ["Nama Lengkap", user.name],
@@ -3043,51 +3018,12 @@ export function Profile() {
     ["Status Keaktifan", studentRecord.is_active ? "Aktif" : "Tidak aktif"],
   ];
 
-  async function handleSaveClass(event: React.FormEvent) {
-    event.preventDefault();
-    const numericId = Number(currentClassValue);
-    if (!numericId || savingClass) return;
-    setSavingClass(true);
-    setClassError("");
-    setClassNotice("");
-    try {
-      await updateStudentClass(numericId);
-      setClassNotice("Rombongan belajar berhasil diperbarui.");
-      resource.retry();
-    } catch (cause) {
-      setClassError(cause instanceof Error ? cause.message : "Gagal memperbarui rombel.");
-    } finally {
-      setSavingClass(false);
-    }
-  }
-
-  async function handleSaveProfiling(event: React.FormEvent) {
-    event.preventDefault();
-    if (savingProfiling) return;
-    if (Object.keys(activeProfiling).length === 0) {
-      setProfilingError("Isi minimal satu pertanyaan profiling terlebih dahulu.");
-      return;
-    }
-    setSavingProfiling(true);
-    setProfilingError("");
-    setProfilingNotice("");
-    try {
-      await saveStudentProfiling(activeProfiling);
-      setProfilingNotice("Profiling belajar berhasil disimpan.");
-      resource.retry();
-    } catch (cause) {
-      setProfilingError(cause instanceof Error ? cause.message : "Gagal menyimpan profiling belajar.");
-    } finally {
-      setSavingProfiling(false);
-    }
-  }
-
   return (
     <div className="es-sp">
       <div className="es-sp-heading">
         <h1>Profil Siswa &amp; Akun</h1>
         <p>
-          Informasi data pokok peserta didik, pemilihan rombongan belajar, profiling belajar, dan keamanan akun.
+          Informasi data pokok peserta didik, status akademik, dan keamanan akun.
         </p>
       </div>
 
@@ -3176,82 +3112,8 @@ export function Profile() {
               </div>
             ))}
           </div>
-
-          {profile.classes.length > 0 && (
-            <form onSubmit={(event) => void handleSaveClass(event)} style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "10px" }}>
-              <label htmlFor="student-class-select" style={{ fontWeight: 600, fontSize: "14px" }}>
-                Perbarui Rombongan Belajar
-              </label>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                <select
-                  id="student-class-select"
-                  value={currentClassValue}
-                  onChange={(e) => setSelectedClassId(e.target.value)}
-                  style={{ flex: 1, minWidth: "160px", padding: "10px 12px", borderRadius: "10px", border: "1px solid var(--es-border, #d9e2ec)" }}
-                >
-                  <option value="">Pilih Rombel...</option>
-                  {profile.classes.map((cls) => (
-                    <option key={cls.id} value={cls.id}>Kelas {cls.name}</option>
-                  ))}
-                </select>
-                <button type="submit" className="es-button" disabled={savingClass || !currentClassValue}>
-                  {savingClass ? "Menyimpan..." : "Simpan Rombel"}
-                </button>
-              </div>
-              {classError && <p role="alert" style={{ color: "#dc2626", fontSize: "13px" }}>{classError}</p>}
-              {classNotice && <p role="status" style={{ color: "#15803d", fontSize: "13px" }}>{classNotice}</p>}
-            </form>
-          )}
         </Card>
       </div>
-
-      {profile.questions.length > 0 && (
-        <Card className="es-sp-identity">
-          <div className="es-sp-section-heading">
-            <span className="es-sp-heading-icon">
-              <Solar name="book-2" />
-            </span>
-            <h2>Profiling Belajar &amp; Rekomendasi</h2>
-          </div>
-
-          {profile.recommendations.length > 0 && (
-            <div style={{ marginBottom: "16px", display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-              <strong style={{ fontSize: "14px" }}>Rekomendasi Topik:</strong>
-              {profile.recommendations.map((rec) => (
-                <Badge key={rec} tone="info">{rec}</Badge>
-              ))}
-            </div>
-          )}
-
-          <form onSubmit={(event) => void handleSaveProfiling(event)} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            {profile.questions.map((question, idx) => (
-              <div key={question.id} style={{ display: "flex", flexDirection: "column", gap: "6px", paddingBottom: "10px", borderBottom: "1px solid var(--es-border, #e2e8f0)" }}>
-                <span style={{ fontWeight: 500 }}>{idx + 1}. {question.prompt}</span>
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                  {[1, 2, 3, 4, 5].map((scale) => (
-                    <label key={scale} style={{ display: "inline-flex", alignItems: "center", gap: "4px", cursor: "pointer", padding: "4px 10px", borderRadius: "8px", border: "1px solid var(--es-border, #cbd5e1)" }}>
-                      <input
-                        type="radio"
-                        name={`profiling-${question.id}`}
-                        checked={activeProfiling[question.id] === scale}
-                        onChange={() => setProfilingAnswers({ ...activeProfiling, [question.id]: scale })}
-                      />
-                      <span>{scale}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))}
-            {profilingError && <p role="alert" style={{ color: "#dc2626", fontSize: "13px" }}>{profilingError}</p>}
-            {profilingNotice && <p role="status" style={{ color: "#15803d", fontSize: "13px" }}>{profilingNotice}</p>}
-            <div>
-              <button type="submit" className="es-button" disabled={savingProfiling}>
-                {savingProfiling ? "Menyimpan..." : "Simpan Profiling"}
-              </button>
-            </div>
-          </form>
-        </Card>
-      )}
     </div>
   );
 }
