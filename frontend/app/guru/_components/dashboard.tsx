@@ -38,7 +38,6 @@ export default function Dashboard({ name }: { name: string }) {
 
   const courses = dashboard.data?.courses || [];
   const base = courses[0] ? subjectUrl(String(courses[0].id)) : "/guru/mata-pelajaran";
-  const assessmentsIndexHref = courses[0] ? `${subjectUrl(String(courses[0].id))}/asesmen` : "/guru/mata-pelajaran";
   const courseCount = dashboard.data?.courses?.length;
   const courseClassIds = new Set(courses.flatMap(course => courseClassRoomIds(course)));
   const reportClasses = (gradeReport.data?.recap_by_class || []).filter(recap => recap.class_room_name && recap.class_room_name !== "Tanpa Rombel");
@@ -171,7 +170,7 @@ export default function Dashboard({ name }: { name: string }) {
 
     <div className="tg-columns">
       <div className="tg-stack">
-        <Card title="Asesmen & Kuis Aktif" action={<Link className="tg-link" href={assessmentsIndexHref}>Lihat Semua <Solar name="arrow-right" /></Link>}>
+        <Card title="Asesmen & Kuis Aktif">
           {activeAssessments.map(item => <div className="tg-subcard tg-assessment" key={item.id}>
             <div className="tg-between tg-assessment-heading">
               <div className="tg-row tg-assessment-title">
@@ -194,7 +193,7 @@ export default function Dashboard({ name }: { name: string }) {
           {!activeAssessments.length && !dashboard.loading && <p className="tg-small">Belum ada asesmen atau kuis aktif.</p>}
         </Card>
 
-        <Card title="Menunggu Penilaian" action={<Link className="tg-link" href={assessmentsIndexHref}>Lihat Semua <Solar name="arrow-right" /></Link>}>
+        <Card title="Menunggu Penilaian">
           {pendingAssessments.map((item, index) => <div className="tg-subcard tg-pending" key={item.id}>
             <span className={`tg-pending-icon tg-pending-icon-${index}`}><Solar name={index === 0 ? "clipboard-check" : "pen-new-square"} /></span>
             <div className="tg-pending-copy"><h3>{item.title}</h3><p className="tg-small"><Solar name="document-text" />{item.files} berkas</p></div>
@@ -239,11 +238,6 @@ export default function Dashboard({ name }: { name: string }) {
           ) : (
             <p className="tg-small">{dashboard.loading ? "Memuat jadwal ujian..." : "Belum ada ujian terjadwal."}</p>
           )}
-          <div className="tg-divider">
-            <Action href={nextExam?.course_id ? subjectUrl(String(nextExam.course_id)) : "/guru/mata-pelajaran"} secondary>
-              <Solar name="settings" />Kelola Ujian
-            </Action>
-          </div>
         </Card>
       </aside>
     </div>

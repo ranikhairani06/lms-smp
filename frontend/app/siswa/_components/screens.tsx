@@ -20,6 +20,7 @@ import {
   getStudentAcademicYears,
   getStudentActivities,
   getStudentAssessment,
+  getStudentCourse,
   getStudentCourseBySlug,
   getStudentCourses,
   getStudentDashboard,
@@ -73,6 +74,18 @@ function assessmentHref(courseSlug: string, assessment: { id: number; assessment
     : `${base}/${courseSlug}/kuis/${assessment.id}`;
 }
 
+function calculateLearningProgress(
+  completedMaterials: number,
+  totalMaterials: number,
+  completedAssessments: number,
+  totalAssessments: number,
+): number {
+  const totalItems = totalMaterials + totalAssessments;
+  if (totalItems <= 0) return 0;
+  const completedItems = Math.min(completedMaterials, totalMaterials) + Math.min(completedAssessments, totalAssessments);
+  return Math.round((completedItems / totalItems) * 100);
+}
+
 function courseProgressPercent(course?: StudentCourse | StudentCourseDetail | null): number {
   if (!course) return 0;
   if (typeof course.progress_percent === "number" && Number.isFinite(course.progress_percent)) {
@@ -121,7 +134,17 @@ async function loadStudentCourses() {
     getStudentGradeReport().catch(() => null),
     getStudentAcademicYears().catch(() => null),
   ]);
-  return { ...coursesRes, submissions, gradeReport, academicYears };
+  const eligibleCourses = coursesRes.expected_grade === null
+    ? []
+    : coursesRes.data.filter((course) => course.target_grade <= coursesRes.expected_grade!);
+  const courseDetails = await Promise.all(
+    eligibleCourses.map((course) => getStudentCourse(course.id).catch(() => null)),
+  );
+  const courseDetailMap = new Map<number, StudentCourseDetail>();
+  courseDetails.forEach((detail) => {
+    if (detail) courseDetailMap.set(detail.id, detail);
+  });
+  return { ...coursesRes, courseDetailMap, submissions, gradeReport, academicYears };
 }
 
 async function loadStudentProfilePage() {
@@ -135,17 +158,22 @@ async function loadStudentProfilePage() {
 
 function SubjectCard({
   subject,
-  submissionCount,
+  materialsCount,
+  completedMaterialsCount,
+  assessmentsCount,
+  submittedAssessmentsCount,
+  progress,
   teacherName,
 }: {
   subject: StudentCourse;
-  submissionCount: number;
+  materialsCount: number;
+  completedMaterialsCount: number;
+  assessmentsCount: number;
+  submittedAssessmentsCount: number;
+  progress: number;
   teacherName?: string | null;
 }) {
   const slug = studentCourseSlug(subject.name);
-  const progress = courseProgressPercent(subject);
-  const materialsCount = subject.materials_count ?? 0;
-  const completedCount = subject.completed_materials_count ?? 0;
   const displayTeacher = subject.teacher?.user?.name ?? teacherName ?? "Guru belum ditetapkan";
   const displayClassRoom = subject.class_room?.name ?? `Kelas ${subject.target_grade}`;
 
@@ -189,11 +217,7 @@ function SubjectCard({
         <div>
           <span>RINGKASAN AKTIVITAS</span>
           <p>
-            {materialsCount > 0
-              ? `${completedCount} dari ${materialsCount} modul selesai · ${submissionCount} pengumpulan asesmen`
-              : submissionCount > 0
-                ? `${submissionCount} tugas/asesmen telah dikumpulkan`
-                : "Buka mata pelajaran untuk melihat materi & asesmen"}
+            {`${completedMaterialsCount}/${materialsCount} modul selesai • ${submittedAssessmentsCount}/${assessmentsCount} pengumpulan tugas`}
           </p>
         </div>
       </div>
@@ -522,33 +546,62 @@ export function Subjects() {
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Daftar mata pelajaran belum tersedia." />;
 
-  const { submissions, gradeReport, academicYears } = resource.data;
+  const { courseDetailMap, submissions, gradeReport, academicYears } = resource.data;
   const subjects = resource.data.expected_grade === null ? [] : resource.data.data.filter((course) => course.target_grade <= resource.data.expected_grade!);
   if (subjects.length === 0) return <StudentEmpty title="Mata pelajaran yang dapat diakses belum tersedia." description="Mata pelajaran untuk kelas Anda belum tersedia. Hubungi wali kelas atau operator sekolah." />;
 
   const teacherByCourseId = new Map<number, string>();
-  const submissionCountByCourseId = new Map<number, number>();
+  const submittedAssessmentIds = new Set<number>();
+  const submittedAssessmentIdsByCourseId = new Map<number, Set<number>>();
   submissions.forEach((s) => {
+    if (s.assessment_id !== null) {
+      submittedAssessmentIds.add(s.assessment_id);
+    }
     if (s.course_id !== null) {
-      submissionCountByCourseId.set(s.course_id, (submissionCountByCourseId.get(s.course_id) ?? 0) + 1);
+      if (s.assessment_id !== null) {
+        const set = submittedAssessmentIdsByCourseId.get(s.course_id) ?? new Set<number>();
+        set.add(s.assessment_id);
+        submittedAssessmentIdsByCourseId.set(s.course_id, set);
+      }
       if (s.teacher_name && !teacherByCourseId.has(s.course_id)) {
         teacherByCourseId.set(s.course_id, s.teacher_name);
       }
     }
   });
 
-  const enriched = subjects.map((course) => ({
-    course,
-    progress: courseProgressPercent(course),
-    submissionCount: submissionCountByCourseId.get(course.id) ?? 0,
-    teacherName: course.teacher?.user?.name ?? teacherByCourseId.get(course.id) ?? null,
-  }));
+  const enriched = subjects.map((course) => {
+    const detail = courseDetailMap.get(course.id);
+    const detailMaterials = detail ? detail.sections.flatMap((section) => section.materials) : [];
+    const detailAssessments = detail ? detail.sections.flatMap((section) => section.assessments) : [];
+    const completedIds = new Set(detail?.completed_material_ids ?? []);
+    const materialsCount = detail ? detailMaterials.length : (course.materials_count ?? 0);
+    const completedMaterialsCount = detail
+      ? detailMaterials.filter((material) => material.is_completed || completedIds.has(material.id)).length
+      : (course.completed_materials_count ?? 0);
+    const assessmentsCount = detail ? detailAssessments.length : (course.assessments_count ?? 0);
+    const submittedAssessmentsCount = detail
+      ? detailAssessments.filter((assessment) => submittedAssessmentIds.has(assessment.id)).length
+      : (submittedAssessmentIdsByCourseId.get(course.id)?.size ?? 0);
+    const progress = materialsCount + assessmentsCount > 0
+      ? calculateLearningProgress(completedMaterialsCount, materialsCount, submittedAssessmentsCount, assessmentsCount)
+      : courseProgressPercent(course);
+
+    return {
+      course,
+      materialsCount,
+      completedMaterialsCount,
+      assessmentsCount,
+      submittedAssessmentsCount,
+      progress,
+      teacherName: course.teacher?.user?.name ?? teacherByCourseId.get(course.id) ?? null,
+    };
+  });
 
   const avgProgress = enriched.length > 0
     ? Math.round(enriched.reduce((sum, item) => sum + item.progress, 0) / enriched.length)
     : null;
-  const totalMaterialsAll = subjects.reduce((sum, c) => sum + (c.materials_count ?? 0), 0);
-  const completedMaterialsAll = subjects.reduce((sum, c) => sum + (c.completed_materials_count ?? 0), 0);
+  const totalMaterialsAll = enriched.reduce((sum, item) => sum + item.materialsCount, 0);
+  const completedMaterialsAll = enriched.reduce((sum, item) => sum + item.completedMaterialsCount, 0);
   const overallAverage = gradeReport?.summary.overall_average;
   const periodLabel = formatAcademicPeriodLabel(academicYears?.active_year?.name, academicYears?.active_semester?.name, "Tahun Ajaran Aktif");
 
@@ -595,7 +648,7 @@ export function Subjects() {
             tone: "orange",
           },
           {
-            label: "RATA-RATA NILAI FORMATIF",
+            label: "RATA-RATA NILAI",
             value: typeof overallAverage === "number" ? overallAverage.toFixed(1) : "—",
             suffix: "/ 100",
             icon: "medal-star",
@@ -662,7 +715,11 @@ export function Subjects() {
         {filtered.map((item) => (
           <SubjectCard
             subject={item.course}
-            submissionCount={item.submissionCount}
+            materialsCount={item.materialsCount}
+            completedMaterialsCount={item.completedMaterialsCount}
+            assessmentsCount={item.assessmentsCount}
+            submittedAssessmentsCount={item.submittedAssessmentsCount}
+            progress={item.progress}
             teacherName={item.teacherName}
             key={item.course.id}
           />
@@ -692,10 +749,7 @@ export function SubjectDetail() {
   const query = useSearchParams();
   const [tab, setTab] = useState(query.get("tab") || "ringkasan");
   const [search, setSearch] = useState("");
-  const [materialSectionFilter, setMaterialSectionFilter] = useState("all");
-  const [materialView, setMaterialView] = useState("grid");
   const [assessmentTypeFilter, setAssessmentTypeFilter] = useState("all");
-  const [assessmentView, setAssessmentView] = useState("grid");
   const [nowMs] = useState(() => Date.now());
   if (resource.status === "loading") return <StudentLoading title="Memuat detail mata pelajaran..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
@@ -730,9 +784,15 @@ export function SubjectDetail() {
   const teacherName = course.teacher?.user?.name ?? courseSubmissions.find((s) => s.teacher_name)?.teacher_name ?? null;
   const classRoomLabel = course.class_room?.name ?? `Kelas ${course.target_grade}`;
 
-  const progress = courseProgressPercent(course);
   const completedMaterialsCount = materialItems.filter((m) => m.status === "done").length;
   const remainingMaterialsCount = Math.max(0, materialItems.length - completedMaterialsCount);
+  const completedAssessmentsCount = assessments.filter((a) => subMap.has(a.id)).length;
+  const learningProgress = materialItems.length + assessments.length > 0
+    ? calculateLearningProgress(completedMaterialsCount, materialItems.length, completedAssessmentsCount, assessments.length)
+    : courseProgressPercent(course);
+  const materialProgress = materialItems.length > 0
+    ? Math.round((completedMaterialsCount / materialItems.length) * 100)
+    : 0;
   const currentMaterial = materialItems.find((m) => m.status !== "done") ?? materialItems[0];
 
   const sortedAssessments = [...assessments].sort((a, bItem) => {
@@ -747,6 +807,20 @@ export function SubjectDetail() {
   const subjectGradeEntry = gradeReport?.by_academic_year
     .flatMap((y) => y.subjects)
     .find((s) => s.course_id === course.id || (s.course_name && s.course_name.toLowerCase() === course.name.toLowerCase()));
+
+  const gradedCourseSubmissions = courseSubmissions.filter((s) => typeof s.score === "number");
+  const taskScores = gradedCourseSubmissions.filter((s) => s.assessment_type === "practice").map((s) => s.score as number);
+  const assessmentScores = gradedCourseSubmissions.filter((s) => s.assessment_type !== "practice").map((s) => s.score as number);
+  const tasksAverage = typeof subjectGradeEntry?.tasks_average === "number"
+    ? subjectGradeEntry.tasks_average
+    : taskScores.length > 0
+      ? taskScores.reduce((sum, score) => sum + score, 0) / taskScores.length
+      : null;
+  const assessmentsAverage = typeof subjectGradeEntry?.exams_average === "number"
+    ? subjectGradeEntry.exams_average
+    : assessmentScores.length > 0
+      ? assessmentScores.reduce((sum, score) => sum + score, 0) / assessmentScores.length
+      : null;
 
   const onTimeStats = (() => {
     let checked = 0;
@@ -767,8 +841,7 @@ export function SubjectDetail() {
     .slice(0, 4);
 
   const filteredMaterials = materialItems.filter((item) =>
-    item.title.toLowerCase().includes(search.toLowerCase()) &&
-    (materialSectionFilter === "all" || item.category === materialSectionFilter),
+    item.title.toLowerCase().includes(search.toLowerCase()),
   );
 
   const filteredAssessments = assessments.filter((item) => {
@@ -818,8 +891,8 @@ export function SubjectDetail() {
         label: "PROGRES BELAJAR",
         icon: "book-2",
         secondLine: undefined,
-        value: `${progress}%`,
-        hint: `${completedMaterialsCount} dari ${materialItems.length} modul selesai`,
+        value: `${learningProgress}%`,
+        hint: `${completedMaterialsCount}/${materialItems.length} modul · ${completedAssessmentsCount}/${assessments.length} tugas & asesmen`,
       },
       {
         label: "RATA-RATA NILAI",
@@ -864,7 +937,7 @@ export function SubjectDetail() {
     {[
       {
         label: "PROGRES MATERI",
-        value: `${progress}%`,
+        value: `${materialProgress}%`,
         icon: "book-2",
         secondLine: undefined,
         hint: `${completedMaterialsCount} dari ${materialItems.length} modul tuntas`,
@@ -928,7 +1001,7 @@ export function SubjectDetail() {
       tone: "orange",
     },
     {
-      label: "RATA-RATA NILAI FORMATIF",
+      label: "RATA-RATA NILAI",
       value: typeof subjectGradeEntry?.average_score === "number" ? subjectGradeEntry.average_score.toFixed(1) : "—",
       icon: "medal-star",
       suffix: typeof subjectGradeEntry?.average_score === "number" ? "/ 100" : undefined,
@@ -998,7 +1071,7 @@ export function SubjectDetail() {
            <Card className="es-detail-learning-progress">
             <div className="es-detail-learning-copy">
               <h2>Progres Belajar {subject.name}</h2>
-            <p>{completedMaterialsCount} dari {materialItems.length} modul materi telah diselesaikan.</p>
+            <p>{completedMaterialsCount} dari {materialItems.length} modul dan {completedAssessmentsCount} dari {assessments.length} tugas &amp; asesmen telah diselesaikan.</p>
             </div>
 
             <div className="es-detail-learning-meter">
@@ -1006,15 +1079,15 @@ export function SubjectDetail() {
                 className="es-detail-learning-track"
                 role="progressbar"
                 aria-label={`Progres belajar ${subject.name}`}
-                aria-valuenow={progress}
+                aria-valuenow={learningProgress}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuetext={`${progress}%`}
+                aria-valuetext={`${learningProgress}%`}
               >
-                <div style={{ width: `${progress}%` }} />
+                <div style={{ width: `${learningProgress}%` }} />
               </div>
 
-              <strong>{progress}%</strong>
+              <strong>{learningProgress}%</strong>
             </div>
           </Card>
             <Card
@@ -1170,7 +1243,7 @@ export function SubjectDetail() {
           >
             <div className="es-learning-score">
               <div className="es-learning-score-top">
-                <span>RATA-RATA NILAI FORMATIF</span>
+                <span>RATA-RATA NILAI</span>
                 <span className="es-learning-score-badge">
                   {typeof subjectGradeEntry?.average_score === "number" ? "Nilai Tercatat" : "Belum Ada Nilai"}
                 </span>
@@ -1184,9 +1257,8 @@ export function SubjectDetail() {
 
             <div className="es-learning-score-details">
               {[
-                { label: "Rata-rata Kuis & Ujian", value: typeof subjectGradeEntry?.exams_average === "number" ? subjectGradeEntry.exams_average.toFixed(1) : "—" },
-                { label: "Rata-rata Tugas", value: typeof subjectGradeEntry?.tasks_average === "number" ? subjectGradeEntry.tasks_average.toFixed(1) : "—" },
-                { label: "Total Pengumpulan", value: String(subjectGradeEntry?.items?.length ?? courseSubmissions.length) },
+                { label: "Rata-rata Tugas", value: typeof tasksAverage === "number" ? tasksAverage.toFixed(1) : "—" },
+                { label: "Rata-rata Asesmen", value: typeof assessmentsAverage === "number" ? assessmentsAverage.toFixed(1) : "—" },
               ].map((item) => (
                 <div className="es-learning-score-row" key={item.label}>
                   <span>{item.label}</span>
@@ -1210,88 +1282,32 @@ export function SubjectDetail() {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </label>
-
-              <div className="es-material-toolbar-actions">
-                <div className="es-material-category">
-                  <select aria-label="Filter bab modul" value={materialSectionFilter} onChange={(e) => setMaterialSectionFilter(e.target.value)}>
-                    <option value="all">Semua Bab</option>
-                    {course.sections.map((sec) => (
-                      <option key={sec.id} value={sec.title}>{sec.title}</option>
-                    ))}
-                  </select>
-                  <Solar name="alt-arrow-down" />
-                </div>
-
-                <div className="es-material-view">
-                  <button
-                    type="button"
-                    className={materialView === "grid" ? "is-selected" : ""}
-                    aria-label="Tampilan kartu"
-                    aria-pressed={materialView === "grid"}
-                    onClick={() => setMaterialView("grid")}
-                  >
-                    <Solar name="widget-2" />
-                  </button>
-
-                  <button
-                    type="button"
-                    className={materialView === "list" ? "is-selected" : ""}
-                    aria-label="Tampilan daftar"
-                    aria-pressed={materialView === "list"}
-                    onClick={() => setMaterialView("list")}
-                  >
-                    <Solar name="list" />
-                  </button>
-                </div>
-              </div>
             </div>
           ) : (
             <div className="es-material-toolbar">
-            <label className="es-material-search">
-              <Solar name="magnifier" />
+              <label className="es-material-search">
+                <Solar name="magnifier" />
 
-              <input
-                aria-label="Cari nama tugas dan asesmen"
-                placeholder="Cari nama tugas & asesmen..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
+                <input
+                  aria-label="Cari nama tugas dan asesmen"
+                  placeholder="Cari nama tugas & asesmen..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
 
-            <div className="es-material-toolbar-actions">
-              <div className="es-material-category">
-                <select aria-label="Kategori tugas dan asesmen" value={assessmentTypeFilter} onChange={(e) => setAssessmentTypeFilter(e.target.value)}>
-                  <option value="all">Semua Kategori</option>
-                  <option value="task">Tugas</option>
-                  <option value="quiz">Kuis &amp; Ujian</option>
-                </select>
+              <div className="es-material-toolbar-actions">
+                <div className="es-material-category">
+                  <select aria-label="Kategori tugas dan asesmen" value={assessmentTypeFilter} onChange={(e) => setAssessmentTypeFilter(e.target.value)}>
+                    <option value="all">Semua Kategori</option>
+                    <option value="task">Tugas</option>
+                    <option value="quiz">Asesmen</option>
+                  </select>
 
-                <Solar name="alt-arrow-down" />
-              </div>
-
-              <div className="es-material-view">
-                <button
-                  type="button"
-                  className={assessmentView === "grid" ? "is-selected" : ""}
-                  aria-label="Tampilan kartu"
-                  aria-pressed={assessmentView === "grid"}
-                  onClick={() => setAssessmentView("grid")}
-                >
-                  <Solar name="widget-2" />
-                </button>
-
-                <button
-                  type="button"
-                  className={assessmentView === "list" ? "is-selected" : ""}
-                  aria-label="Tampilan daftar"
-                  aria-pressed={assessmentView === "list"}
-                  onClick={() => setAssessmentView("list")}
-                >
-                  <Solar name="list" />
-                </button>
+                  <Solar name="alt-arrow-down" />
+                </div>
               </div>
             </div>
-          </div>
           )}
 
           {tab === "materi" ? (

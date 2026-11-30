@@ -56,6 +56,7 @@ export type StudentCourse = {
   class_room?: StudentCourseClassRoom | null;
   materials_count?: number;
   completed_materials_count?: number;
+  assessments_count?: number;
   progress_percent?: number;
   sections?: StudentSection[];
 };

@@ -1445,6 +1445,37 @@
   color: var(--lms-text-secondary);
 }
 
+.tg-subject-summary .tg-summary-groups .tg-summary-group-item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  margin-top: 0;
+}
+
+.tg-subject-summary .tg-summary-groups .tg-summary-group-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tg-subject-summary .tg-summary-groups .tg-summary-group-copy strong {
+  color: var(--lms-text);
+  font-size: var(--text-l14-size);
+  line-height: var(--text-l14-line);
+}
+
+.tg-subject-summary .tg-summary-groups .tg-summary-group-copy p {
+  margin: 0;
+}
+
+.tg-subject-summary .tg-summary-groups .tg-summary-group-link {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .tg-subject-summary .tg-summary-groups .tg-progress {
   gap: var(--space-xs);
 }
