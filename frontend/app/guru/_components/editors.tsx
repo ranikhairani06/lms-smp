@@ -5,7 +5,7 @@ import { Solar } from "../../siswa/_components/icon";
 import { subjectUrl, type Subject } from "./data";
 import { type AssessmentKind, type SavedMaterial, type SavedAssessment, type Question } from "./store";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation } from "./useTeacherApi";
-import { assessmentTypeForUiLabel, collectCourseClassStudentCounts, courseClassNames, courseSingleClassName, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, type TeacherSection } from "./teacher-api";
+import { assessmentTypeForUiLabel, collectCourseClassStudentCounts, courseClassNames, courseSingleClassName, ensureTeacherCourseSection, fieldErrorMessage, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, type TeacherCourse, type TeacherSection } from "./teacher-api";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel, uploadFileExtension } from "@/lib/uploadLimits";
@@ -88,9 +88,12 @@ function Targets({
   const [customClasses, setCustomClasses] = useState<string[]>([]);
   const [addingClass, setAddingClass] = useState(false);
   const [newClassName, setNewClassName] = useState("");
-  const allClasses = [...new Set([...subject.classes, ...customClasses, ...selected])];
+  const allClasses = allowAddClass
+    ? [...new Set([...subject.classes, ...customClasses, ...selected])]
+    : [...new Set(subject.classes)];
   const remainingSuggested = suggestedClasses.filter(group => !allClasses.includes(group));
-  const knownSelectedCounts = selected
+  const effectiveSelected = allowAddClass ? selected : selected.filter(group => allClasses.includes(group));
+  const knownSelectedCounts = effectiveSelected
     .map(group => classStudentCounts[group])
     .filter((count): count is number => typeof count === "number" && count > 0);
   const studentCount = knownSelectedCounts.length > 0
@@ -138,7 +141,11 @@ function Targets({
             </label>
           );
         }) : (
-          <p className="tg-small">Belum ada kelas target dipilih. Tambahkan kelas di bawah ini.</p>
+          <p className="tg-small">
+            {allowAddClass
+              ? "Belum ada kelas target dipilih. Tambahkan kelas di bawah ini."
+              : "Belum ada rombongan belajar terdaftar untuk mata pelajaran ini."}
+          </p>
         )}
 
         {allowAddClass && (
@@ -281,6 +288,27 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   function addFiles(files: File[]) { if (files.length > 1) { setError("API hanya menerima satu berkas materi per permintaan."); return; } const file = files[0]; if (!file) return; if (!isAllowedUploadExtension(file.name, "teacherMaterial") || file.size > MAX_UPLOAD_FILE_SIZE_BYTES) { setError(`Pilih berkas materi yang diizinkan dengan ukuran maksimal ${MAX_UPLOAD_FILE_SIZE_LABEL}.`); return; } setError(""); setSelectedFile(file); change({ files: [file.name] }); }
   return <><Heading title={editId ? "Edit Materi Pembelajaran" : "Publikasikan Materi Pembelajaran"} description="Susun materi ajar digital, lampiran pendukung, dan sasaran rombongan belajar." /><form className="tg-stack" onSubmit={(event: FormEvent) => { event.preventDefault(); persist(true); }}><div className="tg-columns"><div className="tg-stack"><Card title="Informasi Dasar Materi" description="Identitas modul pembelajaran"><div className="tg-stack"><Field label="Judul Materi Pembelajaran *"><input required maxLength={120} value={form.title} onChange={event => change({ title: event.target.value })} placeholder="Contoh: Pengantar Logika Percabangan & Flowchart" /></Field><Field label="Mata Pelajaran"><div className="tg-readonly">{courseState.course?.name || "—"}</div></Field>{!editId && sections.length > 1 && <Field label="Bab / Bagian (Section)"><select value={selectedSectionId ?? sections[0]?.id ?? ""} onChange={event => setSelectedSectionId(Number(event.target.value))}>{sections.map(sec => <option key={sec.id} value={sec.id}>{sec.title}</option>)}</select></Field>}<Field label="Deskripsi Singkat Pengantar *"><textarea required maxLength={300} value={form.description} onChange={event => change({ description: event.target.value })} /><small>{form.description.length} / 300 karakter</small></Field></div></Card><Card title="Isi Konten Pembelajaran" description="Susun penjelasan materi dan contoh kode" action={<Button type="button" tone="outline" onClick={() => setPreview(!preview)}>{preview ? "Edit Teks" : "Pratinjau"}</Button>}>{preview ? <article className="tg-document" style={{ whiteSpace: "pre-wrap" }}>{form.content || "Konten materi belum ditulis."}</article> : <Field label="Konten materi *"><textarea className="tg-editor" required value={form.content} onChange={event => change({ content: event.target.value })} placeholder="Tuliskan penjelasan materi di sini..." /></Field>}<p className="tg-small tg-divider">Total kata: {form.content.trim() ? form.content.trim().split(/\s+/).length : 0} · Karakter: {form.content.length}</p></Card></div><aside className="tg-stack"><Targets className="tg-assessment-targets" subject={targetSubject} selected={form.targets} change={targets => change({ targets })} description={`Tentukan rombel jenjang kelas ${targetGradeLabel ?? "—"} yang menerima materi:`} summaryLabel="Total Akumulasi Siswa" showSelectAll={false} compactLabels allowAddClass classStudentCounts={classStudentCounts} suggestedClasses={availableTeacherClasses} /><Card title="Lampiran Berkas Pendukung" description="Bahan ajar, LKPD, atau panduan praktikum"><div className="tg-dropzone" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); addFiles([...event.dataTransfer.files]); }}><strong>Tarik berkas ke sini atau telusuri</strong><label className="tg-button tg-button-outline tg-file-picker">Telusuri Berkas<input aria-label="Pilih lampiran materi" type="file" multiple accept={uploadAccept("teacherMaterial")} onChange={event => { addFiles([...(event.target.files || [])]); event.target.value = ""; }} /></label><small>{`Format: ${uploadExtensionsLabel("teacherMaterial")} · Maks. ${MAX_UPLOAD_FILE_SIZE_LABEL}`}</small></div><div className="tg-stack tg-divider">{form.files.map(file => <div className="tg-between" key={file}><span className="tg-small" style={{ overflowWrap: "anywhere" }}>{file}</span><Button type="button" tone="ghost" onClick={() => { setSelectedFile(null); change({ files: form.files.filter(value => value !== file) }); }} aria-label={`Hapus ${file}`}>Hapus</Button></div>)}<p className="tg-small">Pratinjau menyimpan nama lampiran. Berkas belum diunggah ke server.</p></div></Card></aside></div>{submitError && <div role="alert"><Notice tone="error">{submitError}</Notice></div>}{message && <div role="status"><Notice tone="success">{message}</Notice></div>}<div className="tg-form-actions"><Action href={`${subjectUrl(subject.id)}/materi`} secondary>← Kembali ke Materi</Action><div className="tg-actions">{editId && <Button type="button" tone="danger" disabled={deleteMaterial.loading} onClick={() => setConfirmDelete(true)}>Hapus Materi</Button>}<Button type="button" tone="outline" disabled={createMaterial.loading || updateMaterial.loading} onClick={() => persist(false)}>Simpan sebagai Draf</Button><Button type="submit" disabled={createMaterial.loading || updateMaterial.loading}>{editId ? (form.status === "Draf" ? "Publikasikan Sekarang" : "Simpan Perubahan") : "Publikasikan Sekarang"}</Button></div></div></form>{confirmDelete && <Dialog title="Hapus materi ini?" onClose={() => setConfirmDelete(false)}><p>Materi yang dihapus tidak dapat dikembalikan.</p><div className="tg-actions"><Button type="button" tone="outline" onClick={() => setConfirmDelete(false)}>Batal</Button><Button type="button" tone="danger" disabled={deleteMaterial.loading} onClick={() => { void deleteMaterial.run(undefined, `materials/${editId}`).then(() => setConfirmDelete(false)); }}>Hapus Materi</Button></div></Dialog>}</>;
 }
+function courseEligibleClassNames(course: TeacherCourse | null | undefined, allCourses: TeacherCourse[] | null | undefined): string[] {
+  if (!course) return [];
+  const directClasses = courseClassNames(course);
+  const subjectId = course.teaching_assignment?.subject?.id;
+  const courseGrade = course.target_grade ?? course.class_room?.grade_level ?? null;
+  const siblingClasses = (allCourses || [])
+    .filter(candidate => {
+      if (!candidate) return false;
+      if (candidate.id === course.id) return true;
+      if (subjectId && candidate.teaching_assignment?.subject?.id === subjectId) {
+        if (courseGrade) {
+          const candidateGrade = candidate.target_grade ?? candidate.class_room?.grade_level ?? null;
+          if (candidateGrade && candidateGrade !== courseGrade) return false;
+        }
+        return true;
+      }
+      return false;
+    })
+    .flatMap(candidate => courseClassNames(candidate));
+  return [...new Set([...directClasses, ...siblingClasses])];
+}
 function assessmentDateLabel(value: string, includeYear = false) {
   const [year, month, day] = value.split("-").map(Number);
   if (!year || !month || !day) return value;
@@ -327,17 +355,13 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     };
   });
   const classStudentCounts = collectCourseClassStudentCounts([...(allCourses.data || []), courseState.course]);
-  const currentCourseClass = courseSingleClassName(courseState.course);
-  const availableTeacherClasses = [...new Set([
-    ...courseClassNames(courseState.course),
-    ...(subject.classes || []),
-    ...(allCourses.data || []).flatMap(course => courseClassNames(course)),
-  ])];
-  const initialTargets = Array.isArray(apiAssessment?.target_classes) && apiAssessment.target_classes.length > 0
-    ? apiAssessment.target_classes
-    : currentCourseClass
-      ? [currentCourseClass]
-      : [];
+  const eligibleClasses = courseEligibleClassNames(courseState.course, allCourses.data);
+  const rawSavedTargets = Array.isArray(apiAssessment?.target_classes) && apiAssessment.target_classes.length > 0
+    ? apiAssessment.target_classes.map(normalizeClassLabel).filter(Boolean)
+    : [];
+  const initialTargets = rawSavedTargets.length > 0
+    ? (eligibleClasses.length > 0 ? rawSavedTargets.filter(group => eligibleClasses.includes(group)) : rawSavedTargets)
+    : eligibleClasses;
   const initial: SavedAssessment = {
     id: currentId,
     subject: subject.id,
@@ -365,7 +389,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
   };
   const form = modified || initial;
   const targetGradeLabel = gradeFromCourseOrSubject(courseState.course, subject);
-  const targetSubject = { ...subject, classes: currentCourseClass ? [currentCourseClass] : subject.classes };
+  const targetSubject = { ...subject, classes: eligibleClasses };
   const [startDate = "", startTime = "08:00"] = form.start.split("T");
   const [endDate = "", endTime = "23:59"] = form.end.split("T");
   const [expandedQuestions, setExpandedQuestions] = useState<number[]>([]);
@@ -474,20 +498,23 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     creationInFlight.current = true;
     const resolvedEndAt = hasValidEnd ? new Date(form.end).toISOString() : defaultDraftEndAt(hasValidStart ? form.start : undefined);
     const questionsToSave = publish ? form.questions : form.questions.filter(isCompleteQuestion);
+    const validTargets = eligibleClasses.length > 0
+      ? form.targets.filter(group => eligibleClasses.includes(group))
+      : form.targets;
     const assessmentPayload = {
       title: form.title.trim(),
       assessment_type: assessmentType,
       target_grade: targetGrade,
-      target_classes: form.targets,
+      target_classes: validTargets,
       is_published: publish,
       duration_minutes: formKind === "kuis" ? form.durationMinutes ?? 60 : (apiAssessment?.duration_minutes ?? 60),
       end_at: resolvedEndAt,
       start_at: hasValidStart ? new Date(form.start).toISOString() : undefined,
       description: form.instructions,
       maximum_attempt: formKind === "kuis" ? form.maximumAttempt ?? 1 : (apiAssessment?.maximum_attempt ?? 1),
-      passing_score: typeof form.passingScore === "number" && !Number.isNaN(form.passingScore) ? form.passingScore : null,
-      allow_late_submission: form.allowLateSubmission ?? false,
-      late_penalty_per_day: typeof form.latePenaltyPerDay === "number" && !Number.isNaN(form.latePenaltyPerDay) ? form.latePenaltyPerDay : 5,
+      passing_score: null,
+      allow_late_submission: false,
+      late_penalty_per_day: 0,
       grades_published: form.gradesPublished ?? false,
       ...(formKind === "kuis" ? {
         is_exam: form.isExam ?? false,
@@ -593,7 +620,6 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       <div className="tg-stack">
         <Field label={formKind === "tugas" ? "Judul Tugas *" : "Judul Asesmen *"}><input required maxLength={120} value={form.title} onChange={event => change({ title: event.target.value })} placeholder={formKind === "tugas" ? "Contoh: Latihan Pemrograman Dasar" : "Contoh: Kuis Bab 1 Besaran & Satuan"} /></Field>
         {!editing && sections.length > 1 && <Field label="Bab / Bagian (Section)"><select value={selectedSectionId ?? sections[0]?.id ?? ""} onChange={event => setSelectedSectionId(Number(event.target.value))}>{sections.map(sec => <option key={sec.id} value={sec.id}>{sec.title}</option>)}</select></Field>}
-        <Field label="Nilai Ketuntasan Minimal (KKTP, 0–100)"><input type="number" min={0} max={100} step={1} value={form.passingScore ?? ""} onChange={event => change({ passingScore: event.target.value === "" ? null : Math.min(100, Math.max(0, Number(event.target.value))) })} placeholder="Contoh: 75 (opsional)" /></Field>
         <Field label={formKind === "tugas" ? "Petunjuk & Instruksi Pengerjaan Siswa *" : "Instruksi Pengerjaan Siswa"}>
           <div className="tg-assessment-editor">
             <textarea required value={form.instructions} onChange={event => change({ instructions: event.target.value })} placeholder="Tuliskan instruksi untuk siswa..." />
@@ -730,9 +756,8 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
           shuffle={formKind === "tugas"}
           showSelectAll={false}
           compactLabels
-          allowAddClass
+          allowAddClass={false}
           classStudentCounts={classStudentCounts}
-          suggestedClasses={availableTeacherClasses}
         />
         {formKind === "kuis" && <>
         <Card className="tg-assessment-randomization" title="Pengacakan Soal">
@@ -775,17 +800,6 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
                 </div>
               </div>
             </Field>
-            {formKind === "tugas" && <>
-              <label className="tg-assessment-static-toggle">
-                <span><strong>Izinkan Unggah Terlambat</strong><small>Tandai otomatis penalti -{form.latePenaltyPerDay ?? 5} poin/hari</small></span>
-                <input className="tg-assessment-switch-control" type="checkbox" checked={form.allowLateSubmission ?? false} onChange={event => change({ allowLateSubmission: event.target.checked })} />
-              </label>
-              {form.allowLateSubmission && (
-                <Field label="Penalti Keterlambatan (poin / hari)">
-                  <input type="number" min={0} max={100} value={form.latePenaltyPerDay ?? 5} onChange={event => change({ latePenaltyPerDay: Math.max(0, Math.min(100, Number(event.target.value))) })} />
-                </Field>
-              )}
-            </>}
           </div>
         </Card>
         {formKind === "kuis" && <>
