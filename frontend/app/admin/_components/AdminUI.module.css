@@ -1469,6 +1469,17 @@
   column-gap: var(--space-lg);
 }
 
+/* Label submenu mobile Master Data dan Laporan tetap terbaca di atas konten halaman. */
+.adminShell [aria-label="Master: submenu"] [class*="mobileActionItem"] > span:first-child,
+.adminShell [aria-label="Laporan: submenu"] [class*="mobileActionItem"] > span:first-child {
+  padding: var(--space-sm) var(--space-md);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  border: var(--border-width-xs) solid var(--color-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-1);
+  backdrop-filter: blur(var(--space-xs));
+}
+
 /* Header direktori memakai satu skala judul dan deskripsi pada semua role admin. */
 .pageTitle {
   font-size: var(--text-p18-size);
