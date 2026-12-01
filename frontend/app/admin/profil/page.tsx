@@ -10,9 +10,34 @@ import { initials, type AuthUser } from "@/lib/auth-types";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import styles from "./page.module.css";
 
+function formatLastLoginWib(iso?: string | null): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const dayKey = (target: Date) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(target);
+  const timePart = new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Jakarta",
+  }).format(date).replace(".", ":");
+  if (dayKey(date) === dayKey(new Date())) {
+    return `Hari ini, ${timePart} WIB`;
+  }
+  const datePart = new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  }).format(date);
+  return `${datePart}, ${timePart} WIB`;
+}
+
 export default function ProfilAdminPage() {
   const router = useRouter();
   const [name, setName] = useState("");
+  const [lastLogin, setLastLogin] = useState("—");
   const [profileError, setProfileError] = useState("");
   const [password, setPassword] = useState({ current: "", next: "", confirm: "" });
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string[]>>({});
@@ -27,8 +52,13 @@ export default function ProfilAdminPage() {
   const loadProfile = useCallback(async () => {
     setProfileError("");
     try {
-      const { user } = await apiRequest<{ user: Pick<AuthUser, "name"> }>("me");
+      const { user } = await apiRequest<{ user: Pick<AuthUser, "id" | "name"> }>("me");
       setName(user.name ?? "");
+      const auditRes = await apiRequest<{ data?: Array<{ created_at?: string }> }>(
+        `admin/audit-logs?user_id=${user.id}&event=api_login&status=success&per_page=1`,
+      ).catch(() => null);
+      const latestLoginAt = Array.isArray(auditRes?.data) ? auditRes.data[0]?.created_at : undefined;
+      setLastLogin(formatLastLoginWib(latestLoginAt));
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 401) {
         router.replace("/login?role=admin&reason=session-expired");
@@ -99,7 +129,7 @@ export default function ProfilAdminPage() {
         <div className={styles.profileIdentity}>
           <strong>{name}</strong>
           <StatusBadge tone="info" className={styles.profileRole}><AdminIcon name="shield-check-bold" size={13} />Peran: Super Administrator</StatusBadge>
-          <p><AdminIcon name="clock-circle-linear" size={14} />Terakhir masuk: Hari ini, 07:42 WIB</p>
+          <p><AdminIcon name="clock-circle-linear" size={14} />Terakhir masuk: {lastLogin}</p>
         </div>
       </section>
 

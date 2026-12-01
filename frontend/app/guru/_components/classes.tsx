@@ -1,13 +1,14 @@
 "use client";
 import { useState } from "react";
 import { Action, Badge, Button, Card, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
-import { exportCsv, exportXlsx, mean, subjectClassUrl, subjectUrl, type Subject } from "./data";
+import { exportCsv, mean, subjectClassUrl, subjectUrl, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherCourses, useTeacherCoursesProgress, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import {
   courseForSubject,
   displayDate,
+  downloadTeacherGradeLedgerExport,
   fieldErrorMessage,
   formatSemesterName,
   submissionClassName,
@@ -507,24 +508,18 @@ export function Gradebook({ subject, group }: { subject: Subject; group: string 
 
   const editingRow = allRows.find(row => row.studentId === editingStudentId);
 
-  function handleExportExcel() {
+  async function handleExportExcel() {
+    if (!targetCourseId) {
+      setExportError("Mata pelajaran belum tersedia untuk diunduh.");
+      return;
+    }
     setExporting(true);
     setExportMessage("");
     setExportError("");
     try {
       const slug = subjectName !== "—" ? `${subjectName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_` : "";
-      const headers = ["Absen", "NISN", "Nama Siswa", ...components.map(c => c.label), "Nilai Rapor", "Predikat", "Status"];
-      const bodyRows = allRows.map(row => [
-        row.attendanceNumber,
-        row.nisn,
-        row.name,
-        ...components.map(comp => (typeof row.components[comp.key] === "number" ? (row.components[comp.key] as number) : "—")),
-        row.average,
-        row.predicate,
-        row.status,
-      ]);
-      exportXlsx(`buku_nilai_${slug}${group}`, [headers, ...bodyRows], `Nilai ${group}`);
-      setExportMessage("Berkas Excel buku nilai berhasil diunduh sesuai pratinjau.");
+      await downloadTeacherGradeLedgerExport(targetCourseId, `buku_nilai_${slug}${group}.xlsx`);
+      setExportMessage("Berkas Excel buku nilai berhasil diunduh dari server.");
     } catch (cause) {
       setExportError(cause instanceof Error ? cause.message : "Buku nilai Excel belum dapat diunduh. Silakan coba lagi.");
     } finally {
@@ -536,7 +531,7 @@ export function Gradebook({ subject, group }: { subject: Subject; group: string 
     <Heading
       title="Buku Nilai Siswa"
       description={`Kelas ${group}${subjectName !== "—" ? ` · ${subjectName}` : ""} — Pengelolaan asesmen formatif, sumatif, dan kalkulasi nilai rapor.`}
-      action={<Button tone="outline" disabled={exporting || !allRows.length} onClick={handleExportExcel}><Solar name="download-minimalistic" />{exporting ? "Mengunduh..." : "Unduh Excel (.xlsx)"}</Button>}
+      action={<Button tone="outline" disabled={exporting || !allRows.length} onClick={() => void handleExportExcel()}><Solar name="download-minimalistic" />{exporting ? "Mengunduh..." : "Unduh Excel (.xlsx)"}</Button>}
     />
     <Stats items={[
       { label: `Rata-rata Kelas ${group}`, value: average, note: recap && recap.total_submissions > 0 ? `${recap.graded_count} nilai dari ${recap.total_submissions} pengumpulan` : numericAverages.length ? `${numericAverages.length} siswa ternilai` : "—" },

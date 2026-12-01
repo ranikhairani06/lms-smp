@@ -6,10 +6,10 @@ import { type AuthUser, initials } from "@/lib/auth-types";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { Action, Badge, Button, Card, Dialog, Empty, Heading, Notice, Period, Table } from "./ui";
-import { exportCsv, exportXlsx, mean, subjectUrl } from "./data";
+import { exportCsv, mean, subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseAllIds, courseClassNames, displayDate, downloadTeacherSchedulesExport, fieldErrorMessage, formatSemesterName, submissionClassName, unwrapData, type TeacherActivitiesResponse, type TeacherActivityItem, type TeacherCourse, type TeacherGradeReport, type TeacherSchedule, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { courseAllIds, courseClassNames, displayDate, downloadTeacherGradesExport, downloadTeacherSchedulesExport, fieldErrorMessage, formatSemesterName, normalizeClassLabel, submissionClassName, unwrapData, type TeacherActivitiesResponse, type TeacherActivityItem, type TeacherCourse, type TeacherGradeReport, type TeacherSchedule, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 type ExportComponentOption = {
   key: string;
@@ -162,13 +162,31 @@ export function ResultsExport() {
   ]);
   const exportFileBase = `rekap_nilai_${(subject?.name || subject?.id || "hasil").toLowerCase().replace(/[^a-z0-9]+/g, "_")}_${selectedGroups.join("-") || "semua"}`;
 
-  function handleExportExcel() {
+  async function handleExportExcel() {
     setExportingExcel(true);
     setExportError("");
     setDownloaded("");
     try {
-      exportXlsx(exportFileBase, [exportHeaders, ...exportRows], "Hasil Pembelajaran");
-      setDownloaded("Berkas Excel (.xlsx) berhasil diunduh sesuai pratinjau.");
+      const selectedClassRoomIds = [...new Set([
+        ...(subject?.course.course_classes || [])
+          .filter(item => selectedGroups.includes(normalizeClassLabel(item.class_room_name)))
+          .map(item => item.class_room_id)
+          .filter((id): id is number => typeof id === "number"),
+        ...rows
+          .map(row => row.classRoomId)
+          .filter((id): id is number => typeof id === "number"),
+      ])];
+      const singleAssessmentId = selectedAssessmentComponents.length === 1 && selectedAssessmentComponents[0].assessmentIds.length === 1
+        ? selectedAssessmentComponents[0].assessmentIds[0]
+        : undefined;
+      const subjectApiId = subject?.course.teaching_assignment?.subject?.id;
+      await downloadTeacherGradesExport({
+        ...(typeof subjectApiId === "number" ? { subject_id: subjectApiId } : {}),
+        ...(selectedCourseIds.length > 0 ? { course_ids: selectedCourseIds } : {}),
+        ...(selectedClassRoomIds.length > 0 ? { class_room_ids: selectedClassRoomIds } : {}),
+        ...(typeof singleAssessmentId === "number" ? { assessment_id: singleAssessmentId } : {}),
+      }, `${exportFileBase}.xlsx`);
+      setDownloaded("Berkas Excel (.xlsx) berhasil diunduh dari server.");
     } catch (cause) {
       setExportError(cause instanceof Error ? cause.message : "Rekap nilai Excel belum dapat diunduh.");
     } finally {
@@ -237,7 +255,7 @@ export function ResultsExport() {
           </fieldset>
           <Notice tone="warning">Format berkas: Excel (.xlsx) atau CSV sesuai pratinjau</Notice>
           <p className="tg-small">{rows.length} siswa · {selectedComponents.length} komponen nilai</p>
-          <Button disabled={exportingExcel || !rows.length || !selectedComponents.length} onClick={handleExportExcel}>
+          <Button disabled={exportingExcel || !rows.length || !selectedComponents.length} onClick={() => void handleExportExcel()}>
             <Solar name="download-minimalistic" />
             {exportingExcel ? "Mengunduh Excel..." : "Unduh Excel (.xlsx)"}
           </Button>

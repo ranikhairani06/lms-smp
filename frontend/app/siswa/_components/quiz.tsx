@@ -1355,6 +1355,12 @@ export function QuizResult() {
                       )}
                     </div>
                   </div>
+                  {!gradeHidden && answer.explanation && (
+                    <div className="es-qr-explanation">
+                      <strong>Pembahasan</strong>
+                      <p>{answer.explanation}</p>
+                    </div>
+                  )}
                 </Card>
               );
             })}

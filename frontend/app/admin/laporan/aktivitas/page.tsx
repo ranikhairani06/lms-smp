@@ -12,8 +12,11 @@ type AuditLog = {
   id: number;
   user_id?: number | null;
   role?: string | null;
+  role_label?: string | null;
   user_role?: string | null;
   status?: string | null;
+  status_label?: string | null;
+  description?: string | null;
   user?: { id: number; name?: string | null; username?: string | null; role?: string | null } | null;
   event: string;
   entity_type?: string | null;
@@ -152,6 +155,9 @@ function formatDetail(detail: unknown): string {
 }
 
 function formatActivityDescription(row: AuditLog): string {
+  if (typeof row.description === "string" && row.description.trim()) {
+    return row.description.trim();
+  }
   const eventLabel = formatEventLabel(row.event);
   const detailText = formatDetail(row.detail);
   if (eventLabel && detailText) {
@@ -177,6 +183,18 @@ function normalizeAuditPage(value: unknown): AuditPage {
     per_page: numberOr(nested.per_page ?? meta.per_page, 20),
   };
 }
+
+const ROLE_API_MAP: Record<string, string> = {
+  "Super Admin": "admin",
+  Guru: "teacher",
+  "Orang Tua": "parent",
+  Siswa: "student",
+};
+
+const STATUS_API_MAP: Record<string, string> = {
+  Berhasil: "success",
+  Gagal: "failed",
+};
 
 const dateRange = (range: string) => {
   const now = new Date();
@@ -236,24 +254,37 @@ export default function LaporanAktivitasPage() {
     return () => { active = false; };
   }, []);
 
-  const load = useCallback(async (targetPage: number) => {
-    setLoading(true); setError(null);
-    const params = new URLSearchParams({ page: String(targetPage), per_page: "20" });
+  const [exporting, setExporting] = useState(false);
+
+  const buildFilterParams = useCallback(() => {
+    const params = new URLSearchParams();
     const dates = dateRange(filters.range);
     if (dates.from) params.set("date_from", dates.from);
     if (dates.to) params.set("date_to", dates.to);
+    const apiRole = ROLE_API_MAP[filters.role];
+    if (apiRole) params.set("role", apiRole);
+    const apiStatus = STATUS_API_MAP[filters.status];
+    if (apiStatus) params.set("status", apiStatus);
+    return params;
+  }, [filters.range, filters.role, filters.status]);
+
+  const load = useCallback(async (targetPage: number) => {
+    setLoading(true); setError(null);
+    const params = buildFilterParams();
+    params.set("page", String(targetPage));
+    params.set("per_page", "20");
     try { setResult(normalizeAuditPage(await apiRequest<unknown>(`admin/audit-logs?${params.toString()}`))); }
     catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=admin&reason=session-expired");
       setError(cause instanceof ApiError ? cause.message : "Data aktivitas belum dapat dimuat. Silakan coba lagi.");
       if (cause instanceof ApiError && cause.status === 404) setResult(null);
     } finally { setLoading(false); }
-  }, [filters.range, router]);
+  }, [buildFilterParams, router]);
   useEffect(() => { void Promise.resolve().then(() => load(page)); }, [load, page]);
 
   const rows = useMemo(() => result?.data ?? [], [result]);
   const resolveRowRole = useCallback((row: AuditLog): string => {
-    const direct = mapRoleLabel(row.user?.role ?? row.user_role ?? row.role ?? extractDetailRole(row.detail));
+    const direct = mapRoleLabel(row.user?.role ?? row.user_role ?? row.role ?? row.role_label ?? extractDetailRole(row.detail));
     if (direct) return direct;
     const uid = row.user?.id ?? row.user_id;
     if (typeof uid === "number" && roleByUserId[uid]) return roleByUserId[uid];
@@ -268,32 +299,56 @@ export default function LaporanAktivitasPage() {
     }
     return /(?:fail|error|denied|invalid|gagal)/i.test(row.event || "") ? "Gagal" : "Berhasil";
   }, []);
-  const filtered = useMemo(() => rows.filter((row) => {
-    const rowRole = resolveRowRole(row);
-    const matchesRole = filters.role === "Semua Peran" || rowRole === filters.role;
-    const rowStatus = deriveRowStatus(row);
-    const matchesStatus = filters.status === "Semua Status" || rowStatus === filters.status;
-    return matchesRole && matchesStatus;
-  }), [deriveRowStatus, filters.role, filters.status, resolveRowRole, rows]);
+  const filtered = rows;
 
-  const exportLogs = () => {
+  const exportLogs = async () => {
+    if (exporting) return;
     setExportError(null);
-    if (!filtered.length) {
-      setExportError("Tidak ada data aktivitas untuk diekspor.");
-      return;
-    }
+    setExporting(true);
     try {
-      const csv = [["Timestamp", "User", "Role", "Module", "Status", "Description"], ...filtered.map((row) => [row.created_at, row.user?.name || row.user?.username || "", resolveRowRole(row), row.entity_type || "", deriveRowStatus(row), formatActivityDescription(row)])]
-        .map((line) => line.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      const link = document.createElement("a"); link.href = url; link.download = "laporan-aktivitas.csv"; link.click(); URL.revokeObjectURL(url);
+      const params = buildFilterParams();
+      const query = params.toString();
+      const response = await fetch(`/api/admin/audit-logs/export${query ? `?${query}` : ""}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (response.status === 401) {
+        router.replace("/login?role=admin&reason=session-expired");
+        return;
+      }
+      if (!response.ok) {
+        const contentType = response.headers.get("content-type") || "";
+        const body = contentType.includes("json") ? await response.json().catch(() => null) : null;
+        setExportError(
+          response.status === 403
+            ? "Anda tidak memiliki izin untuk melakukan tindakan ini."
+            : response.status === 404
+              ? "Data yang diminta tidak ditemukan."
+              : response.status >= 500
+                ? "Server sedang mengalami gangguan. Silakan coba lagi."
+                : body?.message || "Ekspor log aktivitas gagal. Silakan coba lagi.",
+        );
+        return;
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("content-disposition") || "";
+      const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+      const filename = match?.[1] ? decodeURIComponent(match[1]) : "laporan-aktivitas.xlsx";
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
     } catch {
-      setExportError("Ekspor log aktivitas gagal. Silakan coba lagi.");
+      setExportError("Tidak dapat terhubung ke server. Silakan coba lagi.");
+    } finally {
+      setExporting(false);
     }
   };
 
   return <>
-    <PageHeading breadcrumbs={["LMS", "Laporan", "Laporan Aktivitas"]} title="Laporan Aktivitas Pengguna" description="Riwayat aktivitas pengguna di sistem. Hanya dapat dilihat." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={exportLogs}>Ekspor Log (XLS)</Button>} />
+    <PageHeading breadcrumbs={["LMS", "Laporan", "Laporan Aktivitas"]} title="Laporan Aktivitas Pengguna" description="Riwayat aktivitas pengguna di sistem. Hanya dapat dilihat." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" disabled={exporting} onClick={() => void exportLogs()}>{exporting ? "Mengekspor..." : "Ekspor Log (XLS)"}</Button>} />
     {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={12} /> Rentang Tanggal</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={range} onChange={(event) => setRange(event.target.value)}><option>7 Hari Terakhir</option><option>30 Hari Terakhir</option><option>Bulan Ini</option><option>Semua Waktu</option></select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>

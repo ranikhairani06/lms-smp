@@ -8,7 +8,9 @@ import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 import { initials, type AuthUser } from "@/lib/auth-types";
-import { getStudentCourseBySlug, type StudentCourseDetail } from "@/lib/student-api";
+import { getStudentCourseBySlug, studentCourseSlug, type StudentCourseDetail } from "@/lib/student-api";
+import { type NotificationItem } from "@/lib/notifications-api";
+import { useNotifications } from "@/lib/useNotifications";
 import { Solar } from "./icon";
 
 const menus = [
@@ -31,11 +33,27 @@ function formatSlugLabel(slug: string) {
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
+function resolveStudentNotificationHref(item: NotificationItem): string {
+  if (typeof item.href === "string" && item.href.startsWith("/")) return item.href;
+  const courseName = typeof item.data?.course_name === "string" ? item.data.course_name : "";
+  const assessmentId = item.data?.assessment_id;
+  const assessmentType = item.data?.assessment_type;
+  if (courseName && (typeof assessmentId === "number" || typeof assessmentId === "string")) {
+    const slug = studentCourseSlug(courseName);
+    const kind = assessmentType === "practice" ? "tugas" : "kuis";
+    return `/siswa/mata-pelajaran/${slug}/${kind}/${assessmentId}`;
+  }
+  if (courseName) {
+    return `/siswa/mata-pelajaran/${studentCourseSlug(courseName)}`;
+  }
+  return "/siswa/mata-pelajaran";
+}
+
 export default function Shell({ children, user }: { children: ReactNode; user: AuthUser }) {
   const displayName = user.name;
   const path = usePathname();
-  const [notifications, setNotifications] = useState(false);
   const notificationRef = useRef<HTMLDivElement>(null);
+  const notif = useNotifications(notificationRef, 8);
   const [logout, setLogout] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [courseMap, setCourseMap] = useState<Record<string, StudentCourseDetail>>({});
@@ -60,33 +78,6 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
       active = false;
     };
   }, [subjectSlug, cachedCourse]);
-
-  useEffect(() => {
-    if (!notifications) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (
-        notificationRef.current &&
-        event.target instanceof Node &&
-        !notificationRef.current.contains(event.target)
-      ) {
-        setNotifications(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setNotifications(false);
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [notifications]);
   const active = menus.find((item) =>
     item.href === "/siswa" ? path === item.href : path.startsWith(item.href),
   ) || menus[1];
@@ -151,20 +142,63 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
               className="es-icon-button"
               type="button"
               aria-label="Notifikasi"
-              aria-expanded={notifications}
-              onClick={() => setNotifications((prev) => !prev)}
+              aria-expanded={notif.open}
+              onClick={notif.toggleOpen}
             >
               <Solar name="bell" />
+              {notif.unreadCount > 0 && <span className="es-dot" aria-hidden="true" />}
             </button>
-            {notifications && (
+            {notif.open && (
               <div className="es-dropdown">
-                <strong>Notifikasi</strong>
-                <Link
-                  onClick={() => setNotifications(false)}
-                  href="/siswa/mata-pelajaran"
-                >
-                  Lihat tugas dan asesmen pada halaman Mata Pelajaran.
-                </Link>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-sm)" }}>
+                  <strong>Notifikasi</strong>
+                  {notif.unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void notif.markAllRead()}
+                      style={{
+                        border: 0,
+                        background: "transparent",
+                        color: "var(--color-primary)",
+                        fontSize: "var(--text-l12-size)",
+                        lineHeight: "var(--text-l12-line)",
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      Tandai dibaca
+                    </button>
+                  )}
+                </div>
+                {notif.loading && <span>Memuat notifikasi...</span>}
+                {!notif.loading && notif.error && <span>{notif.error}</span>}
+                {!notif.loading && !notif.error && notif.items.length === 0 && (
+                  <Link
+                    onClick={() => notif.setOpen(false)}
+                    href="/siswa/mata-pelajaran"
+                  >
+                    Belum ada notifikasi baru. Lihat tugas dan asesmen pada halaman Mata Pelajaran.
+                  </Link>
+                )}
+                {!notif.loading && !notif.error && notif.items.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={resolveStudentNotificationHref(item)}
+                    onClick={() => {
+                      void notif.markRead(item);
+                      notif.setOpen(false);
+                    }}
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "var(--space-xs)",
+                      fontWeight: item.is_read ? 400 : 600,
+                    }}
+                  >
+                    <span>{item.title}</span>
+                    <small style={{ color: "var(--color-text-secondary)", fontWeight: 400 }}>{item.message}</small>
+                  </Link>
+                ))}
               </div>
             )}
           </div>

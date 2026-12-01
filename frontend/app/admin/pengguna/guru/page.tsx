@@ -22,6 +22,10 @@ import { useAdminMutation, useAdminResource } from "@/app/admin/_components/useA
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type TeacherDirectoryItem = { name: string; nip: string; subject: string; status: string };
+type ApiTeachingAssignment = {
+  teacher_id?: number;
+  subject?: { id?: number; name?: string | null } | null;
+};
 type ApiTeacher = {
   id: number;
   user_id?: number;
@@ -86,13 +90,17 @@ export default function GuruPage() {
   const [editingTeacher, setEditingTeacher] = useState<ApiTeacher | null>(null);
   const [deleteTeacher, setDeleteTeacher] = useState<ApiTeacher | null>(null);
   const [activityByUserId, setActivityByUserId] = useState<Record<number, string>>({});
+  const [subjectsByTeacherId, setSubjectsByTeacherId] = useState<Record<number, string[]>>({});
 
   useEffect(() => {
     let active = true;
-    void apiRequest<unknown>("admin/audit-logs?per_page=100")
-      .then((res) => {
-        if (!active || !res || typeof res !== "object") return;
-        const root = res as { data?: unknown };
+    void Promise.all([
+      apiRequest<unknown>("admin/audit-logs?per_page=100").catch(() => null),
+      apiRequest<unknown>("admin/teaching-assignments").catch(() => null),
+    ]).then(([auditRes, assignmentsRes]) => {
+      if (!active) return;
+      if (auditRes && typeof auditRes === "object") {
+        const root = auditRes as { data?: unknown };
         const list = Array.isArray(root.data)
           ? root.data
           : root.data && typeof root.data === "object" && Array.isArray((root.data as { data?: unknown }).data)
@@ -108,19 +116,41 @@ export default function GuruPage() {
           }
         }
         setActivityByUserId(map);
-      })
-      .catch(() => undefined);
+      }
+
+      if (assignmentsRes && typeof assignmentsRes === "object") {
+        const root = assignmentsRes as { data?: unknown };
+        const list = Array.isArray(assignmentsRes)
+          ? assignmentsRes
+          : Array.isArray(root.data)
+            ? root.data
+            : [];
+        const subjectMap: Record<number, string[]> = {};
+        for (const entry of list) {
+          if (!entry || typeof entry !== "object") continue;
+          const item = entry as ApiTeachingAssignment;
+          const subjectName = item.subject?.name?.trim();
+          if (typeof item.teacher_id === "number" && subjectName) {
+            const current = subjectMap[item.teacher_id] ?? [];
+            if (!current.includes(subjectName)) subjectMap[item.teacher_id] = [...current, subjectName];
+          }
+        }
+        setSubjectsByTeacherId(subjectMap);
+      }
+    });
     return () => { active = false; };
   }, []);
 
   const teacherRows = (teacherResource.data ?? []).map((item) => {
     const uid = item.user?.id ?? item.user_id;
     const rawActivity = item.last_activity_at ?? item.last_login_at ?? item.user?.last_activity_at ?? item.user?.last_login_at ?? (typeof uid === "number" ? activityByUserId[uid] : undefined);
+    const assignedSubjects = subjectsByTeacherId[item.id] ?? [];
     return {
       id: item.id,
       name: item.user?.name ?? "—",
       nip: item.employee_no,
-      subject: "—",
+      subject: assignedSubjects.length > 0 ? assignedSubjects.join(", ") : "—",
+      primarySubject: assignedSubjects[0] ?? "—",
       task: "-",
       status: item.user?.is_active === false ? "Nonaktif" : item.user?.must_change_password ? "Belum Ganti Password" : "Aktif",
       activity: formatLastActivity(rawActivity),
@@ -226,7 +256,7 @@ export default function GuruPage() {
       <ManagementTable className={s.teacherTableWrap} tableClassName={`${s.dataTable} ${s.teacherTable} ${s.directoryTable}`} footer={<Pagination variant="directory" current={page} total={Math.max(1, Math.ceil(filtered.length / 7))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 7 + 1 : 0}-${Math.min(page * 7, filtered.length)} dari ${filtered.length} guru`} />}>
           <thead><tr><th>Nama Guru</th><th>NIP</th><th>Mata Pelajaran</th><th>Status &amp; Kredensial</th><th>Aktivitas Terakhir</th><th>Aksi</th></tr></thead>
           <tbody>{pageRows.map((teacher) => {
-            const subjectTone = subjectTones[teacher.subject] ?? "primary";
+            const subjectTone = subjectTones[teacher.primarySubject] ?? "primary";
             const statusTone = teacher.status.startsWith("Aktif") ? "primary" : teacher.status.startsWith("Terkunci") ? "danger" : "warning";
             const statusClass = statusTone === "primary" ? s.teacherStatusActive : statusTone === "danger" ? s.teacherStatusError : s.teacherStatusWarning;
 

@@ -32,7 +32,18 @@ type ParentDirectoryItem = {
   is_logged_in?: boolean;
 };
 
-type ApiStudent = { id: number; nisn: string; user?: { name?: string }; class_room?: { name?: string } | null };
+type ApiStudent = {
+  id: number;
+  nisn: string;
+  class_room_id?: number | null;
+  user?: { name?: string };
+  class_room?: { id?: number; name?: string } | null;
+};
+type ApiClassRoom = {
+  id: number;
+  name?: string;
+  homeroom_teacher?: { user?: { name?: string | null } | null } | null;
+};
 type ApiParent = {
   id: number;
   user_id?: number;
@@ -88,13 +99,17 @@ export default function OrangTuaPage() {
   const [editingParent, setEditingParent] = useState<ApiParent | null>(null);
   const [deleteParent, setDeleteParent] = useState<ApiParent | null>(null);
   const [accessByUserId, setAccessByUserId] = useState<Record<number, string>>({});
+  const [homeroomByClassId, setHomeroomByClassId] = useState<Record<number, string>>({});
 
   useEffect(() => {
     let active = true;
-    void apiRequest<unknown>("admin/audit-logs?per_page=100")
-      .then((res) => {
-        if (!active || !res || typeof res !== "object") return;
-        const root = res as { data?: unknown };
+    void Promise.all([
+      apiRequest<unknown>("admin/audit-logs?per_page=100").catch(() => null),
+      apiRequest<unknown>("admin/classes").catch(() => null),
+    ]).then(([auditRes, classesRes]) => {
+      if (!active) return;
+      if (auditRes && typeof auditRes === "object") {
+        const root = auditRes as { data?: unknown };
         const list = Array.isArray(root.data)
           ? root.data
           : root.data && typeof root.data === "object" && Array.isArray((root.data as { data?: unknown }).data)
@@ -110,8 +125,27 @@ export default function OrangTuaPage() {
           }
         }
         setAccessByUserId(map);
-      })
-      .catch(() => undefined);
+      }
+
+      if (classesRes && typeof classesRes === "object") {
+        const root = classesRes as { data?: unknown };
+        const list = Array.isArray(classesRes)
+          ? classesRes
+          : Array.isArray(root.data)
+            ? root.data
+            : [];
+        const homeroomMap: Record<number, string> = {};
+        for (const entry of list) {
+          if (!entry || typeof entry !== "object") continue;
+          const room = entry as ApiClassRoom;
+          const teacherName = room.homeroom_teacher?.user?.name?.trim();
+          if (typeof room.id === "number" && teacherName) {
+            homeroomMap[room.id] = teacherName;
+          }
+        }
+        setHomeroomByClassId(homeroomMap);
+      }
+    });
     return () => { active = false; };
   }, []);
 
@@ -223,6 +257,8 @@ export default function OrangTuaPage() {
   ];
   const pageRows = filtered.slice((page - 1) * 7, page * 7);
   const selectedStudent = (studentResource.data ?? []).find((item) => `${item.user?.name ?? ""} • ${item.class_room?.name?.replace(/^Kelas\s+/i, "") ?? "—"}` === form.student || item.nisn === form.student);
+  const selectedClassId = selectedStudent?.class_room?.id ?? selectedStudent?.class_room_id;
+  const selectedHomeroomTeacher = typeof selectedClassId === "number" ? (homeroomByClassId[selectedClassId] ?? "—") : "—";
 
   return (
     <div className={s.parentManagementPage}>
@@ -301,7 +337,7 @@ export default function OrangTuaPage() {
             </div>
             <div className={s.formSectionTitle}><span>Siswa Tertaut (Student Linking) *</span><StatusBadge tone="primary">1 Siswa Terpilih</StatusBadge></div>
             <div className={shouldShowError("student") && fieldErrors.student ? s.formFieldInvalid : ""}><label className={s.searchField}><AdminIcon name="magnifer-linear" size={16} /><input aria-label="Siswa tertaut" aria-invalid={shouldShowError("student") && Boolean(fieldErrors.student || createParent.fieldErrors.student_id?.[0])} aria-describedby={(shouldShowError("student") && fieldErrors.student) || createParent.fieldErrors.student_id?.[0] ? "parent-student-error" : undefined} value={form.student} onBlur={() => setTouched((current) => ({ ...current, student: true }))} onChange={(e) => setForm({ ...form, student: e.target.value })} placeholder="Ketik NISN atau nama siswa untuk menautkan..." /></label>{((shouldShowError("student") && fieldErrors.student) || createParent.fieldErrors.student_id?.[0]) && <small id="parent-student-error" className={s.fieldError} role="alert"><AdminIcon name="danger-triangle-linear" size={14} />{createParent.fieldErrors.student_id?.[0] ?? fieldErrors.student}</small>}</div>
-            <div className={s.linkedStudent} style={{ marginTop: "var(--space-sm)" }}><span className={s.initialAvatar}>{selectedStudent?.user?.name?.slice(0, 2).toUpperCase() ?? "\u2014"}</span><div style={{ flex: 1 }}><strong>{selectedStudent?.user?.name ?? "\u2014"} <StatusBadge tone="success">Siswa Terhubung Utama</StatusBadge></strong><small>NISN: {selectedStudent?.nisn ?? "\u2014"} {"\u2022"} Kelas {selectedStudent?.class_room?.name?.replace(/^Kelas\s+/i, "") ?? "\u2014"}</small><small>Wali Kelas: {"\u2014"}</small></div><button type="button" className={s.iconButton} aria-label="Hapus tautan"><AdminIcon name="close-linear" size={14} /></button></div>
+            <div className={s.linkedStudent} style={{ marginTop: "var(--space-sm)" }}><span className={s.initialAvatar}>{selectedStudent?.user?.name?.slice(0, 2).toUpperCase() ?? "\u2014"}</span><div style={{ flex: 1 }}><strong>{selectedStudent?.user?.name ?? "\u2014"} <StatusBadge tone="success">Siswa Terhubung Utama</StatusBadge></strong><small>NISN: {selectedStudent?.nisn ?? "\u2014"} {"\u2022"} Kelas {selectedStudent?.class_room?.name?.replace(/^Kelas\s+/i, "") ?? "\u2014"}</small><small>Wali Kelas: {selectedHomeroomTeacher}</small></div><button type="button" className={s.iconButton} aria-label="Hapus tautan"><AdminIcon name="close-linear" size={14} /></button></div>
             <button type="button" className={s.textLink} style={{ marginTop: "var(--space-md)", width: "100%", padding: "var(--space-sm)", border: "1px dashed var(--color-primary-light)", borderRadius: "var(--radius-s)" }}>+ Tautkan Anak / Siswa Lain (Multi-Child Support)</button>
             <div className={s.successLine} style={{ marginTop: "var(--space-md)" }}><AdminIcon name="check-circle-linear" size={15} /> Data terhubung dengan 1 peserta didik aktif</div>
           </>

@@ -1,9 +1,11 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { initials, type AuthUser } from "@/lib/auth-types";
+import { useNotifications } from "@/lib/useNotifications";
 import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
@@ -29,8 +31,11 @@ const reportLinks = [
 
 export default function AdminShell({ children, user }: { children: ReactNode; user: AuthUser }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const notificationRef = useRef<HTMLDivElement>(null);
+  const notif = useNotifications(notificationRef, 8);
   const inUsers = pathname.startsWith("/admin/pengguna");
   const inMaster = pathname.startsWith("/admin/master-data");
   const inReports = pathname.startsWith("/admin/laporan");
@@ -72,10 +77,79 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
 
   const rightSlot = (
     <div className={s.adminTopbarContent}>
-      <div className={s.notificationWrap}>
-        <span className={s.notificationButton} aria-label="Notifikasi">
+      <div className={s.notificationWrap} ref={notificationRef}>
+        <button
+          type="button"
+          className={s.notificationButton}
+          aria-label="Notifikasi"
+          aria-expanded={notif.open}
+          onClick={notif.toggleOpen}
+        >
           <AdminIcon name="bell-linear" size={19} />
-        </span>
+          {notif.unreadCount > 0 && <span>{notif.unreadCount > 99 ? "99+" : notif.unreadCount}</span>}
+        </button>
+        {notif.open && (
+          <div className={s.notificationPopover}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-sm)" }}>
+              <strong>Notifikasi</strong>
+              {notif.unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void notif.markAllRead()}
+                  style={{
+                    border: 0,
+                    background: "transparent",
+                    color: "var(--color-primary)",
+                    fontSize: "var(--text-l12-size)",
+                    lineHeight: "var(--text-l12-line)",
+                    cursor: "pointer",
+                    padding: 0,
+                  }}
+                >
+                  Tandai dibaca
+                </button>
+              )}
+            </div>
+            {notif.loading && <p>Memuat notifikasi...</p>}
+            {!notif.loading && notif.error && <p>{notif.error}</p>}
+            {!notif.loading && !notif.error && notif.items.length === 0 && <p>Belum ada notifikasi.</p>}
+            {!notif.loading && !notif.error && notif.items.map((item) => {
+              const content = (
+                <>
+                  <span style={{ display: "block", fontWeight: item.is_read ? 400 : 600, color: "var(--color-text-primary)" }}>
+                    {item.title}
+                  </span>
+                  {item.message}
+                </>
+              );
+              return item.href ? (
+                <p key={item.id}>
+                  <Link
+                    href={item.href}
+                    onClick={() => {
+                      void notif.markRead(item);
+                      notif.setOpen(false);
+                    }}
+                    style={{ color: "inherit", textDecoration: "none", display: "block" }}
+                  >
+                    {content}
+                  </Link>
+                </p>
+              ) : (
+                <p
+                  key={item.id}
+                  onClick={() => {
+                    if (!item.is_read) void notif.markRead(item);
+                    else router.refresh();
+                  }}
+                  style={{ cursor: item.is_read ? "default" : "pointer" }}
+                >
+                  {content}
+                </p>
+              );
+            })}
+          </div>
+        )}
       </div>
       <span className={s.avatarSmall}>{initials(user.name)}</span>
       <strong className={s.adminName}>{user.name}</strong>

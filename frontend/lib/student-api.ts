@@ -227,6 +227,7 @@ export type StudentSubmissionAnswer = {
   file_url: string | null;
   is_correct: boolean | null;
   points_awarded: number | null;
+  explanation?: string | null;
 };
 
 export type StudentSubmissionDetail = StudentSubmissionRow & {

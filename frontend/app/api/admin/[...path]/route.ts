@@ -16,6 +16,8 @@ const endpoints: Endpoint[] = [
   { pattern: /^students\/import$/, methods: ["POST"], upload: true },
   { pattern: /^academic-years\/\d+\/activate$/, methods: ["POST"] },
   { pattern: /^audit-logs$/, methods: ["GET"] },
+  { pattern: /^audit-logs\/filters$/, methods: ["GET"] },
+  { pattern: /^audit-logs\/export$/, methods: ["GET"] },
   { pattern: /^grades\/report$/, methods: ["GET"] },
   { pattern: /^grades\/export$/, methods: ["GET"] },
   { pattern: /^semesters$/, methods: ["GET", "POST"] },
@@ -110,7 +112,7 @@ async function handle(request: NextRequest, context: Context) {
     if (response.status >= 500) {
       return jsonError("Terjadi gangguan pada server. Silakan coba lagi.", 502);
     }
-    if (endpoint === "grades/export" && response.ok) {
+    if ((endpoint === "grades/export" || endpoint === "audit-logs/export") && response.ok) {
       const headers = new Headers(noStore);
       const contentType = response.headers.get("content-type");
       const contentDisposition = response.headers.get("content-disposition");
