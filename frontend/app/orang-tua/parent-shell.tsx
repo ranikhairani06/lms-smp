@@ -55,7 +55,7 @@ export default function ParentShell({ children, user }: { children: ReactNode; u
       <AppShell
         brand={{
           href: "/orang-tua",
-          icon: <Solar name="square-academic-cap" />,
+          icon: <Solar name="square-academic-cap" variant="bold-duotone" />,
           title: "EduSpace LMS",
           subtitle: "Portal Orang Tua",
         }}
@@ -67,7 +67,6 @@ export default function ParentShell({ children, user }: { children: ReactNode; u
               <span className="parent-avatar">{initials(user.name)}</span>
               <span>
                 <strong>{user.name}</strong>
-                <small>Orang Tua / Wali Siswa</small>
               </span>
             </div>
           </div>,

@@ -54,6 +54,7 @@ export type ParentSubjectSummary = {
 
 export type ParentDashboardData = {
   student: RecordValue | null;
+  academicYearName: string | null;
   courseProgress: ParentCourseProgressRow[];
   submissions: ParentSubmissionRow[];
   alerts: string[];
@@ -129,13 +130,15 @@ export function studentAcademicYear(
   student: RecordValue | null,
   courseProgress: ParentCourseProgressRow[],
   submissions: ParentSubmissionRow[],
+  academicYearName?: string | null,
 ): string {
   const fromClass = text(record(record(student?.class_room).academic_year).name);
   if (fromClass) return fromClass;
   const fromCourse = courseProgress.find((item) => item.academicYearName)?.academicYearName;
   if (fromCourse) return fromCourse;
   const fromSubmission = submissions.find((item) => item.academicYearName)?.academicYearName;
-  return fromSubmission ?? "—";
+  if (fromSubmission) return fromSubmission;
+  return text(academicYearName) ?? "—";
 }
 
 export function studentLearningStatus(student: RecordValue | null): {
@@ -241,6 +244,7 @@ export const getParentDashboard = cache(async function getParentDashboardData():
 
     return {
       student,
+      academicYearName: text(record(data.academic_year).name),
       courseProgress,
       submissions,
       alerts,

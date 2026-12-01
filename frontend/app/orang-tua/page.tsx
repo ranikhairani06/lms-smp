@@ -51,7 +51,7 @@ export default async function ParentDashboard() {
   const latestScored = gradedSubmissions[0] ?? null;
   const latestSubmission = data.submissions[0] ?? null;
   const latestItem = latestScored ?? latestSubmission;
-  const yearLabel = studentAcademicYear(student, data.courseProgress, data.submissions);
+  const yearLabel = studentAcademicYear(student, data.courseProgress, data.submissions, data.academicYearName);
 
   return (
     <div className="parent-dashboard">
