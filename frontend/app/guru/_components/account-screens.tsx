@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { type AuthUser, initials } from "@/lib/auth-types";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
-import { Action, Badge, Button, Card, Dialog, Empty, Heading, Notice, Period, Table } from "./ui";
+import { Action, Badge, Button, Card, Empty, Heading, Notice, Period, Table } from "./ui";
 import { exportCsv, mean, subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
-import { useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseAllIds, courseClassNames, displayDate, downloadTeacherSchedulesExport, fieldErrorMessage, formatSemesterName, normalizeClassLabel, submissionClassName, unwrapData, type TeacherActivitiesResponse, type TeacherActivityItem, type TeacherCourse, type TeacherGradeReport, type TeacherSchedule, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { useTeacherCourses, useTeacherResource } from "./useTeacherApi";
+import { courseAllIds, courseClassNames, displayDate, formatSemesterName, submissionClassName, unwrapData, type TeacherActivitiesResponse, type TeacherActivityItem, type TeacherCourse, type TeacherGradeReport, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 type ExportComponentOption = {
   key: string;
@@ -247,47 +247,9 @@ export function ResultsExport() {
   </>;
 }
 
-const SCHEDULE_DAYS: Array<{ value: number; label: string }> = [
-  { value: 1, label: "Senin" },
-  { value: 2, label: "Selasa" },
-  { value: 3, label: "Rabu" },
-  { value: 4, label: "Kamis" },
-  { value: 5, label: "Jumat" },
-  { value: 6, label: "Sabtu" },
-];
-
 export function TeacherProfile({ user }: { user: AuthUser }) {
   const router = useRouter(); const [profile, setProfile] = useState(user); const [profileError, setProfileError] = useState("");
   const courses = useTeacherCourses(); const submissions = useTeacherResource<TeacherSubmission[]>("submissions");
-  const schedulesRes = useTeacherResource<TeacherSchedule[]>("schedules");
-  const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [editingSchedule, setEditingSchedule] = useState<TeacherSchedule | null>(null);
-  const [scheduleCourseKey, setScheduleCourseKey] = useState("");
-  const [scheduleDay, setScheduleDay] = useState("1");
-  const [scheduleStart, setScheduleStart] = useState("07:30");
-  const [scheduleEnd, setScheduleEnd] = useState("09:00");
-  const [scheduleRoom, setScheduleRoom] = useState("");
-  const [scheduleNotes, setScheduleNotes] = useState("");
-  const [scheduleFormError, setScheduleFormError] = useState("");
-  const [scheduleNotice, setScheduleNotice] = useState("");
-  const [exportingSchedule, setExportingSchedule] = useState(false);
-  useAutoDismiss(scheduleNotice, () => setScheduleNotice(""));
-  const createSchedule = useTeacherMutation("POST", "schedules", async () => {
-    setScheduleOpen(false);
-    setEditingSchedule(null);
-    setScheduleNotice("Jadwal mengajar berhasil ditambahkan.");
-    await schedulesRes.reload();
-  });
-  const updateSchedule = useTeacherMutation("PUT", "schedules/0", async () => {
-    setScheduleOpen(false);
-    setEditingSchedule(null);
-    setScheduleNotice("Jadwal mengajar berhasil diperbarui.");
-    await schedulesRes.reload();
-  });
-  const deleteSchedule = useTeacherMutation("DELETE", "schedules/0", async () => {
-    setScheduleNotice("Jadwal mengajar berhasil dihapus.");
-    await schedulesRes.reload();
-  });
   useEffect(() => {
     let active = true;
     void apiRequest<{ user: AuthUser }>("me").then(result => { if (active && result?.user) { setProfile(result.user); setProfileError(""); } }).catch(async cause => {
@@ -311,132 +273,12 @@ export function TeacherProfile({ user }: { user: AuthUser }) {
         return typeof cid === "number" && courseIdSet.has(cid);
       }).map(submissionClassName).filter(Boolean),
     ])];
-    return { id: course.id, subjectId: String(course.id), name: course.name, code: course.teaching_assignment?.subject?.code || "—", groups, students: course.students_count, sessions: null as number | null };
+    return { id: course.id, subjectId: String(course.id), name: course.name, code: course.teaching_assignment?.subject?.code || "—", groups, students: course.students_count };
   });
-  const scheduleCourseOptions = (courses.data || []).flatMap(course => {
-    if (Array.isArray(course.course_classes) && course.course_classes.length > 0) {
-      return course.course_classes.map(item => ({
-        key: `${item.course_id}:${item.class_room_id ?? ""}`,
-        courseId: item.course_id,
-        classRoomId: item.class_room_id ?? null,
-        label: `${course.name}${item.class_room_name ? ` — Kelas ${item.class_room_name}` : ""}`,
-      }));
-    }
-    return [{
-      key: `${course.id}:${course.class_room_id ?? course.class_room?.id ?? ""}`,
-      courseId: course.id,
-      classRoomId: course.class_room_id ?? course.class_room?.id ?? null,
-      label: `${course.name}${course.class_room?.name ? ` — Kelas ${course.class_room.name}` : ""}`,
-    }];
-  });
-  const openCreateSchedule = () => {
-    setEditingSchedule(null);
-    setScheduleCourseKey(scheduleCourseOptions[0]?.key || "");
-    setScheduleDay("1");
-    setScheduleStart("07:30");
-    setScheduleEnd("09:00");
-    setScheduleRoom("");
-    setScheduleNotes("");
-    setScheduleFormError("");
-    setScheduleOpen(true);
-  };
-  const openEditSchedule = (item: TeacherSchedule) => {
-    setEditingSchedule(item);
-    const matchedOption = scheduleCourseOptions.find(opt => opt.courseId === item.course_id && (!item.class_room_id || opt.classRoomId === item.class_room_id))
-      || scheduleCourseOptions.find(opt => opt.courseId === item.course_id)
-      || scheduleCourseOptions[0];
-    setScheduleCourseKey(matchedOption?.key || "");
-    setScheduleDay(String(item.day_of_week || 1));
-    setScheduleStart((item.start_time || "07:30").slice(0, 5));
-    setScheduleEnd((item.end_time || "09:00").slice(0, 5));
-    setScheduleRoom(item.room_name || "");
-    setScheduleNotes(item.notes || "");
-    setScheduleFormError("");
-    setScheduleOpen(true);
-  };
-  async function handleExportSchedules() {
-    setExportingSchedule(true);
-    setScheduleFormError("");
-    try {
-      await downloadTeacherSchedulesExport();
-      setScheduleNotice("Jadwal mengajar Excel berhasil diunduh.");
-    } catch (cause) {
-      setScheduleFormError(cause instanceof Error ? cause.message : "Jadwal mengajar belum dapat diunduh.");
-    } finally {
-      setExportingSchedule(false);
-    }
-  }
   const academicYearName = courses.academicYear?.name || (courses.data || [])[0]?.academic_year?.name || "—";
-  const loadError = profileError || courses.error || submissions.error || schedulesRes.error;
-  const schedules = schedulesRes.data || [];
+  const loadError = profileError || courses.error || submissions.error;
   return <><Heading title="Profil Guru & Pengaturan Akun" description="Informasi data pendidik, penugasan mengajar, dan keamanan akun." />{loadError && <Notice tone="error">{loadError}</Notice>}<Card><div className="tg-between"><div className="tg-row"><span className="tg-avatar tg-profile-avatar">{initials(profile.name)}</span><div><h2>{profile.name}</h2><div className="tg-inline"><Badge>NIP: {profile.teacher?.employee_no || profile.username}</Badge></div></div></div><Action href="/guru/aktivitas" secondary><Solar name="history" />Riwayat Aktivitas</Action></div></Card><Card title="Informasi Data Pribadi" description="Identitas akun pendidik yang terdaftar di sekolah" action={<Badge>Hanya Lihat</Badge>}><div className="tg-form-grid">{fields.map(([label, value]) => <div className="tg-field" key={label}><span className="tg-small">{label}</span><div className="tg-readonly">{value}</div></div>)}</div><div className="tg-divider"><Notice>Hubungi operator sekolah jika terdapat kesalahan pada identitas akun Anda.</Notice></div></Card><Card title="Penugasan & Beban Mengajar" description={`Alokasi mata pelajaran dan rombongan belajar ${formatSemesterName(courses.semester)} TA ${academicYearName}`} action={<Period academicYear={courses.academicYear} semester={courses.semester} />}><Table headers={["Mata Pelajaran", "Kode Mapel", "Rombongan Belajar", "Jumlah Siswa"]}>{assignmentRows.map(item => <tr key={item.id}><td><Link href={subjectUrl(item.subjectId)}><strong>{item.name}</strong></Link></td><td><Badge>{item.code}</Badge></td><td>{item.groups.join(", ") || "—"}</td><td>{item.students ?? "—"} Siswa</td></tr>)}</Table><div className="tg-divider"><Notice tone="success"><h3>Total Beban Mengajar</h3>{assignmentRows.length} Mata Pelajaran</Notice></div></Card>
-  <Card title="Jadwal Mengajar" description="Kelola jadwal tatap muka per mata pelajaran dan rombongan belajar" action={<div className="tg-inline"><Button type="button" tone="outline" disabled={exportingSchedule} onClick={() => void handleExportSchedules()}><Solar name="download-minimalistic" />{exportingSchedule ? "Mengunduh..." : "Unduh Jadwal Excel"}</Button><Button type="button" disabled={!scheduleCourseOptions.length} onClick={openCreateSchedule}>+ Tambah Jadwal</Button></div>}>
-    {(scheduleNotice || scheduleFormError || createSchedule.error || updateSchedule.error || deleteSchedule.error) && (
-      <Notice tone={scheduleFormError || createSchedule.error || updateSchedule.error || deleteSchedule.error ? "error" : "success"}>
-        {scheduleFormError || fieldErrorMessage(createSchedule.fieldErrors) || createSchedule.error || fieldErrorMessage(updateSchedule.fieldErrors) || updateSchedule.error || deleteSchedule.error || scheduleNotice}
-      </Notice>
-    )}
-    <Table headers={["Hari", "Jam", "Mata Pelajaran", "Rombel", "Ruangan", "Aksi"]} label="Jadwal mengajar guru">
-      {schedules.map(item => (
-        <tr key={item.id}>
-          <td><Badge>{item.day_name || SCHEDULE_DAYS.find(d => d.value === item.day_of_week)?.label || `Hari ${item.day_of_week}`}</Badge></td>
-          <td><strong>{item.start_time?.slice(0, 5)} – {item.end_time?.slice(0, 5)}</strong></td>
-          <td><strong>{item.subject_name || item.course_name || "—"}</strong>{item.notes && <small style={{ display: "block" }}>{item.notes}</small>}</td>
-          <td>{item.class_room_name || "—"}</td>
-          <td>{item.room_name || "—"}</td>
-          <td><div className="tg-inline"><Button type="button" tone="ghost" onClick={() => openEditSchedule(item)}>Edit</Button><Button type="button" tone="ghost" disabled={deleteSchedule.loading} onClick={() => void deleteSchedule.run(undefined, `schedules/${item.id}`)}>Hapus</Button></div></td>
-        </tr>
-      ))}
-    </Table>
-    {!schedules.length && <Empty text={schedulesRes.loading ? "Memuat jadwal mengajar..." : "Belum ada jadwal mengajar tercatat."} />}
-  </Card>
   <Card title="Keamanan Akun" description="Pengelolaan kredensial akun guru"><Notice><h3>Jaga Kerahasiaan Kata Sandi</h3>Gunakan kata sandi yang kuat. Hubungi operator sekolah jika membutuhkan pemulihan akun.</Notice><div className="tg-divider"><Action href="/password-update" secondary>Ubah Kata Sandi</Action></div></Card>
-  {scheduleOpen && (
-    <Dialog title={editingSchedule ? "Edit Jadwal Mengajar" : "Tambah Jadwal Mengajar"} onClose={() => { setScheduleOpen(false); setEditingSchedule(null); }}>
-      <form className="tg-stack tg-divider" onSubmit={event => {
-        event.preventDefault();
-        setScheduleFormError("");
-        const selectedOption = scheduleCourseOptions.find(opt => opt.key === scheduleCourseKey);
-        if (!selectedOption) { setScheduleFormError("Pilih mata pelajaran dan rombel terlebih dahulu."); return; }
-        const start = scheduleStart.slice(0, 5);
-        const end = scheduleEnd.slice(0, 5);
-        if (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) { setScheduleFormError("Format jam harus HH:MM."); return; }
-        if (end <= start) { setScheduleFormError("Jam selesai harus setelah jam mulai."); return; }
-        const payload = {
-          course_id: selectedOption.courseId,
-          ...(selectedOption.classRoomId ? { class_room_id: selectedOption.classRoomId } : {}),
-          day_of_week: Number(scheduleDay),
-          start_time: start,
-          end_time: end,
-          room_name: scheduleRoom.trim() || null,
-          notes: scheduleNotes.trim() || null,
-        };
-        if (editingSchedule) {
-          void updateSchedule.run(payload, `schedules/${editingSchedule.id}`);
-        } else {
-          void createSchedule.run(payload, "schedules");
-        }
-      }}>
-        <label className="tg-field"><span>Mata Pelajaran &amp; Rombel *</span><select required value={scheduleCourseKey} onChange={event => setScheduleCourseKey(event.target.value)}>{scheduleCourseOptions.map(opt => <option key={opt.key} value={opt.key}>{opt.label}</option>)}</select></label>
-        <div className="tg-form-grid">
-          <label className="tg-field"><span>Hari *</span><select value={scheduleDay} onChange={event => setScheduleDay(event.target.value)}>{SCHEDULE_DAYS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}</select></label>
-          <label className="tg-field"><span>Ruangan (Opsional)</span><input value={scheduleRoom} onChange={event => setScheduleRoom(event.target.value)} placeholder="Contoh: R. 7A / Lab TIK" /></label>
-        </div>
-        <div className="tg-form-grid">
-          <label className="tg-field"><span>Jam Mulai *</span><input required type="time" value={scheduleStart} onChange={event => setScheduleStart(event.target.value)} /></label>
-          <label className="tg-field"><span>Jam Selesai *</span><input required type="time" value={scheduleEnd} onChange={event => setScheduleEnd(event.target.value)} /></label>
-        </div>
-        <label className="tg-field"><span>Catatan (Opsional)</span><input value={scheduleNotes} onChange={event => setScheduleNotes(event.target.value)} placeholder="Contoh: Praktikum laboratorium" /></label>
-        {(scheduleFormError || createSchedule.error || updateSchedule.error || Object.keys(createSchedule.fieldErrors).length > 0 || Object.keys(updateSchedule.fieldErrors).length > 0) && (
-          <Notice tone="error">{scheduleFormError || fieldErrorMessage(createSchedule.fieldErrors) || createSchedule.error || fieldErrorMessage(updateSchedule.fieldErrors) || updateSchedule.error}</Notice>
-        )}
-        <div className="tg-actions">
-          <Button type="button" tone="outline" onClick={() => { setScheduleOpen(false); setEditingSchedule(null); }}>Batal</Button>
-          <Button type="submit" disabled={createSchedule.loading || updateSchedule.loading}>{createSchedule.loading || updateSchedule.loading ? "Menyimpan..." : "Simpan Jadwal"}</Button>
-        </div>
-      </form>
-    </Dialog>
-  )}
   </>;
 }
 

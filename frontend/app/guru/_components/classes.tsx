@@ -2,22 +2,17 @@
 import { useState } from "react";
 import { Action, Badge, Button, Card, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
 import { exportCsv, mean, subjectClassUrl, subjectUrl, type Subject } from "./data";
-import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourse, useTeacherCourses, useTeacherCoursesProgress, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import {
   courseForSubject,
   displayDate,
-  downloadTeacherGradeLedgerExport,
   fieldErrorMessage,
   formatSemesterName,
   submissionClassName,
-  type TeacherClassAgenda,
   type TeacherClassSummary,
   type TeacherCourse,
   type TeacherCourseDiagnostics,
-  type TeacherGradeLedger,
-  type TeacherGradeLedgerComponent,
   type TeacherGradeReport,
   type TeacherSubmission,
 } from "./teacher-api";
@@ -105,16 +100,6 @@ function computeScopedRecap(
   };
 }
 
-function normalizeLedgerComponent(component: TeacherGradeLedgerComponent | string, index: number): TeacherGradeLedgerComponent {
-  if (typeof component === "string") {
-    return { key: component, label: component };
-  }
-  return {
-    key: component.key || `comp_${index + 1}`,
-    label: component.label || component.key || `Komponen ${index + 1}`,
-  };
-}
-
 export function ClassTabs({ subjectId, group, tab = "" }: { subjectId: string; group: string; tab?: string }) {
   const base = subjectClassUrl(subjectId, group);
   return <Tabs active={base + tab} items={[
@@ -168,18 +153,7 @@ export function StudentDetail({
 
 export function ClassDetail({ subject, group }: { subject: Subject; group: string; teacher?: string }) {
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
   const [selected, setSelected] = useState("");
-  const [agendaOpen, setAgendaOpen] = useState(false);
-  const [editingAgendaId, setEditingAgendaId] = useState<number | null>(null);
-  const [agendaTitle, setAgendaTitle] = useState("");
-  const [agendaDate, setAgendaDate] = useState("");
-  const [agendaEndDate, setAgendaEndDate] = useState("");
-  const [agendaType, setAgendaType] = useState<"learning" | "exam" | "assignment" | "event">("learning");
-  const [agendaRoom, setAgendaRoom] = useState("");
-  const [agendaDesc, setAgendaDesc] = useState("");
-  const [agendaMessage, setAgendaMessage] = useState("");
-  useAutoDismiss(agendaMessage, () => setAgendaMessage(""));
 
   const courseState = useTeacherCourse(subject);
   const classesRes = useTeacherResource<TeacherClassSummary[]>("classes");
@@ -195,35 +169,6 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
 
   const classInfo = (classesRes.data || []).find(item => normalizeClassName(item.name) === group);
   const matchedCourseClass = apiCourse?.course_classes?.find(item => normalizeClassName(item.class_room_name) === group);
-  const classRoomId = matchedCourseClass?.class_room_id
-    ?? (normalizeClassName(apiCourse?.class_room?.name) === group ? apiCourse?.class_room?.id : undefined)
-    ?? classInfo?.id;
-  const agendasRes = useTeacherResource<TeacherClassAgenda[]>(`classes/${classRoomId ?? 0}/agendas?status=all`, Boolean(classRoomId));
-  const resetAgendaForm = () => {
-    setAgendaOpen(false);
-    setEditingAgendaId(null);
-    setAgendaTitle("");
-    setAgendaDate("");
-    setAgendaEndDate("");
-    setAgendaType("learning");
-    setAgendaRoom("");
-    setAgendaDesc("");
-  };
-  const createAgenda = useTeacherMutation("POST", `classes/${classRoomId ?? 0}/agendas`, async () => {
-    resetAgendaForm();
-    setAgendaMessage("Agenda belajar berhasil ditambahkan.");
-    await agendasRes.reload();
-  });
-  const updateAgenda = useTeacherMutation("PUT", "agendas/0", async () => {
-    resetAgendaForm();
-    setAgendaMessage("Agenda belajar berhasil diperbarui.");
-    await agendasRes.reload();
-  });
-  const deleteAgenda = useTeacherMutation("DELETE", "agendas/0", async () => {
-    setAgendaMessage("Agenda belajar berhasil dihapus.");
-    await agendasRes.reload();
-  });
-
   const records = targetCourseId
     ? (resource.data || []).filter(item => submissionClassName(item) === group && submissionCourseId(item) === targetCourseId)
     : [];
@@ -256,22 +201,16 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
     const prog = progressByStudent.get(key);
     const scoredItems = items.filter(item => !item.is_draft_grade && typeof item.score === "number");
     const scored = scoredItems.map(item => item.score as number);
-    const kktpItems = scoredItems.filter(item => typeof item.assessment?.passing_score === "number");
-    let rowStatus = "—";
-    if (kktpItems.length > 0) {
-      const bestByAssessment = new Map<number, { score: number; passing: number }>();
-      kktpItems.forEach(item => {
-        const aid = item.assessment?.id ?? item.id;
-        const currentScore = item.score as number;
-        const passing = item.assessment!.passing_score as number;
-        const prev = bestByAssessment.get(aid);
-        if (!prev || currentScore > prev.score) {
-          bestByAssessment.set(aid, { score: currentScore, passing });
-        }
-      });
-      const allPassed = [...bestByAssessment.values()].every(entry => entry.score >= entry.passing);
-      rowStatus = allPassed ? "Tuntas" : "Remedial";
-    }
+    const submitted = items.filter(item => item.status === "submitted" || item.status === "auto_submitted" || item.status === "graded");
+    const rowStatus = items.some(item => item.status === "in_progress")
+      ? "Sedang mengerjakan"
+      : submitted.some(item => item.is_draft_grade || typeof item.score !== "number")
+        ? "Menunggu penilaian"
+        : prog?.taskPercent === 100
+          ? "Semua tugas dikumpulkan"
+          : submitted.length || (prog?.taskPercent ?? 0) > 0
+            ? "Sebagian tugas dikumpulkan"
+            : "Belum mengumpulkan";
     return {
       id: prog?.nisn || items[0]?.student?.nisn || key,
       name: prog?.name || items[0]?.student?.user?.name || "—",
@@ -282,7 +221,7 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
       taskPercent: prog?.taskPercent ?? null,
     };
   });
-  const rows = allRows.filter(student => `${student.name} ${student.id}`.toLowerCase().includes(search.toLowerCase()) && (!status || student.status === status));
+  const rows = allRows.filter(student => `${student.name} ${student.id}`.toLowerCase().includes(search.toLowerCase()));
   const progressCourse = progressState.data[0];
   const subjectName = resolveScopedSubjectName(apiCourse, classInfo, targetCourseId, subject, progressCourse?.course_name);
   const recap = computeScopedRecap(gradeReport.data, targetCourseId, group);
@@ -290,10 +229,8 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
     ? Math.round(mean(allRows.filter(r => r.materialPercent !== null).map(r => r.materialPercent as number)))
     : null;
   const selectedRow = allRows.find(row => row.id === selected);
-  const error = courseState.error || classesRes.error || resource.error || courses.error || progressState.error || gradeReport.error || agendasRes.error;
+  const error = courseState.error || classesRes.error || resource.error || courses.error || progressState.error || gradeReport.error;
   const academicYearName = courses.academicYear?.name || apiCourse?.academic_year?.name || "—";
-  const agendas = (agendasRes.data || []).filter(agenda => !agenda.course_id || !targetCourseId || agenda.course_id === targetCourseId);
-  const roomName = matchedCourseClass?.room_name || classInfo?.room_name;
   const homeroomName = matchedCourseClass?.homeroom_teacher?.name || classInfo?.homeroom_teacher?.name;
   const studentsCount = matchedCourseClass?.students_count ?? classInfo?.students_count ?? (allRows.length || undefined);
 
@@ -306,27 +243,21 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
     <Card>
       <div className="tg-grid-3">
         {[
-          ["Nama Kelas", `${group}${roomName ? ` (${roomName})` : ""}`],
+          ["Nama Kelas", group],
           ["Mata Pelajaran", subjectName],
           ["Jumlah Siswa", studentsCount ? `${studentsCount} Siswa` : "—"],
         ].map(([label, value]) => <div key={label}><span className="tg-label">{label}</span><h3>{value}</h3></div>)}
       </div>
     </Card>
     <ClassTabs subjectId={activeSubjectId} group={group} />
-    {(agendaMessage || createAgenda.error || updateAgenda.error || deleteAgenda.error) && <Notice tone={createAgenda.error || updateAgenda.error || deleteAgenda.error ? "error" : "success"}>{fieldErrorMessage(createAgenda.fieldErrors) || createAgenda.error || fieldErrorMessage(updateAgenda.fieldErrors) || updateAgenda.error || deleteAgenda.error || agendaMessage}</Notice>}
     <div className="tg-columns">
       <Card
         title={`Daftar Siswa Kelas ${group}${subjectName !== "—" ? ` — ${subjectName}` : ""}`}
-        description="Kelola capaian belajar dan data asesmen individual"
+        description="Data pengumpulan tugas siswa di kelas ini"
         action={<Button tone="outline" onClick={() => exportCsv(`siswa-${group}-${subjectName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, [["No", "NISN", "Nama Siswa", "Rata Tugas", "Status"], ...rows.map((row, index) => [index + 1, row.id, row.name, row.averageTask, row.status])])}>Ekspor Kelas</Button>}
       >
         <div className="tg-toolbar">
           <Search value={search} onChange={setSearch} />
-          <select aria-label="Ketuntasan siswa" value={status} onChange={event => setStatus(event.target.value)}>
-            <option value="">Ketercapaian: Semua</option>
-            <option>Tuntas</option>
-            <option>Remedial</option>
-          </select>
         </div>
         <div className="tg-divider">
           <Table headers={["No", "NISN", "Nama Siswa", "Rata Tugas", "Status", "Aksi"]}>
@@ -335,11 +266,11 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
               <td>{student.id}</td>
               <td><strong>{student.name}</strong></td>
               <td className="tg-score">{student.averageTask}</td>
-              <td><Badge tone={student.status === "Tuntas" ? "success" : student.status === "Remedial" ? "warning" : undefined}>{student.status}</Badge></td>
+              <td>{student.status}</td>
               <td><Button tone="ghost" onClick={() => setSelected(student.id)}>Detail</Button></td>
             </tr>)}
           </Table>
-          {!rows.length && <Empty text={error || (courseState.loading || resource.loading || courses.loading || progressState.loading ? "Memuat daftar siswa..." : undefined)} isError={Boolean(error)} reset={error ? () => { void courseState.reload(); void classesRes.reload(); void resource.reload(); void courses.reload(); void progressState.reload(); void gradeReport.reload(); void agendasRes.reload(); } : undefined} />}
+          {!rows.length && <Empty text={error || (courseState.loading || resource.loading || courses.loading || progressState.loading ? "Memuat daftar siswa..." : undefined)} isError={Boolean(error)} reset={error ? () => { void courseState.reload(); void classesRes.reload(); void resource.reload(); void courses.reload(); void progressState.reload(); void gradeReport.reload(); } : undefined} />}
         </div>
         <p className="tg-small tg-divider">Menampilkan {rows.length} siswa</p>
       </Card>
@@ -347,290 +278,78 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
         <Card title="Rangkuman Semester" description={`Progres pembelajaran Kelas ${group}${subjectName !== "—" ? ` · ${subjectName}` : ""}`}>
           <div className="tg-stack">
             <Progress value={avgMaterialProgress} label="Progres pembelajaran" emptyLabel="—" />
-            <div className="tg-grid-2">
+            <div>
               <div className="tg-subcard tg-soft"><small>Rata-rata Nilai</small><h2>{recap?.average_score !== undefined && recap?.average_score !== null ? recap.average_score.toFixed(1) : "—"}</h2></div>
-              <div className="tg-subcard tg-soft"><small>Siswa Tuntas</small><h2>{recap ? `${recap.passed_count}` : "—"}</h2></div>
             </div>
-          </div>
-        </Card>
-        <Card title="Agenda Berikutnya">
-          <div className="tg-stack">
-            {agendas.map((agenda, index) => (
-              <div className={`tg-subcard ${index === 0 ? "tg-warning" : "tg-soft"}`} key={agenda.id}>
-                <div className="tg-between">
-                  <h3>{agenda.title}</h3>
-                  <div className="tg-inline">
-                    <Button tone="ghost" onClick={() => {
-                      const toLocal = (val?: string | null) => {
-                        if (!val) return "";
-                        const d = new Date(val);
-                        return Number.isNaN(d.getTime()) ? "" : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-                      };
-                      setEditingAgendaId(agenda.id);
-                      setAgendaTitle(agenda.title);
-                      setAgendaDate(toLocal(agenda.scheduled_at));
-                      setAgendaEndDate(toLocal(agenda.end_at));
-                      setAgendaType((agenda.agenda_type as "learning" | "exam" | "assignment" | "event") || "learning");
-                      setAgendaRoom(agenda.room_name || "");
-                      setAgendaDesc(agenda.description || "");
-                      setAgendaOpen(true);
-                    }}>Edit</Button>
-                    <Button tone="ghost" disabled={deleteAgenda.loading} onClick={() => void deleteAgenda.run(undefined, `agendas/${agenda.id}`)}>Hapus</Button>
-                  </div>
-                </div>
-                <p className="tg-small">{displayDate(agenda.scheduled_at)}{agenda.end_at ? ` – ${displayDate(agenda.end_at)}` : ""}{agenda.room_name ? ` · ${agenda.room_name}` : ""}</p>
-                {agenda.description && <p className="tg-small">{agenda.description}</p>}
-                {agenda.agenda_type && <Badge tone={agenda.agenda_type === "exam" ? "warning" : "info"}>{agenda.agenda_type}</Badge>}
-              </div>
-            ))}
-            {!agendas.length && <p className="tg-small">{agendasRes.loading ? "Memuat agenda..." : "Belum ada agenda belajar terjadwal."}</p>}
-            <Button tone="outline" disabled={!classRoomId} onClick={() => { resetAgendaForm(); setAgendaOpen(true); }}>+ Tambah Agenda Belajar</Button>
           </div>
         </Card>
       </aside>
     </div>
     {selected && <StudentDetail id={selected} close={() => setSelected("")} group={group} courseId={targetCourseId} baseUrl={baseUrl} subjectName={subjectName} studentName={selectedRow?.name} materialProgress={selectedRow?.materialPercent ?? null} taskProgress={selectedRow?.taskPercent ?? null} />}
-    {agendaOpen && classRoomId && <Dialog title={editingAgendaId ? "Edit Agenda Belajar" : "Tambah Agenda Belajar"} onClose={resetAgendaForm}>
-      <form className="tg-stack tg-divider" onSubmit={event => {
-        event.preventDefault();
-        if (!agendaTitle.trim() || !agendaDate) return;
-        const payload = {
-          title: agendaTitle.trim(),
-          scheduled_at: new Date(agendaDate).toISOString(),
-          ...(agendaEndDate ? { end_at: new Date(agendaEndDate).toISOString() } : { end_at: null }),
-          ...(targetCourseId ? { course_id: targetCourseId } : {}),
-          agenda_type: agendaType,
-          room_name: agendaRoom.trim() || null,
-          description: agendaDesc.trim() || null,
-        };
-        if (editingAgendaId) {
-          void updateAgenda.run(payload, `agendas/${editingAgendaId}`);
-        } else {
-          void createAgenda.run(payload, `classes/${classRoomId}/agendas`);
-        }
-      }}>
-        <label className="tg-field"><span>Judul Agenda *</span><input required maxLength={120} value={agendaTitle} onChange={event => setAgendaTitle(event.target.value)} placeholder="Contoh: Praktikum Jaringan LAN" /></label>
-        <div className="tg-form-grid">
-          <label className="tg-field"><span>Waktu Mulai *</span><input required type="datetime-local" value={agendaDate} onChange={event => setAgendaDate(event.target.value)} /></label>
-          <label className="tg-field"><span>Waktu Selesai (Opsional)</span><input type="datetime-local" value={agendaEndDate} onChange={event => setAgendaEndDate(event.target.value)} /></label>
-        </div>
-        <div className="tg-form-grid">
-          <label className="tg-field"><span>Jenis Agenda</span><select value={agendaType} onChange={event => setAgendaType(event.target.value as "learning" | "exam" | "assignment" | "event")}><option value="learning">Pembelajaran</option><option value="assignment">Tugas</option><option value="exam">Ujian</option><option value="event">Kegiatan</option></select></label>
-          <label className="tg-field"><span>Ruangan (Opsional)</span><input value={agendaRoom} onChange={event => setAgendaRoom(event.target.value)} placeholder="Contoh: Lab Komputer 1" /></label>
-        </div>
-        <label className="tg-field"><span>Catatan (Opsional)</span><textarea rows={2} value={agendaDesc} onChange={event => setAgendaDesc(event.target.value)} /></label>
-        {(createAgenda.error || updateAgenda.error || Object.keys(createAgenda.fieldErrors).length > 0 || Object.keys(updateAgenda.fieldErrors).length > 0) && (
-          <Notice tone="error">{fieldErrorMessage(createAgenda.fieldErrors) || createAgenda.error || fieldErrorMessage(updateAgenda.fieldErrors) || updateAgenda.error}</Notice>
-        )}
-        <div className="tg-actions"><Button type="button" tone="outline" onClick={resetAgendaForm}>Batal</Button><Button type="submit" disabled={createAgenda.loading || updateAgenda.loading}>{createAgenda.loading || updateAgenda.loading ? "Menyimpan..." : editingAgendaId ? "Simpan Perubahan" : "Simpan Agenda"}</Button></div>
-      </form>
-    </Dialog>}
   </>;
 }
 
 export function Gradebook({ subject, group }: { subject: Subject; group: string }) {
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [editingStudentId, setEditingStudentId] = useState<number | null>(null);
-  const [draftScores, setDraftScores] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
-  const [exporting, setExporting] = useState(false);
-  const [exportMessage, setExportMessage] = useState("");
-  const [exportError, setExportError] = useState("");
-  useAutoDismiss(exportMessage, () => setExportMessage(""));
-
   const courseState = useTeacherCourse(subject);
   const classesRes = useTeacherResource<TeacherClassSummary[]>("classes");
   const courses = useTeacherCourses();
   const apiCourse = courseState.course;
   const targetCourseId = resolveScopedCourseId(apiCourse, courses.data || [], subject, group);
-  const gradeReport = useTeacherResource<TeacherGradeReport>(targetCourseId ? `grades/report?course_id=${targetCourseId}` : "grades/report", Boolean(targetCourseId));
+  const submissions = useTeacherResource<TeacherSubmission[]>(targetCourseId ? `submissions?course_ids[]=${targetCourseId}` : "submissions", Boolean(targetCourseId));
+  const progressState = useTeacherCoursesProgress(targetCourseId ? [targetCourseId] : []);
   const activeSubjectId = String(targetCourseId ?? subject.id);
-  const ledgerRes = useTeacherResource<TeacherGradeLedger>(`courses/${targetCourseId ?? 0}/grade-ledger`, Boolean(targetCourseId));
-  const saveLedger = useTeacherMutation("PUT", `courses/${targetCourseId ?? 0}/grade-ledger`, async () => {
-    setEditingStudentId(null);
-    setDraftScores({});
-    setExportMessage("Nilai buku nilai (ledger) berhasil disimpan ke server.");
-    await Promise.all([ledgerRes.reload(), gradeReport.reload()]);
-  });
-
   const classInfo = (classesRes.data || []).find(item => normalizeClassName(item.name) === group);
-  const subjectName = resolveScopedSubjectName(apiCourse, classInfo, targetCourseId, subject, ledgerRes.data?.course_name || undefined);
-  const recap = computeScopedRecap(gradeReport.data, targetCourseId, group);
-  const ledgerKktp = typeof ledgerRes.data?.kktp === "number" ? ledgerRes.data.kktp : 75;
-  const rawComponents = ledgerRes.data?.components?.length
-    ? ledgerRes.data.components
-    : [
-      { key: "tp_01", label: "TP 01" },
-      { key: "tp_02", label: "TP 02" },
-      { key: "tp_03", label: "TP 03" },
-      { key: "quiz_cbt_1", label: "Kuis CBT 1" },
-      { key: "sts", label: "STS" },
-    ];
-  const components = rawComponents.map(normalizeLedgerComponent);
-
-  const ledgerStudents = (ledgerRes.data?.students || []).filter(student => {
-    const className = normalizeClassName(student.class_room_name);
-    return !className || className === group;
+  const subjectName = resolveScopedSubjectName(apiCourse, classInfo, targetCourseId, subject, progressState.data[0]?.course_name);
+  const records = (submissions.data || []).filter(item => submissionClassName(item) === group && submissionCourseId(item) === targetCourseId);
+  const assignments = new Map<number, { id: number; title: string }>();
+  (apiCourse?.sections || []).flatMap(section => section.assessments || []).forEach(assessment => {
+    const audience = assessment.target_classes || assessment.audience_class_room_names;
+    if (!audience?.length || audience.some(name => normalizeClassName(name) === group)) {
+      assignments.set(assessment.id, { id: assessment.id, title: assessment.title });
+    }
   });
-
-  const allRows = ledgerStudents.map(student => {
-    const avg = typeof student.average_score === "number" ? student.average_score : null;
-    const rowStatus = avg === null ? "—" : avg >= ledgerKktp ? "Tuntas" : "Remedial";
-    return {
-      studentId: student.student_id,
-      attendanceNumber: student.attendance_number ?? "—",
-      nisn: student.nisn || String(student.student_id),
-      name: student.name || "—",
-      gender: student.gender || "—",
-      components: student.components || {},
-      average: avg === null ? "—" : avg.toFixed(1),
-      predicate: student.predicate || "—",
-      status: rowStatus,
-    };
-  }).filter(row => `${row.name} ${row.nisn}`.toLowerCase().includes(search.toLowerCase()) && (!status || row.status === status));
-
-  const numericAverages = ledgerStudents.map(s => s.average_score).filter((v): v is number => typeof v === "number");
-  const average = recap?.average_score !== undefined && recap?.average_score !== null
-    ? recap.average_score.toFixed(1)
-    : numericAverages.length ? mean(numericAverages).toFixed(1) : "—";
-  const ledgerPassed = numericAverages.filter(v => v >= ledgerKktp).length;
-  const ledgerFailed = numericAverages.length - ledgerPassed;
-  const kktpPassRate = recap?.pass_rate_percent !== undefined && recap?.pass_rate_percent !== null
-    ? `${recap.pass_rate_percent}%`
-    : numericAverages.length ? `${Math.round((ledgerPassed / numericAverages.length) * 1000) / 10}%` : "—";
-  const kktpNote = recap && recap.graded_count > 0
-    ? `${recap.passed_count} tuntas dari ${recap.graded_count} dinilai`
-    : numericAverages.length ? `${ledgerPassed} tuntas dari ${numericAverages.length} siswa` : "—";
-  const failedCount = recap && recap.graded_count > 0
-    ? `${recap.failed_count} Siswa`
-    : numericAverages.length ? `${ledgerFailed} Siswa` : "—";
-
-  const editingRow = allRows.find(row => row.studentId === editingStudentId);
-
-  async function handleExportExcel() {
-    if (!targetCourseId) {
-      setExportError("Mata pelajaran belum tersedia untuk diunduh.");
-      return;
-    }
-    setExporting(true);
-    setExportMessage("");
-    setExportError("");
-    try {
-      const slug = subjectName !== "—" ? `${subjectName.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_` : "";
-      await downloadTeacherGradeLedgerExport(targetCourseId, `buku_nilai_${slug}${group}.xlsx`);
-      setExportMessage("Berkas Excel buku nilai berhasil diunduh dari server.");
-    } catch (cause) {
-      setExportError(cause instanceof Error ? cause.message : "Buku nilai Excel belum dapat diunduh. Silakan coba lagi.");
-    } finally {
-      setExporting(false);
-    }
-  }
+  records.forEach(item => {
+    if (item.assessment?.id) assignments.set(item.assessment.id, { id: item.assessment.id, title: item.assessment.title });
+  });
+  const assignmentColumns = [...assignments.values()];
+  const studentMap = new Map<string, { id: string; name: string; scores: Map<number, number | null> }>();
+  progressState.data.forEach(course => course.students.filter(student => !student.class_room || normalizeClassName(student.class_room) === group).forEach(student => {
+    const id = student.nisn || String(student.student_id);
+    studentMap.set(id, { id, name: student.name || "—", scores: new Map() });
+  }));
+  records.forEach(item => {
+    const id = item.student?.nisn || String(item.student?.id ?? item.id);
+    const row = studentMap.get(id) || { id, name: item.student?.user?.name || "—", scores: new Map<number, number | null>() };
+    if (item.assessment?.id) row.scores.set(item.assessment.id, !item.is_draft_grade && typeof item.score === "number" ? item.score : null);
+    studentMap.set(id, row);
+  });
+  const rows = [...studentMap.values()].filter(row => `${row.name} ${row.id}`.toLowerCase().includes(search.toLowerCase()));
+  const loadError = courseState.error || classesRes.error || courses.error || submissions.error || progressState.error;
 
   return <>
     <Heading
       title="Buku Nilai Siswa"
-      description={`Kelas ${group}${subjectName !== "—" ? ` · ${subjectName}` : ""} — Pengelolaan asesmen formatif, sumatif, dan kalkulasi nilai rapor.`}
-      action={<Button tone="outline" disabled={exporting || !allRows.length} onClick={() => void handleExportExcel()}><Solar name="download-minimalistic" />{exporting ? "Mengunduh..." : "Unduh Excel (.xlsx)"}</Button>}
+      description={`Kelas ${group}${subjectName !== "—" ? ` · ${subjectName}` : ""} — Nilai tugas dan asesmen di kelas.`}
     />
-    <Stats items={[
-      { label: `Rata-rata Kelas ${group}`, value: average, note: recap && recap.total_submissions > 0 ? `${recap.graded_count} nilai dari ${recap.total_submissions} pengumpulan` : numericAverages.length ? `${numericAverages.length} siswa ternilai` : "—" },
-      { label: "Ketuntasan KKTP", value: kktpPassRate, note: kktpNote, icon: "check-circle" },
-      { label: "Perlu Perhatian", value: failedCount, note: recap ? `${recap.pending_grading_count} menunggu koreksi` : "—", warning: true },
-    ]} />
-    {(exportError || saveLedger.error || classesRes.error) && <Notice tone="error">{exportError || fieldErrorMessage(saveLedger.fieldErrors) || saveLedger.error || classesRes.error}</Notice>}
-    {exportMessage && !exportError && <Notice tone="success">{exportMessage}</Notice>}
     <ClassTabs subjectId={activeSubjectId} group={group} tab="/nilai" />
-    <Card>
-      <div className="tg-toolbar">
-        <select aria-label="Status ketuntasan" value={status} onChange={event => setStatus(event.target.value)}>
-          <option value="">Semua Status</option>
-          <option>Tuntas</option>
-          <option>Remedial</option>
-        </select>
-        <Search value={search} onChange={setSearch} />
-        <Button tone="ghost" onClick={() => { setStatus(""); setSearch(""); }}>Reset Filter</Button>
-      </div>
-    </Card>
-    <Card title={`Ledger Nilai Kumulatif${subjectName !== "—" ? ` — ${subjectName} (${group})` : ""}`} description="Rekap nilai dan ketercapaian tujuan pembelajaran">
-      <Table headers={["Absen", "NISN", "Nama Siswa", ...components.map(c => c.label), "Nilai Rapor", "Predikat", "Status", "Aksi"]}>
-        {allRows.map(row => (
-          <tr key={row.studentId}>
-            <td>{row.attendanceNumber}</td>
-            <td>{row.nisn}</td>
-            <td><strong>{row.name}</strong><small>{row.gender}</small></td>
-            {components.map(comp => <td key={comp.key}>{typeof row.components[comp.key] === "number" ? row.components[comp.key] : "—"}</td>)}
-            <td className="tg-score">{row.average}</td>
-            <td><Badge>{row.predicate}</Badge></td>
-            <td><Badge tone={row.status === "Tuntas" ? "success" : row.status === "Remedial" ? "warning" : undefined}>{row.status}</Badge></td>
-            <td><Button tone="ghost" onClick={() => {
-              const nextDraft: Record<string, string> = {};
-              components.forEach(comp => {
-                const val = row.components[comp.key];
-                nextDraft[comp.key] = typeof val === "number" ? String(val) : "";
-              });
-              setEditingStudentId(row.studentId);
-              setDraftScores(nextDraft);
-              setError("");
-            }}>Edit Nilai</Button></td>
-          </tr>
-        ))}
+    <Card title={`Nilai Tugas Kelas ${group}${subjectName !== "—" ? ` — ${subjectName}` : ""}`}>
+      <div className="tg-toolbar"><Search value={search} onChange={setSearch} /></div>
+      <Table headers={["NISN", "Nama Siswa", ...assignmentColumns.map(item => item.title)]}>
+        {rows.map(row => <tr key={row.id}>
+          <td>{row.id}</td>
+          <td><strong>{row.name}</strong></td>
+          {assignmentColumns.map(assignment => <td key={assignment.id} className="tg-score">{row.scores.get(assignment.id) ?? "—"}</td>)}
+        </tr>)}
       </Table>
-      {!allRows.length && <Empty text={courseState.error || courses.error || ledgerRes.error || gradeReport.error || (courseState.loading || courses.loading || ledgerRes.loading || gradeReport.loading ? "Memuat buku nilai..." : undefined)} isError={Boolean(courseState.error || courses.error || ledgerRes.error || gradeReport.error)} reset={() => { setStatus(""); setSearch(""); void courseState.reload(); void courses.reload(); void ledgerRes.reload(); void gradeReport.reload(); }} />}
-      <p className="tg-small tg-divider">Menampilkan {allRows.length} siswa</p>
+      {!rows.length && <Empty text={loadError || (courseState.loading || courses.loading || submissions.loading || progressState.loading ? "Memuat buku nilai..." : "Belum ada nilai tugas untuk kelas ini.")} isError={Boolean(loadError)} reset={() => { setSearch(""); void courseState.reload(); void classesRes.reload(); void courses.reload(); void submissions.reload(); void progressState.reload(); }} />}
+      <p className="tg-small tg-divider">Menampilkan {rows.length} siswa</p>
     </Card>
-    {editingRow && targetCourseId && <Dialog title={`Edit Nilai — ${editingRow.name}`} onClose={() => { setEditingStudentId(null); setError(""); }}>
-      <form className="tg-stack tg-divider" onSubmit={event => {
-        event.preventDefault();
-        const entries = components
-          .filter(comp => draftScores[comp.key] !== "" && draftScores[comp.key] !== undefined)
-          .map(comp => ({
-            student_id: editingRow.studentId,
-            component_key: comp.key,
-            component_label: comp.label,
-            score: Number(draftScores[comp.key]),
-          }));
-        if (!entries.length) {
-          setError("Isi minimal satu komponen nilai sebelum menyimpan.");
-          return;
-        }
-        if (entries.some(entry => Number.isNaN(entry.score) || entry.score < 0 || entry.score > 100)) {
-          setError("Setiap nilai harus berada di antara 0 sampai 100.");
-          return;
-        }
-        void saveLedger.run({ entries }, `courses/${targetCourseId}/grade-ledger`);
-      }}>
-        <div className="tg-form-grid">
-          {components.map(comp => (
-            <label className="tg-field" key={comp.key}>
-              <span>{comp.label}</span>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                step="any"
-                value={draftScores[comp.key] ?? ""}
-                onChange={event => setDraftScores(current => ({ ...current, [comp.key]: event.target.value }))}
-              />
-            </label>
-          ))}
-        </div>
-        {(error || saveLedger.error || Object.keys(saveLedger.fieldErrors).length > 0) && (
-          <Notice tone="error">{error || fieldErrorMessage(saveLedger.fieldErrors) || saveLedger.error}</Notice>
-        )}
-        <div className="tg-actions">
-          <Button type="button" tone="outline" onClick={() => setEditingStudentId(null)}>Batal</Button>
-          <Button type="submit" disabled={saveLedger.loading}>{saveLedger.loading ? "Menyimpan..." : "Simpan Nilai"}</Button>
-        </div>
-      </form>
-    </Dialog>}
   </>;
 }
 
 export function StudentProgress({ subject, group }: { subject: Subject; group: string }) {
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [selected, setSelected] = useState("");
   const [reminder, setReminder] = useState(false);
   const [remindTitle, setRemindTitle] = useState(`Pengingat Tugas Kelas ${group}`);
   const [remindMessage, setRemindMessage] = useState(`Halo siswa Kelas ${group}, silakan lengkapi materi dan asesmen yang belum selesai. Hubungi guru jika mengalami kendala.`);
@@ -644,7 +363,6 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
   const targetCourseId = resolveScopedCourseId(apiCourse, courses.data || [], subject, group);
   const submissions = useTeacherResource<TeacherSubmission[]>(targetCourseId ? `submissions?course_ids[]=${targetCourseId}` : "submissions", Boolean(targetCourseId));
   const activeSubjectId = String(targetCourseId ?? subject.id);
-  const baseUrl = subjectClassUrl(activeSubjectId, group);
   const progressState = useTeacherCoursesProgress(targetCourseId ? [targetCourseId] : []);
   const diagnosticsRes = useTeacherResource<TeacherCourseDiagnostics>(`courses/${targetCourseId ?? 0}/diagnostics`, Boolean(targetCourseId));
   const sendReminder = useTeacherMutation("POST", `courses/${targetCourseId ?? 0}/remind`, async () => {
@@ -708,13 +426,12 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
       items,
     };
   });
-  const rows = allRows.filter(student => `${student.name} ${student.id}`.toLowerCase().includes(search.toLowerCase()) && (!status || student.status === status));
+  const rows = allRows.filter(student => `${student.name} ${student.id}`.toLowerCase().includes(search.toLowerCase()));
   const materialPercents = allRows.map(r => r.progress).filter((v): v is number => v !== null);
   const taskPercents = allRows.map(r => r.tasks).filter((v): v is number => v !== null);
   const numericScores = allRows.map(r => r.numericScore).filter((v): v is number => v !== null);
   const atRiskRows = allRows.filter(r => r.status === "Perlu Perhatian" || r.status === "Berisiko" || r.status === "Belum Mulai");
   const atRiskCount = atRiskRows.length;
-  const selectedRow = allRows.find(row => row.id === selected);
   const troubledModules = diagnosticsRes.data?.troubled_modules || [];
   const error = courseState.error || courses.error || classesRes.error || submissions.error || progressState.error;
 
@@ -740,17 +457,9 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
       { label: "Perlu Perhatian", value: allRows.length ? `${atRiskCount} Siswa` : "—", note: "Progres < 75%", warning: true },
     ]} />
     <ClassTabs subjectId={activeSubjectId} group={group} tab="/progres" />
-    <Card>
-      <div className="tg-toolbar">
-        <Search value={search} onChange={setSearch} />
-        <select aria-label="Status progres" value={status} onChange={event => setStatus(event.target.value)}>
-          <option value="">Semua Status</option>
-          {["Aman", "Perlu Perhatian", "Berisiko", "Belum Mulai"].map(value => <option key={value}>{value}</option>)}
-        </select>
-      </div>
-    </Card>
     <Card title={`Daftar Progres Siswa — Kelas ${group}${subjectName !== "—" ? ` · ${subjectName}` : ""}`}>
-      <Table headers={["NISN", "Nama Siswa", "Penyelesaian Materi", "Penyelesaian Tugas", "Rata Nilai", "Aktivitas Terakhir", "Status", "Aksi"]}>
+      <div className="tg-toolbar"><Search value={search} onChange={setSearch} /></div>
+      <Table headers={["NISN", "Nama Siswa", "Penyelesaian Materi", "Penyelesaian Tugas", "Rata Nilai", "Aktivitas Terakhir"]}>
         {rows.map(student => (
           <tr key={student.id}>
             <td>{student.id}</td>
@@ -759,12 +468,10 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
             <td><Progress value={student.tasks} label="Penyelesaian tugas" emptyLabel="—" /></td>
             <td>{student.score}</td>
             <td>{student.activity}</td>
-            <td><Badge tone={student.status === "Aman" ? "success" : student.status === "Berisiko" ? "error" : student.status === "Perlu Perhatian" ? "warning" : undefined}>{student.status}</Badge></td>
-            <td><Button tone="ghost" onClick={() => setSelected(student.id)}>Detail</Button></td>
           </tr>
         ))}
       </Table>
-      {!rows.length && <Empty text={error || (courseState.loading || courses.loading || submissions.loading || progressState.loading ? "Memuat progres siswa..." : undefined)} isError={Boolean(error)} reset={() => { setSearch(""); setStatus(""); void courseState.reload(); void courses.reload(); void submissions.reload(); void progressState.reload(); }} />}
+      {!rows.length && <Empty text={error || (courseState.loading || courses.loading || submissions.loading || progressState.loading ? "Memuat progres siswa..." : undefined)} isError={Boolean(error)} reset={() => { setSearch(""); void courseState.reload(); void courses.reload(); void submissions.reload(); void progressState.reload(); }} />}
       <p className="tg-small tg-divider">Menampilkan {rows.length} siswa</p>
     </Card>
     <Card title="Diagnostik Modul yang Mengalami Kendala" description="Berdasarkan penyelesaian materi dan capaian asesmen formatif">
@@ -786,7 +493,6 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
                   <Progress value={percent} label="Ketuntasan kelas" emptyLabel="—" />
                   {typeof mod.troubled_students_count === "number" && <small>{mod.troubled_students_count} siswa perlu perhatian</small>}
                   {mod.reason && <p className="tg-small">{mod.reason}</p>}
-                  <Button tone="ghost" onClick={() => { setStatus(index === 0 ? "Berisiko" : "Perlu Perhatian"); document.getElementById("teacher-content")?.scrollIntoView({ behavior: "smooth" }); }}>Lihat siswa terkendala →</Button>
                 </div>
               );
             })}
@@ -800,7 +506,6 @@ export function StudentProgress({ subject, group }: { subject: Subject; group: s
         )
       )}
     </Card>
-    {selected && <StudentDetail id={selected} group={group} courseId={targetCourseId} baseUrl={baseUrl} subjectName={subjectName} close={() => setSelected("")} studentName={selectedRow?.name} materialProgress={selectedRow?.progress ?? null} taskProgress={selectedRow?.tasks ?? null} />}
     {reminder && targetCourseId && <Dialog title="Kirim Pengingat Tugas ke Siswa" onClose={() => setReminder(false)}>
       <form className="tg-stack tg-divider" onSubmit={event => {
         event.preventDefault();
