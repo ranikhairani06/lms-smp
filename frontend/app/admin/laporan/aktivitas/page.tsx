@@ -368,7 +368,7 @@ export default function LaporanAktivitasPage() {
           <td><StatusBadge className={styles.activityStatus} tone={rowStatus === "Berhasil" ? "success" : "danger"}>{rowStatus}</StatusBadge></td>
         </tr>; })}</tbody>
       </table></div>}
-      {result && <Pagination className={styles.activityPagination} controlsClassName={styles.activityPageControls} current={result.current_page} total={result.last_page} onChange={setPage} label={`Menampilkan ${result.data.length} dari ${result.total} log aktivitas`} emphasizeLabelNumbers trailingEllipsis />}
+      {result && <Pagination variant="directory" className={`${styles.activityPagination} ${s.masterDataPagination}`} controlsClassName={styles.activityPageControls} current={result.current_page} total={result.last_page} onChange={setPage} label={`Menampilkan ${result.data.length} dari ${result.total} log aktivitas`} emphasizeLabelNumbers />}
     </Panel>}
   </>;
 }
