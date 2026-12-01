@@ -218,7 +218,7 @@ export default function PenugasanGuruPage() {
           <td><div className={s.tableActions}><Button variant="ghost" onClick={() => openForm(item)}>Edit</Button><Button variant="danger" disabled={remove.loading} onClick={() => { remove.reset(); setNotice(""); setDeleteSelected(item); }}>Hapus</Button></div></td>
         </tr>)}{filtered.length === 0 && <TableEmpty colSpan={6} label={assignments.empty ? "Belum ada penugasan guru." : undefined} />}</tbody>
       </table></div>
-      <Pagination current={page} total={Math.max(1, Math.ceil(filtered.length / 10))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 10 + 1 : 0}-${Math.min(page * 10, filtered.length)} dari ${filtered.length} penugasan`} />
+      <Pagination variant="directory" className={s.masterDataPagination} current={page} total={Math.max(1, Math.ceil(filtered.length / 10))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 10 + 1 : 0}-${Math.min(page * 10, filtered.length)} dari ${filtered.length} penugasan`} />
     </div>
 
     {modal && <Modal

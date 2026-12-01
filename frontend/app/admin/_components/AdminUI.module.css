@@ -976,6 +976,30 @@
 .paginationDirectory { margin: 0; padding: var(--space-md); background: var(--color-primary-tint); border-top: var(--border-width-xs) solid var(--color-border); }
 .pageEllipsis { width: 27px; display: grid; place-items: center; color: var(--color-text-secondary); }
 
+/* Pagination master data memakai kontrol bernomor seperti tampilan direktori. */
+.masterDataPagination.paginationDirectory {
+  padding: var(--space-md) 0 var(--space-xs);
+  background: transparent;
+  border-top: 1px solid var(--color-border);
+}
+.masterDataPagination .pageControls {
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  background: var(--color-primary-tint);
+  border-radius: var(--radius-m);
+}
+.masterDataPagination .pageControls button {
+  width: 38px;
+  height: 38px;
+  background: var(--color-surface);
+  border-radius: var(--radius-s);
+}
+.masterDataPagination .pageControls button.pageCurrent {
+  color: var(--color-surface);
+  background: var(--color-primary);
+}
+.masterDataPagination .pageEllipsis { width: 28px; }
+
 @media (max-width: 420px) {
   .statGrid, .statGridThree, .statGridFour, .reportStats { grid-template-columns: 1fr; }
   .filterGrid { grid-template-columns: 1fr; }

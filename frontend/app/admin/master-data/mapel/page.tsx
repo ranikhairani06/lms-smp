@@ -55,7 +55,7 @@ export default function MataPelajaranPage() {
           <td><div className={s.tableActions}><Button variant="ghost" onClick={() => openForm(subject)}>Edit</Button><Button variant="danger" disabled={remove.loading} onClick={() => { remove.reset(); setNotice(""); setDeleteSelected(subject); }}>Hapus</Button></div></td>
         </tr>)}{filtered.length === 0 && <TableEmpty colSpan={3} label={resource.empty ? "Belum ada mata pelajaran." : undefined} />}</tbody>
       </table></div>
-      <Pagination current={page} total={Math.max(1, Math.ceil(filtered.length / 10))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 10 + 1 : 0}-${Math.min(page * 10, filtered.length)} dari ${filtered.length} mata pelajaran`} />
+      <Pagination variant="directory" className={s.masterDataPagination} current={page} total={Math.max(1, Math.ceil(filtered.length / 10))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 10 + 1 : 0}-${Math.min(page * 10, filtered.length)} dari ${filtered.length} mata pelajaran`} />
     </div>
 
     {modal && <Modal title={modal === "add" ? "Tambah Mata Pelajaran" : "Edit Mata Pelajaran"} subtitle="Masukkan kode dan nama mata pelajaran." onClose={closeForm} footer={<><Button variant="outline" disabled={create.loading || update.loading} onClick={closeForm}>Batal</Button><Button type="submit" form="subject-form" disabled={create.loading || update.loading}>{create.loading || update.loading ? "Menyimpan..." : "Simpan"}</Button></>}>
