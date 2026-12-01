@@ -1479,6 +1479,16 @@
   box-shadow: var(--shadow-1);
   backdrop-filter: blur(var(--space-xs));
 }
+.adminShell [aria-label="Master: submenu"]::before,
+.adminShell [aria-label="Laporan: submenu"]::before {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: color-mix(in srgb, var(--color-surface) 32%, transparent);
+  backdrop-filter: blur(var(--space-sm));
+  content: "";
+  pointer-events: none;
+}
 
 /* Header direktori memakai satu skala judul dan deskripsi pada semua role admin. */
 .pageTitle {
