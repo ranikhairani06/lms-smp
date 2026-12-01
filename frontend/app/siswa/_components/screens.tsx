@@ -28,6 +28,7 @@ import {
   studentCourseSlug,
   studentMaterialFileUrl,
   submitStudentAssessment,
+  type StudentActivityItem,
   type StudentCourse,
   type StudentCourseDetail,
   type StudentSubmissionRow,
@@ -109,6 +110,69 @@ function courseProgressPercent(course?: StudentCourse | StudentCourseDetail | nu
     return Math.round((doneCount / allMaterials.length) * 100);
   }
   return 0;
+}
+
+function parseActivityTimestamp(value?: string | null): number {
+  if (!value) return 0;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+/** Memprioritaskan mata pelajaran aktif yang sedang dipelajari pada dashboard siswa. */
+function selectCurrentCourses(
+  courses: StudentCourse[],
+  studentClassRoomId: number | null,
+  materialActivities: StudentActivityItem[],
+  submissions: StudentSubmissionRow[],
+  limit = 2,
+): StudentCourse[] {
+  const latestActivityByCourseId = new Map<number, number>();
+  for (const activity of materialActivities) {
+    if (typeof activity.course_id !== "number") continue;
+    const ts = parseActivityTimestamp(activity.occurred_at);
+    if (ts > (latestActivityByCourseId.get(activity.course_id) ?? 0)) {
+      latestActivityByCourseId.set(activity.course_id, ts);
+    }
+  }
+  for (const submission of submissions) {
+    if (typeof submission.course_id !== "number") continue;
+    const ts = parseActivityTimestamp(submission.submitted_at);
+    if (ts > (latestActivityByCourseId.get(submission.course_id) ?? 0)) {
+      latestActivityByCourseId.set(submission.course_id, ts);
+    }
+  }
+
+  const rankCourse = (course: StudentCourse) => {
+    const progress = courseProgressPercent(course);
+    const hasContent = (course.materials_count ?? 0) > 0 || (course.assessments_count ?? 0) > 0;
+    return {
+      isInProgress: progress > 0 && progress < 100 ? 1 : 0,
+      matchesStudentClass: studentClassRoomId !== null && course.class_room?.id === studentClassRoomId ? 1 : 0,
+      hasClassRoom: course.class_room ? 1 : 0,
+      isNotCompleted: progress < 100 ? 1 : 0,
+      hasContent: hasContent ? 1 : 0,
+      latestActivity: latestActivityByCourseId.get(course.id) ?? 0,
+      progress,
+      id: course.id,
+    };
+  };
+
+  return [...courses]
+    .sort((a, b) => {
+      const ra = rankCourse(a);
+      const rb = rankCourse(b);
+      return (
+        rb.isInProgress - ra.isInProgress ||
+        rb.matchesStudentClass - ra.matchesStudentClass ||
+        rb.hasClassRoom - ra.hasClassRoom ||
+        rb.isNotCompleted - ra.isNotCompleted ||
+        rb.hasContent - ra.hasContent ||
+        rb.latestActivity - ra.latestActivity ||
+        rb.progress - ra.progress ||
+        rb.id - ra.id
+      );
+    })
+    .slice(0, limit);
 }
 
 function latestSubmissionMap(submissions: StudentSubmissionRow[]) {
@@ -246,6 +310,12 @@ export function Dashboard() {
   const { dashboard, user, submissions, gradeReport, academicYears, materialActivities } = resource.data;
   const className = dashboard.student.class_room?.name ?? "Belum ditetapkan";
   const eligibleCourses = dashboard.expected_grade === null ? [] : dashboard.courses.filter((course) => course.target_grade <= dashboard.expected_grade!);
+  const currentCourses = selectCurrentCourses(
+    eligibleCourses,
+    dashboard.student.class_room_id,
+    materialActivities,
+    submissions,
+  );
 
   const totalMaterials = eligibleCourses.reduce((sum, course) => sum + (course.materials_count ?? 0), 0);
   const completedMaterials = eligibleCourses.reduce((sum, course) => sum + (course.completed_materials_count ?? 0), 0);
@@ -414,7 +484,7 @@ export function Dashboard() {
             }
           >
             <div className="es-current-subjects-list">
-              {eligibleCourses.slice(0, 2).map((course) => {
+              {currentCourses.map((course) => {
                 const slug = studentCourseSlug(course.name);
                 const courseProgress = courseProgressPercent(course);
                 const courseMaterialsCount = course.materials_count ?? 0;
