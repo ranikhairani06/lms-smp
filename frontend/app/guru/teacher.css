@@ -142,7 +142,7 @@
   gap: var(--space-md);
 }
  
-/* Tombol ikon (mis. lonceng notifikasi) */
+/* Tombol ikon */
 .tg-icon-button {
   border: 0;
   display: inline-flex;
@@ -154,17 +154,6 @@
   background: var(--lms-background);
   border-radius: var(--radius-m);
   position: relative;
-}
- 
-/* Titik penanda notifikasi */
-.tg-dot {
-  position: absolute;
-  right: var(--space-sm);
-  top: var(--space-sm);
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-circle);
-  background: var(--lms-primary);
 }
  
 /* Chip pengguna di top bar */
@@ -2180,30 +2169,7 @@
   width: 100%;
 }
 
-/* Top bar dashboard guru: badge notifikasi dan identitas guru pada rute /guru. */
-.tg-dashboard-shell .tg-topbar .tg-notification {
-  overflow: visible;
-  background: var(--lms-info-soft);
-}
-
-.tg-dashboard-shell .tg-notification-count {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding-inline: var(--space-xs);
-  border: var(--border-width-xs) solid var(--color-surface);
-  border-radius: var(--radius-pill);
-  color: var(--color-surface);
-  background: var(--lms-primary);
-  font-size: var(--text-l12-size);
-  line-height: var(--text-l12-line);
-  font-weight: var(--font-weight-semibold);
-}
-
+/* Top bar dashboard guru: identitas guru pada rute /guru. */
 .tg-dashboard-shell .tg-user strong {
   font-size: var(--text-l16-size);
   line-height: var(--text-l16-line);
@@ -2617,12 +2583,6 @@
     align-items: flex-start;
     flex-wrap: wrap;
   }
-}
-
-/* Lonceng dashboard pada top bar bersama AppShell. */
-.tg-dashboard-shell .tg-notification {
-  overflow: visible;
-  background: var(--lms-info-soft);
 }
 
 /* Halaman daftar materi: panel peringatan, ringkasan rapat, dan tabel modul. */

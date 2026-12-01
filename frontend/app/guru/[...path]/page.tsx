@@ -5,7 +5,7 @@ import { SubjectList, SubjectSummary, MaterialList, AssessmentList } from "../_c
 import { MaterialEditor, AssessmentEditor } from "../_components/editors";
 import { Submissions, Grading, AssessmentAnalysis } from "../_components/assessment-results";
 import { ClassDetail, Gradebook, StudentProgress } from "../_components/classes";
-import { ResultsExport, Notifications, TeacherActivities, TeacherProfile } from "../_components/account-screens";
+import { ResultsExport, TeacherActivities, TeacherProfile } from "../_components/account-screens";
 
 function resolveSubject(id?: string): Subject | null {
   if (!id) return null;
@@ -34,7 +34,6 @@ export default async function TeacherRoute({ params, searchParams }: { params: P
   if (path.length === 1) {
     if (section === "mata-pelajaran") return <SubjectList />;
     if (section === "hasil-belajar") return <ResultsExport />;
-    if (section === "notifikasi") return <Notifications />;
     if (section === "profil") return <TeacherProfile user={user} />;
     if (section === "aktivitas") return <TeacherActivities />;
   }

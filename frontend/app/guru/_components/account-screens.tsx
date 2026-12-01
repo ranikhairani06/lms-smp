@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { type AuthUser, initials } from "@/lib/auth-types";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
-import { Action, Badge, Button, Card, Dialog, Empty, Heading, Notice, Period, Stats, Table } from "./ui";
+import { Action, Badge, Button, Card, Dialog, Empty, Heading, Notice, Period, Table } from "./ui";
 import { exportCsv, exportXlsx, mean, subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseAllIds, courseClassNames, displayDate, downloadTeacherSchedulesExport, fieldErrorMessage, formatSemesterName, submissionClassName, unwrapData, type TeacherActivitiesResponse, type TeacherActivityItem, type TeacherCourse, type TeacherGradeReport, type TeacherNotification, type TeacherSchedule, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { courseAllIds, courseClassNames, displayDate, downloadTeacherSchedulesExport, fieldErrorMessage, formatSemesterName, submissionClassName, unwrapData, type TeacherActivitiesResponse, type TeacherActivityItem, type TeacherCourse, type TeacherGradeReport, type TeacherSchedule, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 type ExportComponentOption = {
   key: string;
@@ -268,140 +268,8 @@ export function ResultsExport() {
       </Card>
     </div>
   </>;
-}export function Notifications() {
-  const router = useRouter();
-  const [items, setItems] = useState<TeacherNotification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [busyId, setBusyId] = useState<number | "all" | null>(null);
-
-  const loadNotifications = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const response = await apiRequest<unknown>("notifications");
-      const list = unwrapData<TeacherNotification[]>(response);
-      setItems(Array.isArray(list) ? list : []);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401) {
-        router.replace("/login?role=teacher&reason=session-expired");
-      }
-      setError(cause instanceof ApiError ? cause.message : "Notifikasi belum dapat dimuat. Silakan coba lagi.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void Promise.resolve().then(() => loadNotifications());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const isRead = (item: TeacherNotification) => Boolean(item.read_at || item.is_read);
-  const unreadCount = items.filter(item => !isRead(item)).length;
-
-  const markRead = async (id: number) => {
-    setBusyId(id);
-    try {
-      await apiRequest(`notifications/${id}/read`, { method: "PATCH" });
-      setItems(current => current.map(item => item.id === id ? { ...item, read_at: new Date().toISOString(), is_read: true } : item));
-      window.dispatchEvent(new Event("teacher-notifications-updated"));
-    } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Status baca belum dapat diperbarui. Silakan coba lagi.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const markAllRead = async () => {
-    setBusyId("all");
-    try {
-      await apiRequest("notifications/read-all", { method: "POST" });
-      const nowIso = new Date().toISOString();
-      setItems(current => current.map(item => ({ ...item, read_at: item.read_at || nowIso, is_read: true })));
-      window.dispatchEvent(new Event("teacher-notifications-updated"));
-    } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Semua notifikasi belum dapat ditandai sudah dibaca.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const removeNotification = async (id: number) => {
-    setBusyId(id);
-    try {
-      await apiRequest(`notifications/${id}`, { method: "DELETE" });
-      setItems(current => current.filter(item => item.id !== id));
-      window.dispatchEvent(new Event("teacher-notifications-updated"));
-    } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Notifikasi belum dapat dihapus. Silakan coba lagi.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const now = new Date();
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  const normalizedItems = items.map(item => {
-    const date = item.created_at ? new Date(item.created_at) : undefined;
-    const dateKey = date && !Number.isNaN(date.getTime()) ? date.toDateString() : "—";
-    const day = dateKey === now.toDateString() ? "Hari Ini" : dateKey === yesterday.toDateString() ? "Kemarin" : date ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(date) : "—";
-    return {
-      ...item,
-      read: isRead(item),
-      description: item.message || item.body || "",
-      time: displayDate(item.created_at),
-      day,
-      href: item.href || (typeof item.data?.href === "string" ? item.data.href : undefined),
-    };
-  });
-  const days = [...new Set(normalizedItems.map(item => item.day))];
-
-  return <>
-    <Heading
-      hero
-      title="Pusat Notifikasi Guru"
-      description="Pantau pengumpulan tugas, status asesmen, dan pembaruan kelas."
-      action={<Button tone="outline" disabled={!items.length || unreadCount === 0 || busyId === "all"} onClick={() => void markAllRead()}>{busyId === "all" ? "Memproses..." : "Tandai Semua Sudah Dibaca"}</Button>}
-    />
-    <Stats items={[
-      { label: "Total Notifikasi", value: `${items.length} Notifikasi`, note: "Dari server LMS", icon: "document-add" },
-      { label: "Belum Dibaca", value: unreadCount, note: "Notifikasi pembelajaran", warning: true },
-    ]} />
-    {error && <Notice tone="error">{error}</Notice>}
-    <Card>
-      {days.map((day, dayIndex) => {
-        const dayItems = normalizedItems.filter(item => item.day === day);
-        return <div key={day} className={dayIndex ? "tg-divider" : ""}>
-          <div className="tg-between"><h2>{day}</h2><Badge>{dayItems.length} Notifikasi</Badge></div>
-          <div className="tg-stack tg-divider">
-            {dayItems.map(item => (
-              <div className={`tg-subcard ${item.read ? "" : "tg-soft"}`} key={item.id}>
-                <div className="tg-between" style={{ gap: "var(--space-sm)", flexWrap: "wrap" }}>
-                  <div className="tg-row">
-                    <span className="tg-icon-tile"><Solar name={item.read ? "check-circle" : "bell"} /></span>
-                    <div>
-                      <div className="tg-inline"><h3>{item.title}</h3><Badge tone={item.read ? "muted" : "warning"}>{item.read ? "Dibaca" : "Baru"}</Badge></div>
-                      {item.description && <p className="tg-small">{item.description}</p>}
-                      <small>{item.time}</small>
-                    </div>
-                  </div>
-                  <div className="tg-inline">
-                    {!item.read && <Button tone="outline" disabled={busyId === item.id} onClick={() => void markRead(item.id)}>Tandai Dibaca</Button>}
-                    {item.href && <Link className="tg-button tg-button-outline" href={item.href} onClick={() => { if (!item.read) void markRead(item.id); }}>Buka</Link>}
-                    <Button tone="ghost" disabled={busyId === item.id} onClick={() => void removeNotification(item.id)}>Hapus</Button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>;
-      })}
-      {!normalizedItems.length && <Empty text={error || (loading ? "Memuat notifikasi..." : "Belum ada notifikasi.")} isError={Boolean(error)} reset={error ? () => void loadNotifications() : undefined} />}
-    </Card>
-  </>;
 }
+
 const SCHEDULE_DAYS: Array<{ value: number; label: string }> = [
   { value: 1, label: "Senin" },
   { value: 2, label: "Selasa" },

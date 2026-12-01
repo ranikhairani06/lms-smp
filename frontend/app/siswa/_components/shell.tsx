@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
@@ -22,8 +22,36 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
   const displayName = user.name;
   const path = usePathname();
   const [notifications, setNotifications] = useState(false);
+  const notificationRef = useRef<HTMLDivElement>(null);
   const [logout, setLogout] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (!notifications) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        notificationRef.current &&
+        event.target instanceof Node &&
+        !notificationRef.current.contains(event.target)
+      ) {
+        setNotifications(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNotifications(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [notifications]);
   const active = menus.find((item) =>
     item.href === "/siswa" ? path === item.href : path.startsWith(item.href),
   ) || menus[1];
@@ -49,13 +77,13 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
       topbar={{
         title: active.label,
         rightSlot: <div className="es-top-actions">
-          <div className="es-notification-wrap">
+          <div className="es-notification-wrap" ref={notificationRef}>
             <button
               className="es-icon-button"
               type="button"
               aria-label="Notifikasi"
               aria-expanded={notifications}
-              onClick={() => setNotifications(!notifications)}
+              onClick={() => setNotifications((prev) => !prev)}
             >
               <Solar name="bell" />
             </button>

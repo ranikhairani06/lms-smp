@@ -3,12 +3,11 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
-import { apiRequest } from "@/lib/api";
 import { initials, type AuthUser } from "@/lib/auth-types";
 import { Solar } from "../../siswa/_components/icon";
 import { subjects, subjectUrl, subjectClassUrl } from "./data";
@@ -26,43 +25,21 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
   const path = usePathname();
   const searchParams = useSearchParams();
   const dashboardRoute = path === "/guru";
-  const notificationRoute = path === "/guru/notifikasi";
   const activityRoute = path === "/guru/aktivitas";
   const [logout, setLogout] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
-  const notificationCourses = useTeacherResource<TeacherCourse[]>("courses");
-  const notificationSubmissions = useTeacherResource<TeacherSubmission[]>("submissions");
-  useEffect(() => {
-    let active = true;
-    const fetchUnread = async () => {
-      try {
-        const res = await apiRequest<{ unread_count?: number; count?: number; data?: { unread_count?: number; count?: number } }>("notifications/unread-count");
-        if (!active) return;
-        const count = res?.unread_count ?? res?.count ?? res?.data?.unread_count ?? res?.data?.count ?? 0;
-        setUnreadNotificationCount(typeof count === "number" ? count : 0);
-      } catch {
-        // Ignore transient unread count errors in shell
-      }
-    };
-    void fetchUnread();
-    const handler = () => { void fetchUnread(); };
-    window.addEventListener("teacher-notifications-updated", handler);
-    return () => {
-      active = false;
-      window.removeEventListener("teacher-notifications-updated", handler);
-    };
-  }, [path]);
+  const courses = useTeacherResource<TeacherCourse[]>("courses");
+  const submissions = useTeacherResource<TeacherSubmission[]>("submissions");
   const active = menu.slice(1).find(item => path.startsWith(item.href)) || (activityRoute ? menu[3] : menu[0]);
-  const title = notificationRoute ? "Notifikasi" : activityRoute ? "Riwayat Aktivitas" : active.label;
+  const title = activityRoute ? "Riwayat Aktivitas" : active.label;
   const parts = path.split("/").filter(Boolean);
-  const crumbs = [{ label: "LMS", href: "/guru" }, { label: title, href: notificationRoute || activityRoute ? path : active.href }];
+  const crumbs = [{ label: "LMS", href: "/guru" }, { label: title, href: activityRoute ? path : active.href }];
   const subjectIdPart = parts[1] === "mata-pelajaran" ? parts[2] : undefined;
   const legacySubject = subjectIdPart ? subjects.find(item => item.id === subjectIdPart) : undefined;
   const dynamicCourse = subjectIdPart && /^\d+$/.test(subjectIdPart)
-    ? (notificationCourses.data || []).find(course => String(course.id) === subjectIdPart || courseAllIds(course).includes(Number(subjectIdPart)))
+    ? (courses.data || []).find(course => String(course.id) === subjectIdPart || courseAllIds(course).includes(Number(subjectIdPart)))
     : legacySubject
-      ? courseForSubject(notificationCourses.data || [], legacySubject)
+      ? courseForSubject(courses.data || [], legacySubject)
       : undefined;
   if (subjectIdPart && (legacySubject || /^\d+$/.test(subjectIdPart))) {
     const base = subjectUrl(subjectIdPart);
@@ -79,7 +56,7 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
       const manualGradingRoute = parts[3] === "asesmen" && parts[5] === "nilai" && Boolean(parts[6]);
       if (parts[3] && !newAssessmentRoute && !manualGradingRoute) crumbs.push({ label: parts[3] === "materi" ? "Daftar Materi" : "Daftar Tugas & Asesmen", href: `${base}/${parts[3]}` });
       if (manualGradingRoute) {
-        const assessmentTitle = notificationSubmissions.data?.find(item => String(item.assessment?.id) === parts[4])?.assessment?.title;
+        const assessmentTitle = submissions.data?.find(item => String(item.assessment?.id) === parts[4])?.assessment?.title;
         crumbs.push({ label: assessmentTitle || "—", href: `${base}/asesmen/${parts[4]}/pengumpulan` });
       }
       if (parts[4] && !manualGradingRoute) crumbs.push({ label: newAssessmentRoute ? (isTaskForm ? "Tambah Tugas" : "Tambah Asesmen") : parts[4] === "baru" ? "Tambah Baru" : parts[3] === "materi" ? "Edit Materi" : parts[5] === "edit" ? (isTaskForm ? "Edit Tugas" : "Edit Asesmen") : parts[5] === "pengumpulan" ? "Pengumpulan" : parts[5] === "analisis" ? "Analisis Hasil" : "Penilaian", href: path });
@@ -90,7 +67,7 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
   const navigation: AppNavigationItem[] = menu.map(item => ({
     ...item,
     icon: <Solar name={item.icon} />,
-    active: !notificationRoute && active.href === item.href,
+    active: active.href === item.href,
   }));
   const mobileNavigation: AppNavigationItem[] = navigation.map((item) => ({
     ...item,
@@ -105,11 +82,6 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
       topbar={{
         title,
         rightSlot: <div className="tg-inline">
-          <Link className={`tg-icon-button ${dashboardRoute ? "tg-notification" : ""}`} href="/guru/notifikasi" aria-label="Notifikasi guru">
-            <Solar name="bell" />
-            {/* TODO-DATA: jumlah notifikasi contoh mengikuti desain Figma. */}
-            {unreadNotificationCount > 0 && (dashboardRoute ? <span className="tg-notification-count">{unreadNotificationCount}</span> : <span className="tg-dot" />)}
-          </Link>
           <Link href="/guru/profil" className="tg-user">
             <span className="tg-avatar">{initials(user.name)}</span>
             <span><strong>{user.name}</strong><small>{dashboardRoute ? `NIP: ${user.username}` : <>Guru {"\u00B7"} {user.username}</>}</small></span>

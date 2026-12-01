@@ -232,18 +232,6 @@ export type TeacherAssessmentDiagnostics = {
   summary?: Record<string, unknown>;
   questions?: TeacherAssessmentQuestionDiagnostic[];
 };
-export type TeacherNotification = {
-  id: number;
-  type?: string | null;
-  title: string;
-  message?: string | null;
-  body?: string | null;
-  href?: string | null;
-  data?: Record<string, unknown> | null;
-  read_at?: string | null;
-  is_read?: boolean;
-  created_at?: string | null;
-};
 export type TeacherCourseClass = {
   course_id: number;
   class_room_id?: number | null;
