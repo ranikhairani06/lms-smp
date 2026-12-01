@@ -79,7 +79,6 @@ type ApiParent = {
 };
 
 const RELATION_OPTIONS = ["Ayah Kandung", "Ibu Kandung", "Wali Murid"] as const;
-const MAX_LINKED_CHILDREN = 10;
 
 function normalizeRelation(value?: string | null): string {
   const trimmed = value?.trim() ?? "";
@@ -129,6 +128,7 @@ export default function OrangTuaPage() {
   const [apiSuccess, setApiSuccess] = useState("");
   useAutoDismiss(apiSuccess, () => setApiSuccess(""));
   const [editingParent, setEditingParent] = useState<ApiParent | null>(null);
+  const [resetTarget, setResetTarget] = useState<{ id: number; name: string; child: string } | null>(null);
   const [deleteParent, setDeleteParent] = useState<ApiParent | null>(null);
   const [lockTarget, setLockTarget] = useState<{ userId: number; name: string; child: string; isLocked: boolean } | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
@@ -192,9 +192,6 @@ export default function OrangTuaPage() {
   const [page, setPage] = useState(1);
   const [form, setForm] = useState({ name: "", relation: "Ayah Kandung", phone: "", email: "", address: "", student: "" });
   const [primaryStudentId, setPrimaryStudentId] = useState<number | null>(null);
-  const [additionalStudentIds, setAdditionalStudentIds] = useState<number[]>([]);
-  const [showExtraPicker, setShowExtraPicker] = useState(false);
-  const [extraStudentQuery, setExtraStudentQuery] = useState("");
   const [touched, setTouched] = useState<Partial<Record<"name" | "relation" | "phone" | "email" | "address" | "student", boolean>>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
@@ -217,11 +214,13 @@ export default function OrangTuaPage() {
     student: selectedStudent ? "" : "Pilih siswa yang akan dihubungkan dengan akun ini.",
   };
   const shouldShowError = (field: keyof typeof fieldErrors) => submitAttempted || Boolean(touched[field]);
-  const errorCount = Object.values(fieldErrors).filter(Boolean).length;
-  const displayedErrorCount = (Object.keys(fieldErrors) as (keyof typeof fieldErrors)[]).filter((field) => shouldShowError(field) && Boolean(fieldErrors[field])).length;
+  const visibleFields: (keyof typeof fieldErrors)[] = isEditing ? ["phone"] : ["name", "relation", "phone", "email", "address", "student"];
+  const errorCount = visibleFields.filter((field) => Boolean(fieldErrors[field])).length;
+  const displayedErrorCount = visibleFields.filter((field) => shouldShowError(field) && Boolean(fieldErrors[field])).length;
   const refreshParents = async () => { await parentResource.reload(); };
   const createParent = useAdminMutation("POST", "parents", async () => { setApiSuccess("Akun orang tua berhasil ditambahkan."); setModal(false); await refreshParents(); }, refreshParents);
   const updateParent = useAdminMutation("PUT", `parents/${editingParent?.id ?? "0"}`, async () => { setApiSuccess("Akun orang tua berhasil diperbarui."); setModal(false); await refreshParents(); }, refreshParents);
+  const resetParentPassword = useAdminMutation("POST", `parents/${resetTarget?.id ?? "0"}/reset-password`, async () => { setApiSuccess(`Kata sandi ${resetTarget?.name ?? "orang tua"} direset ke tanggal lahir anak. Kata sandi wajib diganti saat login berikutnya.`); setResetTarget(null); await refreshParents(); }, refreshParents);
   const removeParent = useAdminMutation("DELETE", `parents/${deleteParent?.id ?? "0"}`, async () => { setApiSuccess("Akun orang tua berhasil dihapus."); setDeleteParent(null); await refreshParents(); }, refreshParents);
   const activeFieldErrors = isEditing ? updateParent.fieldErrors : createParent.fieldErrors;
   const firstStudentIdsServerError = Object.entries(activeFieldErrors).find(([key]) => key === "student_ids" || key.startsWith("student_ids."))?.[1]?.[0];
@@ -235,10 +234,7 @@ export default function OrangTuaPage() {
       setApiError("Pilih siswa yang akan dihubungkan dengan akun ini.");
       return;
     }
-    const studentIds = [
-      selectedStudent.id,
-      ...additionalStudentIds.filter((id) => id !== selectedStudent.id),
-    ].slice(0, MAX_LINKED_CHILDREN);
+    const studentIds = [selectedStudent.id];
     const payload = {
       name: form.name.trim(),
       student_id: selectedStudent.id,
@@ -304,28 +300,12 @@ export default function OrangTuaPage() {
   const selectedClassId = selectedStudent?.class_room?.id ?? selectedStudent?.class_room_id;
   const selectedHomeroomTeacher = typeof selectedClassId === "number" ? (homeroomByClassId[selectedClassId] ?? "—") : "—";
 
-  const linkedAdditionalStudents = additionalStudentIds
-    .map((id) => allStudents.find((st) => st.id === id) ?? editingParent?.students?.find((st) => st.id === id))
-    .filter((st): st is ApiStudent => Boolean(st));
-
-  const totalLinkedChildren = (selectedStudent ? 1 : 0) + linkedAdditionalStudents.length;
-
   const primarySearchTrimmed = form.student.trim().toLowerCase();
   const primarySuggestions = !primarySearchTrimmed || (selectedStudent && formatStudentLabel(selectedStudent).toLowerCase() === primarySearchTrimmed)
     ? []
     : allStudents
       .filter((item) => `${item.user?.name ?? ""} ${item.nisn} ${item.class_room?.name ?? ""}`.toLowerCase().includes(primarySearchTrimmed))
       .slice(0, 6);
-
-  const extraSearchTrimmed = extraStudentQuery.trim().toLowerCase();
-  const excludedIds = new Set<number>([
-    ...(selectedStudent ? [selectedStudent.id] : []),
-    ...additionalStudentIds,
-  ]);
-  const extraSuggestions = allStudents
-    .filter((item) => !excludedIds.has(item.id))
-    .filter((item) => !extraSearchTrimmed || `${item.user?.name ?? ""} ${item.nisn} ${item.class_room?.name ?? ""}`.toLowerCase().includes(extraSearchTrimmed))
-    .slice(0, 6);
 
   const openEditParentModal = (parent: ParentDirectoryItem) => {
     const selected = parentResource.data?.find((item) => item.id === parent.id);
@@ -335,8 +315,6 @@ export default function OrangTuaPage() {
     setApiError("");
     setEditingParent(selected);
     const primaryId = selected.student?.id ?? selected.student_id ?? null;
-    const rawIds = selected.student_ids ?? selected.students?.map((st) => st.id) ?? [];
-    const extraIds = rawIds.filter((id) => id !== primaryId);
     const primaryLabel = selected.student
       ? formatStudentLabel(selected.student)
       : (() => {
@@ -344,9 +322,6 @@ export default function OrangTuaPage() {
         return matched ? formatStudentLabel(matched) : "";
       })();
     setPrimaryStudentId(primaryId);
-    setAdditionalStudentIds(extraIds);
-    setShowExtraPicker(false);
-    setExtraStudentQuery("");
     setForm({
       name: selected.user?.name ?? parent.name,
       relation: normalizeRelation(selected.relation),
@@ -401,17 +376,18 @@ export default function OrangTuaPage() {
                 <span>{parent.access}</span>
               </span>
             </td>
-            <td><ManagementActionButtons><AdminTableIconButton icon="pen-linear" title="Edit" ariaLabel={`Edit ${parent.name}`} onClick={() => openEditParentModal(parent)} />{typeof parent.userId === "number" && <AdminTableIconButton icon={parent.isLocked ? "lock-unlocked-linear" : "lock-linear"} title={parent.isLocked ? "Buka kunci akun" : "Kunci akun"} ariaLabel={parent.isLocked ? `Buka kunci ${parent.name}` : `Kunci ${parent.name}`} onClick={() => { setLockError(""); setLockTarget({ userId: parent.userId as number, name: parent.name, child: parent.child, isLocked: parent.isLocked }); }} />}<AdminTableIconButton icon="trash-bin-trash-linear" title="Hapus" ariaLabel={`Hapus ${parent.name}`} disabled={removeParent.loading} onClick={() => { removeParent.reset(); setDeleteParent({ id: parent.id, user: { name: parent.name } }); }} /></ManagementActionButtons></td>
+            <td><ManagementActionButtons><AdminTableIconButton icon="pen-linear" title="Edit" ariaLabel={`Edit ${parent.name}`} onClick={() => openEditParentModal(parent)} />{typeof parent.userId === "number" && <><AdminTableIconButton icon={parent.isLocked ? "lock-unlocked-linear" : "lock-linear"} title={parent.isLocked ? "Buka kunci akun" : "Kunci akun"} ariaLabel={parent.isLocked ? `Buka kunci ${parent.name}` : `Kunci ${parent.name}`} onClick={() => { setLockError(""); setLockTarget({ userId: parent.userId as number, name: parent.name, child: parent.child, isLocked: parent.isLocked }); }} /><AdminTableIconButton icon="lock-keyhole-linear" title="Reset kata sandi" ariaLabel={`Reset kata sandi ${parent.name}`} onClick={() => { resetParentPassword.reset(); setResetTarget({ id: parent.id, name: parent.name, child: parent.child }); }} /></>}<AdminTableIconButton icon="trash-bin-trash-linear" title="Hapus" ariaLabel={`Hapus ${parent.name}`} disabled={removeParent.loading} onClick={() => { removeParent.reset(); setDeleteParent({ id: parent.id, user: { name: parent.name } }); }} /></ManagementActionButtons></td>
           </tr>)}{filtered.length === 0 && <TableEmpty colSpan={5} />}</tbody>
       </ManagementTable>
 
       {/* Bagian tampilan: modal tambah atau edit akun wali murid beserta penautan multi-anak. */}
-      {modal && <Modal title={editingParent ? "Edit Akun Orang Tua / Wali" : "Tambah Orang Tua / Wali"} subtitle={editingParent ? `Perbarui profil, kontak, dan anak tertaut untuk wali ${editingParent.user?.name ?? editingParent.student?.user?.name ?? "siswa"}.` : "Registrasi akun wali murid dan tautkan dengan data peserta didik aktif."} onClose={() => { createParent.reset(); updateParent.reset(); setApiError(""); setModal(false); }} footer={<>{displayedErrorCount > 0 && <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", maxWidth: "220px", color: "var(--color-error)", fontSize: "var(--text-l12-size)", lineHeight: "var(--text-l12-line)" }}><AdminIcon name="danger-triangle-linear" size={16} />Perbaiki {displayedErrorCount} kolom yang tidak valid sebelum melanjutkan.</div>}<div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", marginLeft: "auto" }}><Button variant="outline" onClick={() => { createParent.reset(); updateParent.reset(); setApiError(""); setModal(false); }}>Batal</Button><Button type="submit" form="parent-form" icon="diskette-linear" disabled={displayedErrorCount > 0 || updateParent.loading || createParent.loading}>{editingParent ? (updateParent.loading ? "Menyimpan..." : "Simpan Perubahan") : (createParent.loading ? "Menyimpan..." : "Simpan Akun Orang Tua")}</Button></div></>}>
+      {modal && <Modal title={editingParent ? "Edit Akun Orang Tua / Wali" : "Tambah Orang Tua / Wali"} subtitle={editingParent ? `Perbarui nomor telepon wali ${editingParent.user?.name ?? editingParent.student?.user?.name ?? "siswa"}.` : "Registrasi akun wali murid dan tautkan dengan satu peserta didik."} onClose={() => { createParent.reset(); updateParent.reset(); setApiError(""); setModal(false); }} footer={<>{displayedErrorCount > 0 && <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", maxWidth: "220px", color: "var(--color-error)", fontSize: "var(--text-l12-size)", lineHeight: "var(--text-l12-line)" }}><AdminIcon name="danger-triangle-linear" size={16} />Perbaiki {displayedErrorCount} kolom yang tidak valid sebelum melanjutkan.</div>}<div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", marginLeft: "auto" }}><Button variant="outline" onClick={() => { createParent.reset(); updateParent.reset(); setApiError(""); setModal(false); }}>Batal</Button><Button type="submit" form="parent-form" icon="diskette-linear" disabled={displayedErrorCount > 0 || updateParent.loading || createParent.loading}>{editingParent ? (updateParent.loading ? "Menyimpan..." : "Simpan Perubahan") : (createParent.loading ? "Menyimpan..." : "Simpan Akun Orang Tua")}</Button></div></>}>
         <form id="parent-form" onSubmit={handleSubmit} noValidate>
           {(apiError || createParent.error || updateParent.error) && (
             <InfoBanner tone="danger">{apiError || createParent.error || updateParent.error}</InfoBanner>
           )}
           <div className={s.formGrid}>
+            {!editingParent && <>
             <div className={s.formFull}>
               <Field
                 label="Nama Lengkap Orang Tua / Wali"
@@ -453,6 +429,7 @@ export default function OrangTuaPage() {
                 )}
               </div>
             </div>
+            </>}
             <Field
               label="Nomor WhatsApp / HP Aktif"
               value={form.phone}
@@ -464,6 +441,7 @@ export default function OrangTuaPage() {
               maxLength={15}
               hint={isEditing ? "Kosongkan jika ingin diisi langsung oleh orang tua pada halaman Profil Orang Tua." : undefined}
             />
+            {!editingParent && <>
             <Field
               label="Alamat Email"
               value={form.email}
@@ -483,11 +461,13 @@ export default function OrangTuaPage() {
                 placeholder="Alamat lengkap sesuai domisili (opsional)"
               />
             </div>
+            </>}
           </div>
 
+          {!editingParent && <>
           <div className={s.formSectionTitle}>
-            <span>Siswa Tertaut (Student Linking) *</span>
-            <StatusBadge tone="primary">{totalLinkedChildren} Siswa Terpilih</StatusBadge>
+            <span>Siswa Tertaut *</span>
+            <StatusBadge tone="primary">{selectedStudent ? "1 Siswa Terpilih" : "Pilih 1 Siswa"}</StatusBadge>
           </div>
           <div className={(shouldShowError("student") && fieldErrors.student) || activeFieldErrors.student_id?.[0] ? s.formFieldInvalid : ""}>
             <label className={s.searchField}>
@@ -514,7 +494,6 @@ export default function OrangTuaPage() {
                     className={s.choicePill}
                     onClick={() => {
                       setPrimaryStudentId(item.id);
-                      setAdditionalStudentIds((prev) => prev.filter((id) => id !== item.id));
                       setForm({ ...form, student: formatStudentLabel(item) });
                       setTouched((current) => ({ ...current, student: true }));
                     }}
@@ -559,83 +538,11 @@ export default function OrangTuaPage() {
             )}
           </div>
 
-          {linkedAdditionalStudents.map((childItem) => (
-            <div className={s.linkedStudent} style={{ marginTop: "var(--space-xs)" }} key={childItem.id}>
-              <span className={s.initialAvatar}>{childItem.user?.name?.slice(0, 2).toUpperCase() ?? "—"}</span>
-              <div style={{ flex: 1 }}>
-                <strong>
-                  {childItem.user?.name ?? "—"} <StatusBadge tone="info">Anak Tambahan</StatusBadge>
-                </strong>
-                <small>
-                  NISN: {childItem.nisn} • Kelas {childItem.class_room?.name?.replace(/^Kelas\s+/i, "") ?? "—"}
-                </small>
-              </div>
-              <button
-                type="button"
-                className={s.iconButton}
-                aria-label={`Hapus tautan ${childItem.user?.name ?? "siswa"}`}
-                onClick={() => setAdditionalStudentIds((prev) => prev.filter((id) => id !== childItem.id))}
-              >
-                <AdminIcon name="close-linear" size={14} />
-              </button>
-            </div>
-          ))}
-
-          {firstStudentIdsServerError && (
-            <small className={s.fieldError} role="alert" style={{ marginTop: "var(--space-xs)" }}>
-              <AdminIcon name="danger-triangle-linear" size={14} />
-              {firstStudentIdsServerError}
-            </small>
-          )}
-
-          {totalLinkedChildren < MAX_LINKED_CHILDREN && (
-            <button
-              type="button"
-              className={s.textLink}
-              onClick={() => setShowExtraPicker((open) => !open)}
-              style={{ marginTop: "var(--space-md)", width: "100%", padding: "var(--space-sm)", border: "1px dashed var(--color-primary-light)", borderRadius: "var(--radius-s)" }}
-            >
-              {showExtraPicker ? "Tutup Pencarian Anak Tambahan" : "+ Tautkan Anak / Siswa Lain (Multi-Child Support)"}
-            </button>
-          )}
-
-          {showExtraPicker && totalLinkedChildren < MAX_LINKED_CHILDREN && (
-            <div style={{ marginTop: "var(--space-sm)" }}>
-              <label className={s.searchField}>
-                <AdminIcon name="magnifer-linear" size={16} />
-                <input
-                  aria-label="Cari siswa tambahan"
-                  value={extraStudentQuery}
-                  onChange={(e) => setExtraStudentQuery(e.target.value)}
-                  placeholder="Cari nama atau NISN siswa tambahan..."
-                />
-              </label>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-xs)", marginTop: "var(--space-xs)" }}>
-                {extraSuggestions.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={s.choicePill}
-                    onClick={() => {
-                      setAdditionalStudentIds((prev) =>
-                        prev.includes(item.id) || totalLinkedChildren >= MAX_LINKED_CHILDREN ? prev : [...prev, item.id],
-                      );
-                      setExtraStudentQuery("");
-                    }}
-                  >
-                    + {formatStudentLabel(item)} ({item.nisn})
-                  </button>
-                ))}
-                {extraSuggestions.length === 0 && (
-                  <span className={s.choiceEmpty}>Tidak ada siswa lain yang cocok.</span>
-                )}
-              </div>
-            </div>
-          )}
 
           <div className={s.successLine} style={{ marginTop: "var(--space-md)" }}>
-            <AdminIcon name="check-circle-linear" size={15} /> Data terhubung dengan {totalLinkedChildren} peserta didik aktif
+            <AdminIcon name="check-circle-linear" size={15} /> Akun terhubung dengan 1 peserta didik aktif
           </div>
+          </>}
         </form>
       </Modal>}
       {lockTarget && (
@@ -660,6 +567,10 @@ export default function OrangTuaPage() {
           {lockError && <InfoBanner tone="danger">{lockError}</InfoBanner>}
         </Modal>
       )}
+      {resetTarget && <Modal title={`Reset kata sandi ${resetTarget.name}?`} subtitle={resetTarget.child} onClose={() => { if (!resetParentPassword.loading) setResetTarget(null); }} footer={<><Button variant="outline" disabled={resetParentPassword.loading} onClick={() => setResetTarget(null)}>Batal</Button><Button variant="danger" disabled={resetParentPassword.loading} onClick={() => { void resetParentPassword.run(); }}>{resetParentPassword.loading ? "Memproses..." : "Ya, Reset Sandi"}</Button></>}>
+        <InfoBanner tone="warning">Kata sandi dikembalikan ke tanggal lahir anak (DDMMYYYY) dan wajib diganti saat login berikutnya.</InfoBanner>
+        {resetParentPassword.error && <InfoBanner tone="danger">{resetParentPassword.error}</InfoBanner>}
+      </Modal>}
       {deleteParent && <Modal title="Hapus akun orang tua/wali?" subtitle={deleteParent.user?.name ?? ""} onClose={() => { if (!removeParent.loading) setDeleteParent(null); }} footer={<><Button variant="outline" disabled={removeParent.loading} onClick={() => setDeleteParent(null)}>Batal</Button><Button variant="danger" disabled={removeParent.loading} onClick={() => { void removeParent.run(); }}>{removeParent.loading ? "Menghapus..." : "Ya, Hapus"}</Button></>}>
         <p className={s.pageDescription}>Akun orang tua/wali <strong>{deleteParent.user?.name}</strong> akan dihapus.</p>
         {removeParent.error && <InfoBanner tone="danger">{removeParent.error}</InfoBanner>}

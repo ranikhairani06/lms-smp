@@ -1,47 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Card, Heading, Badge, Stats, Action, Button, Dialog, Notice } from "./ui";
+import { Card, Heading, Badge, Stats, Action, Notice } from "./ui";
 import { subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
-import { useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseAllIds, courseClassName, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, formatAcademicPeriod, normalizeClassLabel, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherDashboardData, type TeacherGradeReport, type TeacherScheduledExam, type TeacherSubmission } from "./teacher-api";
-import { apiRequest } from "@/lib/api";
-import { useAutoDismiss } from "@/lib/useAutoDismiss";
+import { useTeacherResource } from "./useTeacherApi";
+import { courseAllIds, courseClassRoomIds, displayDate, formatAcademicPeriod, normalizeClassLabel, type TeacherCourse, type TeacherDashboardData, type TeacherGradeReport, type TeacherScheduledExam, type TeacherSubmission } from "./teacher-api";
 
 export default function Dashboard({ name }: { name: string }) {
   const dashboard = useTeacherResource<TeacherDashboardData>("dashboard");
   const submissions = useTeacherResource<TeacherSubmission[]>("submissions");
   const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
-  const [fetchedCourseDetails, setFetchedCourseDetails] = useState<TeacherCourse[]>([]);
-  const [detailsRefresh, setDetailsRefresh] = useState(0);
-  const [closing, setClosing] = useState<{ id: number; assessment: TeacherAssessment } | null>(null);
-  const [message, setMessage] = useState("");
-  useAutoDismiss(message, () => setMessage(""));
-  const closeMutation = useTeacherMutation("PUT", "assessments/0", async () => {
-    setMessage("Asesmen berhasil ditutup.");
-    setClosing(null);
-    setDetailsRefresh(n => n + 1);
-    await dashboard.reload();
-  });
-
-  const repCourseIdsKey = [...new Set((dashboard.data?.courses || []).filter(course => !Array.isArray(course.sections)).map(course => course.id).filter(Boolean))].sort((a, b) => a - b).join(",");
-  useEffect(() => {
-    const idsToFetch = repCourseIdsKey ? repCourseIdsKey.split(",").map(Number).filter(Boolean) : [];
-    if (!idsToFetch.length) return;
-    let active = true;
-    void Promise.all(
-      idsToFetch.map(async id => unwrapData<TeacherCourse>(await apiRequest<unknown>(`teacher/courses/${id}`))),
-    ).then(results => {
-      if (active) setFetchedCourseDetails(results);
-    }).catch(() => undefined);
-    return () => { active = false; };
-  }, [repCourseIdsKey, detailsRefresh]);
-
   const courses = dashboard.data?.courses || [];
-  const fetchedById = new Map(fetchedCourseDetails.map(course => [course.id, course]));
-  const courseDetails = courses.map(course => Array.isArray(course.sections) ? course : fetchedById.get(course.id)).filter((course): course is TeacherCourse => Boolean(course));
   const base = courses[0] ? subjectUrl(String(courses[0].id)) : "/guru/mata-pelajaran";
   const courseCount = dashboard.data?.courses?.length;
   const courseClassIds = new Set(courses.flatMap(course => courseClassRoomIds(course)));
@@ -55,51 +25,8 @@ export default function Dashboard({ name }: { name: string }) {
     return course?.id ? subjectUrl(String(course.id)) : base;
   };
 
-  const seenAssessmentIds = new Set<number>();
-  const allAssessments = courseDetails.flatMap(course => {
-    const summaryCourse = courses.find(item => item.id === course.id || courseAllIds(item).includes(course.id)) || course;
-    const singleClass = courseSingleClassName(course);
-    const fallbackStudentsCount = course.students_count ?? courseStudentsCountForClass(summaryCourse, singleClass) ?? summaryCourse.students_count ?? 0;
-    const courseBase = subjectPathForCourse(course);
-    return (course.sections || []).flatMap(section =>
-      (section.assessments || []).flatMap(assessment => {
-        if (seenAssessmentIds.has(assessment.id)) return [];
-        seenAssessmentIds.add(assessment.id);
-        const studentsCount = typeof assessment.audience_students_count === "number"
-          ? assessment.audience_students_count
-          : fallbackStudentsCount;
-        return [{ assessment, course: summaryCourse, detailCourse: course, studentsCount, courseBase }];
-      }),
-    );
-  });
-
   const submissionRows = submissions.data || [];
-  const activeAssessments = allAssessments
-    .filter(({ assessment }) => assessment.is_published)
-    .slice(0, 5)
-    .map(({ assessment, course, detailCourse, studentsCount, courseBase }) => {
-      const submittedStudents = new Set(
-        submissionRows
-          .filter(item => item.assessment?.id === assessment.id && item.status !== "in_progress")
-          .map(item => item.student?.id ?? item.id),
-      );
-      const count = submittedStudents.size;
-      const percent = studentsCount > 0 ? Math.min(100, Math.round(count / studentsCount * 100)) : 0;
-      const audienceClasses = Array.isArray(assessment.audience_class_room_names) && assessment.audience_class_room_names.length > 0
-        ? assessment.audience_class_room_names.map(normalizeClassLabel).filter(Boolean).join(", ")
-        : "";
-      return {
-        id: assessment.id,
-        assessment,
-        name: assessment.title,
-        group: audienceClasses || courseSingleClassName(detailCourse) || courseClassName(course) || `K${assessment.target_grade}`,
-        subject: course.teaching_assignment?.subject?.code ? `${course.teaching_assignment.subject.code} · ${course.name}` : course.name,
-        percent,
-        count: studentsCount > 0 ? `${count} / ${studentsCount} Siswa` : `${count} Pengumpulan`,
-        deadline: displayDate(assessment.end_at),
-        href: `${courseBase}/asesmen/${assessment.id}/pengumpulan`,
-      };
-    });
+
 
   const pendingMap = new Map<number, { id: number; title: string; files: number; href: string }>();
   submissionRows
@@ -154,33 +81,6 @@ export default function Dashboard({ name }: { name: string }) {
   const nextExamClasses = examClassNames(nextExam);
   const nextExamSubject = nextExam?.subject?.name || nextExam?.course_name || "";
 
-  async function confirmCloseAssessment() {
-    if (!closing) return;
-    const { id, assessment } = closing;
-    await closeMutation.run({
-      title: assessment.title,
-      description: assessment.description ?? null,
-      assessment_type: assessment.assessment_type,
-      target_grade: assessment.target_grade,
-      target_classes: assessment.target_classes ?? null,
-      is_exam: Boolean(assessment.is_exam),
-      require_fullscreen: Boolean(assessment.require_fullscreen),
-      anti_copy_paste: Boolean(assessment.anti_copy_paste),
-      allow_late_submission: Boolean(assessment.allow_late_submission),
-      late_penalty_per_day: assessment.late_penalty_per_day ?? 0,
-      grades_published: Boolean(assessment.grades_published),
-      show_explanation_after_submission: Boolean(assessment.show_explanation_after_submission),
-      shuffle_questions: Boolean(assessment.shuffle_questions),
-      shuffle_options: Boolean(assessment.shuffle_options),
-      is_published: false,
-      duration_minutes: assessment.duration_minutes,
-      start_at: assessment.start_at ?? null,
-      end_at: assessment.end_at,
-      maximum_attempt: assessment.maximum_attempt ?? 1,
-      passing_score: assessment.passing_score ?? null,
-    }, `assessments/${id}`);
-  }
-
   const hasPeriod = Boolean(dashboard.data?.academic_year || dashboard.data?.semester);
 
   return <div className="tg-dashboard">
@@ -192,37 +92,14 @@ export default function Dashboard({ name }: { name: string }) {
       { label: "Perlu Dinilai", value: gradingCount ?? "—", note: "", icon: "clipboard-text", warning: true },
     ]} />
 
-    {(dashboard.loading || dashboard.error || submissions.error || gradeReport.error || closeMutation.error || message) && (
-      <Notice tone={dashboard.error || submissions.error || gradeReport.error || closeMutation.error ? "error" : "info"}>
-        {dashboard.error || submissions.error || gradeReport.error || closeMutation.error || message || "Memuat data beranda..."}
+    {(dashboard.loading || dashboard.error || submissions.error || gradeReport.error) && (
+      <Notice tone={dashboard.error || submissions.error || gradeReport.error ? "error" : "info"}>
+        {dashboard.error || submissions.error || gradeReport.error || "Memuat data beranda..."}
       </Notice>
     )}
 
     <div className="tg-columns">
       <div className="tg-stack">
-        <Card title="Asesmen & Kuis Aktif">
-          {activeAssessments.map(item => <div className="tg-subcard tg-assessment" key={item.id}>
-            <div className="tg-between tg-assessment-heading">
-              <div className="tg-row tg-assessment-title">
-                <span className="tg-class-tile">{item.group}</span>
-                <div><h3>{item.name}</h3><p className="tg-small">{item.subject}</p></div>
-              </div>
-              <Badge tone="warning"><Solar name="clock-circle" />Batas: {item.deadline}</Badge>
-            </div>
-            <div className="tg-progress">
-              <div className="tg-between tg-small"><span>Progres Pengumpulan</span><strong>{item.count}</strong></div>
-              <div className="tg-track" role="progressbar" aria-label={`Progres pengumpulan ${item.name}`} aria-valuenow={item.percent} aria-valuemin={0} aria-valuemax={100}>
-                <span style={{ width: `${item.percent}%` }} />
-              </div>
-            </div>
-            <div className="tg-actions tg-assessment-actions">
-              <Action href={item.href} secondary><Solar name="eye" />Pantau</Action>
-              <Button tone="danger" onClick={() => setClosing({ id: item.id, assessment: item.assessment })}>Tutup</Button>
-            </div>
-          </div>)}
-          {!activeAssessments.length && !dashboard.loading && <p className="tg-small">Belum ada asesmen atau kuis aktif.</p>}
-        </Card>
-
         <Card title="Menunggu Penilaian">
           {pendingAssessments.map((item, index) => <div className="tg-subcard tg-pending" key={item.id}>
             <span className={`tg-pending-icon tg-pending-icon-${index}`}><Solar name={index === 0 ? "clipboard-check" : "pen-new-square"} /></span>
@@ -272,6 +149,5 @@ export default function Dashboard({ name }: { name: string }) {
       </aside>
     </div>
 
-    {closing && <Dialog title="Tutup asesmen ini?" onClose={() => setClosing(null)}><p>Asesmen <strong>{closing.assessment.title}</strong> akan diubah statusnya menjadi tidak diterbitkan (ditutup).</p><div className="tg-actions"><Button tone="outline" onClick={() => setClosing(null)}>Batal</Button><Button tone="danger" disabled={closeMutation.loading} onClick={() => void confirmCloseAssessment()}>{closeMutation.loading ? "Menutup..." : "Tutup Asesmen"}</Button></div></Dialog>}
   </div>;
 }

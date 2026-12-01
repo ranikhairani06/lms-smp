@@ -20,6 +20,7 @@ export type ParentCourseProgressRow = {
 
 export type ParentSubmissionRow = {
   id: string;
+  assessmentId: number;
   courseId: number | null;
   courseName: string;
   slug: string;
@@ -36,6 +37,15 @@ export type ParentSubmissionRow = {
   kktpStatus: string | null;
 };
 
+export type ParentAvailableAssessment = {
+  id: number;
+  courseName: string;
+  slug: string;
+  assessmentName: string;
+  assessmentType: string;
+  endAt: string | null;
+};
+
 export type ParentSubjectSummary = {
   slug: string;
   name: string;
@@ -43,6 +53,8 @@ export type ParentSubjectSummary = {
   kktp: number | null;
   task: number | null;
   taskCount: number;
+  assessment: number | null;
+  assessmentCount: number;
   formative: number | null;
   formativeCount: number;
   uts: number | null;
@@ -61,6 +73,7 @@ export type ParentDashboardData = {
   academicYearName: string | null;
   courseProgress: ParentCourseProgressRow[];
   submissions: ParentSubmissionRow[];
+  availableAssessments: ParentAvailableAssessment[];
   alerts: string[];
   pendingGrading: number;
 };
@@ -239,6 +252,7 @@ export const getParentDashboard = cache(async function getParentDashboardData(st
 
       return [{
         id: String(value.id ?? index),
+        assessmentId: number(assessment.id) ?? 0,
         courseId: number(course.id),
         courseName,
         slug: slugify(courseName),
@@ -256,6 +270,18 @@ export const getParentDashboard = cache(async function getParentDashboardData(st
       }];
     });
 
+    const availableAssessments: ParentAvailableAssessment[] = (Array.isArray(data.available_assessments) ? data.available_assessments : []).flatMap((value) => {
+      if (!isRecord(value)) return [];
+      const assessment = value;
+      const course = record(record(assessment.section).course);
+      const courseName = text(course.name);
+      const assessmentName = text(assessment.title);
+      const assessmentType = text(assessment.assessment_type);
+      const id = number(assessment.id);
+      if (id === null || !courseName || !assessmentName || !assessmentType) return [];
+      return [{ id, courseName, slug: slugify(courseName), assessmentName, assessmentType, endAt: text(assessment.end_at) }];
+    });
+
     const rawAlerts = data.alerts;
     const alerts = Array.isArray(rawAlerts)
       ? rawAlerts.filter((alert): alert is string => typeof alert === "string" && Boolean(alert.trim()))
@@ -270,6 +296,7 @@ export const getParentDashboard = cache(async function getParentDashboardData(st
       academicYearName: text(record(data.academic_year).name),
       courseProgress,
       submissions,
+      availableAssessments,
       alerts,
       pendingGrading,
     };
@@ -330,6 +357,9 @@ export function parentSubjects(
       values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 
     const taskScores = scoredBy("practice");
+    const assessmentScores = entries
+      .filter((entry) => entry.assessmentType !== "practice" && entry.score !== null)
+      .map((entry) => entry.score as number);
     const formativeScores = scoredBy("daily_exam");
     const utsScores = scoredBy("midterm");
     const finalScores = scoredBy("final");
@@ -358,6 +388,8 @@ export function parentSubjects(
       kktp,
       task: average(taskScores),
       taskCount: taskScores.length,
+      assessment: average(assessmentScores),
+      assessmentCount: assessmentScores.length,
       formative: average(formativeScores),
       formativeCount: formativeScores.length,
       uts: average(utsScores),

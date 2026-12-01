@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Solar } from "../siswa/_components/icon";
 import { ParentCard } from "./parent-components";
-import ParentChildSwitcher from "./parent-child-switcher";
 import {
   assessmentCategory,
   formatScore,
@@ -9,7 +8,6 @@ import {
   getParentDashboard,
   parentSubjects,
   parseStudentIdParam,
-  resolveCommonKktp,
   studentAcademicYear,
   studentClass,
   studentName,
@@ -37,12 +35,7 @@ export default async function ParentDashboard({
   const overallAverage = gradedSubmissions.length > 0
     ? gradedSubmissions.reduce((sum, item) => sum + (item.score ?? 0), 0) / gradedSubmissions.length
     : null;
-  const commonKktp = resolveCommonKktp(subjects);
-  const averageBadge = overallAverage === null
-    ? "Belum Ada Nilai"
-    : commonKktp !== null
-      ? (overallAverage >= commonKktp ? `Di Atas KKTP ${formatScore(commonKktp)}` : `Di Bawah KKTP ${formatScore(commonKktp)}`)
-      : "Nilai Tersedia";
+  const averageBadge = overallAverage === null ? "Belum Ada Nilai" : "Nilai Tersedia";
 
   const totalMaterials = data.courseProgress.reduce((sum, item) => sum + item.materialsTotal, 0);
   const completedMaterials = data.courseProgress.reduce((sum, item) => sum + item.materialsCompleted, 0);
@@ -70,8 +63,6 @@ export default async function ParentDashboard({
         </div>
       </section>
 
-      <ParentChildSwitcher childrenList={data.children} />
-
       <ParentCard className="parent-student-card">
         <div className="parent-student-photo" aria-hidden="true">{initials(studentName(student))}</div>
         <div className="parent-student-details">
@@ -84,7 +75,7 @@ export default async function ParentDashboard({
 
       <div className="parent-overview-grid">
         <ParentCard className="parent-average-card">
-          <div className="parent-section-title"><h2>Rata-rata Nilai</h2><span className="parent-kktp-badge"><Solar name="check-circle" /> {averageBadge}</span></div>
+          <div className="parent-section-title"><h2>Rata-rata Nilai</h2><span className="parent-target-badge"><Solar name="check-circle" /> {averageBadge}</span></div>
           <div className="parent-average-content"><div className="parent-score-ring"><Solar name="square-academic-cap" /></div><div>
             <strong className="parent-average-score">{formatScore(overallAverage)}</strong>
               <span className="parent-score-outof"> / 100</span>
@@ -111,22 +102,12 @@ export default async function ParentDashboard({
 
       <div className="parent-lower-grid">
         <ParentCard className="parent-grades-card">
-          <div className="parent-section-title parent-grades-title"><div><h2>Daftar Nilai Mata Pelajaran</h2><p>Rekap nilai</p></div><span className="parent-kktp-badge parent-kktp-blue"><Solar name="tuning-2" /> Standar KKTP: {commonKktp !== null ? formatScore(commonKktp) : "—"}</span></div>
+          <div className="parent-section-title parent-grades-title"><div><h2>Daftar Nilai Mata Pelajaran</h2><p>Rata-rata nilai tugas dan asesmen yang sudah dipublikasikan</p></div></div>
           <div className="parent-table-wrap" tabIndex={0} role="region" aria-label="Daftar nilai mata pelajaran"><table className="parent-grades-table">
-            <thead><tr><th>Mata Pelajaran</th><th>Guru Pengampu</th><th>Tugas</th><th>Formatif</th><th>UTS</th><th>Status KKTP</th></tr></thead>
-            <tbody>{subjects.map((subject) => {
-              const statusClass = subject.status === "Tuntas" || subject.status === "Tersedia"
-                ? "is-done"
-                : subject.status === "Perlu Perhatian"
-                  ? "is-attention"
-                  : "is-neutral";
-              const utsLow = subject.uts !== null && subject.kktp !== null && subject.uts < subject.kktp;
-              return <tr className={subject.status === "Perlu Perhatian" ? "parent-row-attention" : undefined} key={subject.slug}>
-                <td><strong>{subject.slug === "ipa" ? "IPA" : subject.name}</strong></td><td>{subject.teacher}</td><td><strong>{formatScore(subject.task)}</strong></td><td><strong>{formatScore(subject.formative)}</strong></td>
-                <td><strong className={utsLow ? "is-low" : undefined}>{formatScore(subject.uts)}</strong></td>
-                <td><span className={`parent-status ${statusClass}`}>{subject.status}</span></td>
-              </tr>;
-            })}{!subjects.length && <tr><td colSpan={6} className="parent-empty-state">Belum ada hasil belajar.</td></tr>}</tbody>
+            <thead><tr><th>Mata Pelajaran</th><th>Guru Pengampu</th><th>Tugas</th><th>Asesmen</th></tr></thead>
+            <tbody>{subjects.map((subject) => <tr key={subject.slug}>
+              <td><strong>{subject.slug === "ipa" ? "IPA" : subject.name}</strong></td><td>{subject.teacher}</td><td><strong>{formatScore(subject.task)}</strong></td><td><strong>{formatScore(subject.assessment)}</strong></td>
+            </tr>)}{!subjects.length && <tr><td colSpan={4} className="parent-empty-state">Belum ada hasil belajar.</td></tr>}</tbody>
           </table></div>
           <div className="parent-table-footer"><span>Menampilkan {subjects.length} mata pelajaran terdaftar</span><Link className="parent-table-footer-link" href={withStudentQuery("/orang-tua/hasil-belajar", studentId)}>Lihat Semua Hasil Belajar <Solar name="arrow-right" /></Link></div>
         </ParentCard>
@@ -163,7 +144,7 @@ export default async function ParentDashboard({
                   <small>{!latestItem
                     ? "—"
                     : latestItem.score !== null
-                      ? (latestItem.kktpStatus === "tuntas" ? "Tuntas" : latestItem.kktpStatus === "belum_tuntas" ? "Perlu Perhatian" : assessmentCategory(latestItem.assessmentType))
+                      ? assessmentCategory(latestItem.assessmentType)
                       : (!latestItem.gradeVisible ? "Menunggu publikasi" : "Menunggu dinilai")}</small>
                 </div>
               </div>

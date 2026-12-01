@@ -4,7 +4,7 @@ import { BackendError, backendFetch, SESSION_COOKIE, sessionToken } from "@/lib/
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES } from "@/lib/uploadLimits";
 
 type Context = { params: Promise<{ path: string[] }> };
-type Endpoint = { pattern: RegExp; methods: string[]; upload?: boolean; optionalUpload?: boolean };
+type Endpoint = { pattern: RegExp; methods: string[]; upload?: boolean; optionalUpload?: boolean; binary?: boolean };
 
 const endpoints: Endpoint[] = [
   { pattern: /^dashboard$/, methods: ["GET"] },
@@ -39,6 +39,7 @@ const endpoints: Endpoint[] = [
   { pattern: /^assessments\/\d+\/publish-grades$/, methods: ["PATCH", "PUT"] },
   { pattern: /^questions\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
   { pattern: /^submissions$/, methods: ["GET"] },
+  { pattern: /^answers\/\d+\/file$/, methods: ["GET"], binary: true },
   { pattern: /^submissions\/\d+\/grade$/, methods: ["POST"] },
   { pattern: /^grades\/report$/, methods: ["GET"] },
   { pattern: /^grades\/export$/, methods: ["GET"] },
@@ -126,6 +127,14 @@ async function handle(request: NextRequest, context: Context) {
     }, token);
     if (response.status === 204) return new NextResponse(null, { status: 204, headers: noStore });
     if (response.status >= 500) return jsonError("Terjadi gangguan pada server. Silakan coba lagi.", 502);
+    if (route.binary && response.ok) {
+      const binaryHeaders = new Headers(noStore);
+      for (const headerName of ["content-type", "content-disposition", "content-length"]) {
+        const value = response.headers.get(headerName);
+        if (value) binaryHeaders.set(headerName, value);
+      }
+      return new NextResponse(response.body, { status: response.status, headers: binaryHeaders });
+    }
     if ((endpoint === "grades/export" || endpoint === "schedules/export" || /^courses\/\d+\/grade-ledger\/export$/.test(endpoint)) && response.ok) {
       const exportHeaders = new Headers(noStore);
       const exportType = response.headers.get("content-type");

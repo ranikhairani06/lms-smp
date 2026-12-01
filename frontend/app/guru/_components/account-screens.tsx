@@ -9,7 +9,7 @@ import { Action, Badge, Button, Card, Dialog, Empty, Heading, Notice, Period, Ta
 import { exportCsv, mean, subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseAllIds, courseClassNames, displayDate, downloadTeacherGradesExport, downloadTeacherSchedulesExport, fieldErrorMessage, formatSemesterName, normalizeClassLabel, submissionClassName, unwrapData, type TeacherActivitiesResponse, type TeacherActivityItem, type TeacherCourse, type TeacherGradeReport, type TeacherSchedule, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { courseAllIds, courseClassNames, displayDate, downloadTeacherSchedulesExport, fieldErrorMessage, formatSemesterName, normalizeClassLabel, submissionClassName, unwrapData, type TeacherActivitiesResponse, type TeacherActivityItem, type TeacherCourse, type TeacherGradeReport, type TeacherSchedule, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
 type ExportComponentOption = {
   key: string;
@@ -26,8 +26,6 @@ export function ResultsExport() {
   const [selectedComponentKeys, setSelectedComponentKeys] = useState<string[] | null>(null);
   const [courseDetailsMap, setCourseDetailsMap] = useState<Record<number, TeacherCourse>>({});
   const [downloaded, setDownloaded] = useState("");
-  const [exportingExcel, setExportingExcel] = useState(false);
-  const [exportError, setExportError] = useState("");
   useAutoDismiss(downloaded, () => setDownloaded(""));
   const availableSubjects = (courses.data || []).map(course => ({
     id: String(course.id),
@@ -162,46 +160,14 @@ export function ResultsExport() {
   ]);
   const exportFileBase = `rekap_nilai_${(subject?.name || subject?.id || "hasil").toLowerCase().replace(/[^a-z0-9]+/g, "_")}_${selectedGroups.join("-") || "semua"}`;
 
-  async function handleExportExcel() {
-    setExportingExcel(true);
-    setExportError("");
-    setDownloaded("");
-    try {
-      const selectedClassRoomIds = [...new Set([
-        ...(subject?.course.course_classes || [])
-          .filter(item => selectedGroups.includes(normalizeClassLabel(item.class_room_name)))
-          .map(item => item.class_room_id)
-          .filter((id): id is number => typeof id === "number"),
-        ...rows
-          .map(row => row.classRoomId)
-          .filter((id): id is number => typeof id === "number"),
-      ])];
-      const singleAssessmentId = selectedAssessmentComponents.length === 1 && selectedAssessmentComponents[0].assessmentIds.length === 1
-        ? selectedAssessmentComponents[0].assessmentIds[0]
-        : undefined;
-      const subjectApiId = subject?.course.teaching_assignment?.subject?.id;
-      await downloadTeacherGradesExport({
-        ...(typeof subjectApiId === "number" ? { subject_id: subjectApiId } : {}),
-        ...(selectedCourseIds.length > 0 ? { course_ids: selectedCourseIds } : {}),
-        ...(selectedClassRoomIds.length > 0 ? { class_room_ids: selectedClassRoomIds } : {}),
-        ...(typeof singleAssessmentId === "number" ? { assessment_id: singleAssessmentId } : {}),
-      }, `${exportFileBase}.xlsx`);
-      setDownloaded("Berkas Excel (.xlsx) berhasil diunduh dari server.");
-    } catch (cause) {
-      setExportError(cause instanceof Error ? cause.message : "Rekap nilai Excel belum dapat diunduh.");
-    } finally {
-      setExportingExcel(false);
-    }
-  }
-
   return <>
-    <Heading hero title="Ekspor Hasil Pembelajaran" description="Unduh rekap nilai dalam format Excel (.xlsx) atau CSV sesuai pratinjau." action={<Period academicYear={courses.academicYear} semester={courses.semester} />} />
+    <Heading hero title="Ekspor Hasil Pembelajaran" description="Unduh rekap nilai dalam format CSV sesuai pratinjau." action={<Period academicYear={courses.academicYear} semester={courses.semester} />} />
     <div className="tg-export-columns">
       <Card title="Konfigurasi Ekspor">
         <div className="tg-stack">
           <label className="tg-field">
             <span className="tg-label">Mata Pelajaran</span>
-            <select value={subject?.id || ""} onChange={event => { setSubjectId(event.target.value); setGroups(null); setSelectedComponentKeys(null); setDownloaded(""); setExportError(""); }}>
+            <select value={subject?.id || ""} onChange={event => { setSubjectId(event.target.value); setGroups(null); setSelectedComponentKeys(null); setDownloaded(""); }}>
               {availableSubjects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
@@ -209,7 +175,7 @@ export function ResultsExport() {
             <div className="tg-between">
               <legend className="tg-label">Rombongan Belajar / Kelas</legend>
               {availableGroups.length > 1 && (
-                <Button type="button" tone="ghost" onClick={() => { setGroups(selectedGroups.length === availableGroups.length ? [] : availableGroups); setDownloaded(""); setExportError(""); }}>
+                <Button type="button" tone="ghost" onClick={() => { setGroups(selectedGroups.length === availableGroups.length ? [] : availableGroups); setDownloaded(""); }}>
                   {selectedGroups.length === availableGroups.length ? "Hapus Semua" : "Pilih Semua"}
                 </Button>
               )}
@@ -222,7 +188,6 @@ export function ResultsExport() {
                   onChange={event => {
                     setGroups(event.target.checked ? [...new Set([...selectedGroups, group])] : selectedGroups.filter(value => value !== group));
                     setDownloaded("");
-                    setExportError("");
                   }}
                 />
                 <span>Kelas {group}</span>
@@ -253,17 +218,11 @@ export function ResultsExport() {
               </label>
             )) : <p className="tg-small">Belum ada tugas atau asesmen pada mata pelajaran ini.</p>}
           </fieldset>
-          <Notice tone="warning">Format berkas: Excel (.xlsx) atau CSV sesuai pratinjau</Notice>
           <p className="tg-small">{rows.length} siswa · {selectedComponents.length} komponen nilai</p>
-          <Button disabled={exportingExcel || !rows.length || !selectedComponents.length} onClick={() => void handleExportExcel()}>
-            <Solar name="download-minimalistic" />
-            {exportingExcel ? "Mengunduh Excel..." : "Unduh Excel (.xlsx)"}
-          </Button>
           <Button tone="outline" disabled={!rows.length || !selectedComponents.length} onClick={() => { exportCsv(exportFileBase, [exportHeaders, ...exportRows]); setDownloaded("Berkas rekap nilai CSV berhasil dibuat sesuai pratinjau."); }}>
             <Solar name="download-minimalistic" />
             Unduh CSV
           </Button>
-          {exportError && <div role="alert"><Notice tone="error">{exportError}</Notice></div>}
           {downloaded && <div role="status"><Notice tone="success">{downloaded}</Notice></div>}
         </div>
       </Card>

@@ -1,6 +1,5 @@
 import { Solar } from "../../siswa/_components/icon";
 import { ParentCard, ParentPageHeading } from "../parent-components";
-import ParentChildSwitcher from "../parent-child-switcher";
 import { requireUser } from "@/lib/backend";
 import { initials } from "@/lib/auth-types";
 import { EmptyState } from "@/components/lms/state";
@@ -27,7 +26,6 @@ export default async function ParentProfilePage({
   const learningStatus = studentLearningStatus(student);
   return <>
     <ParentPageHeading title="Profil Orang Tua / Wali Murid" description="Informasi data anak terhubung, kontak WhatsApp, dan pusat layanan sekolah." />
-    <ParentChildSwitcher childrenList={data.children} />
     <div className="parent-profile-grid">
       <ParentCard className="parent-about-card">
         <div className="parent-section-title parent-divided-heading"><h2>Siswa Terhubung</h2></div>

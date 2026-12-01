@@ -1,6 +1,5 @@
 import { Solar } from "../../siswa/_components/icon";
 import { ParentCard, ParentPageHeading, ParentProgressBar, ParentStat } from "../parent-components";
-import ParentChildSwitcher from "../parent-child-switcher";
 import { formatDateTime, formatShortDate, getParentDashboard, parseStudentIdParam, selectUpcomingSubmissions, studentName } from "../parent-api";
 import { EmptyState } from "@/components/lms/state";
 
@@ -14,7 +13,6 @@ export default async function ParentProgressPage({
   if (!data.courseProgress.length && !data.submissions.length) {
     return (
       <>
-        <ParentChildSwitcher childrenList={data.children} />
         <EmptyState title="Belum ada data progres belajar." description="Data progres akan tampil setelah tersedia." />
       </>
     );
@@ -31,7 +29,6 @@ export default async function ParentProgressPage({
 
   return <>
     <ParentPageHeading title="Pemantauan Progres Belajar Siswa" description={<>Pelacakan ketuntasan materi pembelajaran dan penyelesaian asesmen ananda <strong className="parent-inline-link">{studentName(data.student)}</strong>.</>} />
-    <ParentChildSwitcher childrenList={data.children} />
     <div className="parent-stats-grid parent-progress-stats">
       <ParentStat
         label="MATERI TUNTAS"

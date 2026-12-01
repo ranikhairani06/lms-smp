@@ -8810,7 +8810,7 @@
 }
 
 .student-app .es-ah .es-mh-table-card {
-  border: 1px solid #d0d5e0;
+  border: 0;
 }
 
 .student-app .es-ah .es-ah-table {
@@ -8843,8 +8843,8 @@
 }
 
 .student-app .es-ah .es-ah-table td {
-  padding: 16px;
-  vertical-align: top;
+  padding: 18px 14px;
+  vertical-align: middle;
 }
 
 .student-app .es-ah .es-ah-table td > strong {

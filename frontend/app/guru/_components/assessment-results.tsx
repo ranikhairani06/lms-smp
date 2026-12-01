@@ -22,7 +22,7 @@ function submissionAttachment(submission?: TeacherSubmission): string | undefine
 
 function submissionAttachmentUrl(submission?: TeacherSubmission): string | undefined {
   const answer = submissionAttachmentAnswer(submission);
-  if (answer?.file_url && /^https?:\/\//i.test(answer.file_url)) return answer.file_url;
+  if (answer?.file_url) return answer.file_url;
   if (answer?.file_path && /^https?:\/\//i.test(answer.file_path)) return answer.file_path;
   return undefined;
 }

@@ -21,6 +21,9 @@ export type AuthUser = {
     student_id?: number | null;
     phone?: string | null;
     address?: string | null;
+    student?: {
+      user?: { name?: string | null } | null;
+    } | null;
   } | null;
 };
 

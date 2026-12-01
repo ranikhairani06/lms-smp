@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Solar } from "../../siswa/_components/icon";
 import { ParentCard, ParentPageHeading, ParentStat } from "../parent-components";
-import ParentChildSwitcher from "../parent-child-switcher";
 import { formatScore, getParentDashboard, parentSubjects, parseStudentIdParam, resolveCommonKktp, studentName, withStudentQuery } from "../parent-api";
 import { EmptyState } from "@/components/lms/state";
 
@@ -16,7 +15,6 @@ export default async function ParentResultsPage({
   if (!parentSubjectResults.length) {
     return (
       <>
-        <ParentChildSwitcher childrenList={data.children} />
         <EmptyState title="Belum ada hasil belajar." description="Data penilaian akan tampil setelah tersedia." />
       </>
     );
@@ -41,7 +39,6 @@ export default async function ParentResultsPage({
   return (
     <>
       <ParentPageHeading title="Hasil Belajar Peserta Didik" description={`Ringkasan evaluasi formatif, sumatif, dan rekapitulasi nilai akademik ananda ${studentName(data.student)}.`} />
-      <ParentChildSwitcher childrenList={data.children} />
       <div className="parent-stats-grid parent-results-stats">
         <ParentStat
           label="RATA-RATA NILAI AKHIR"

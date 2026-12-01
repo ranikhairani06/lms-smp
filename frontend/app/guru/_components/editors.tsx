@@ -516,7 +516,6 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
     if (!publish && hasValidEnd && !editing && isAssessmentDeadlinePast(form.end)) { setError(`Batas akhir ${itemLabel} harus berada setelah waktu sekarang.`); return; }
     if (formKind === "kuis" && (!Number.isInteger(form.durationMinutes) || (form.durationMinutes || 0) < 5 || (form.durationMinutes || 0) > 240)) { setError("Durasi kuis harus antara 5 sampai 240 menit."); return; }
     if (formKind === "kuis" && (!Number.isInteger(form.maximumAttempt) || (form.maximumAttempt || 0) < 1)) { setError("Jatah token ujian minimal 1 kali."); return; }
-    if (form.passingScore !== null && form.passingScore !== undefined && (Number.isNaN(form.passingScore) || form.passingScore < 0 || form.passingScore > 100)) { setError("Nilai batas ketuntasan (KKTP) harus antara 0 sampai 100."); return; }
     if (form.allowLateSubmission && (form.latePenaltyPerDay === null || form.latePenaltyPerDay === undefined || Number.isNaN(form.latePenaltyPerDay) || form.latePenaltyPerDay < 0 || form.latePenaltyPerDay > 100)) { setError("Penalti keterlambatan per hari harus antara 0 sampai 100."); return; }
     const resolvedUiType = assessmentTypeForUiLabel(form.type);
     const assessmentType = formKind === "tugas"
@@ -780,8 +779,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
           <label className="tg-assessment-static-toggle"><span><strong>Acak nomor urut soal</strong><small>Setiap siswa melihat urutan butir yang berlainan saat asesmen.</small></span><input className="tg-assessment-switch-control" type="checkbox" checked={form.shuffleQuestions ?? false} onChange={event => change({ shuffleQuestions: event.target.checked })} /></label>
           <label className="tg-assessment-static-toggle"><span><strong>Acak urutan opsi (A–D)</strong><small>Pilihan ganda diacak secara mandiri di perangkat siswa.</small></span><input className="tg-assessment-switch-control" type="checkbox" checked={form.shuffleOptions ?? false} onChange={event => change({ shuffleOptions: event.target.checked })} /></label>
         </Card>
-        <Card className="tg-assessment-randomization" title="Mode Ujian & Keamanan">
-          <label className="tg-assessment-static-toggle"><span><strong>Mode Ujian</strong><small>Tandai asesmen ini sebagai ujian resmi dengan pengawasan sesi.</small></span><input className="tg-assessment-switch-control" type="checkbox" checked={form.isExam ?? false} onChange={event => change({ isExam: event.target.checked })} /></label>
+        <Card className="tg-assessment-randomization" title="Keamanan">
           <label className="tg-assessment-static-toggle"><span><strong>Wajib Layar Penuh</strong><small>Siswa diwajibkan membuka layar penuh saat mengerjakan ujian.</small></span><input className="tg-assessment-switch-control" type="checkbox" checked={form.requireFullscreen ?? false} onChange={event => change({ requireFullscreen: event.target.checked })} /></label>
           <label className="tg-assessment-static-toggle"><span><strong>Cegah Salin-Tempel</strong><small>Nonaktifkan salin-tempel (anti copy-paste) selama pengerjaan.</small></span><input className="tg-assessment-switch-control" type="checkbox" checked={form.antiCopyPaste ?? false} onChange={event => change({ antiCopyPaste: event.target.checked })} /></label>
         </Card>
@@ -815,20 +813,6 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
                   <input aria-label="Waktu batas akhir" type="time" required min={endDate && endDate === startDate ? startTime : undefined} value={endTime} onChange={event => change({ end: `${endDate || defaultEnd.split("T")[0]}T${event.target.value}` })} />
                 </div>
               </div>
-            </Field>
-            <Field label="KKTP / Nilai Minimum Lulus (Opsional)">
-              <input
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                placeholder="Kosongkan jika tidak ada KKTP"
-                value={form.passingScore ?? ""}
-                onChange={event => {
-                  const raw = event.target.value.trim();
-                  change({ passingScore: raw === "" ? null : Number(raw) });
-                }}
-              />
             </Field>
             <label className="tg-assessment-static-toggle">
               <span>

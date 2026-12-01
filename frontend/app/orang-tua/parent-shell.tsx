@@ -37,6 +37,7 @@ function ParentShellContent({ children, user, studentId }: { children: ReactNode
         ? menu[3]
         : menu[0];
   const currentTitle = currentItem.label;
+  const studentName = user.parent_profile?.student?.user?.name || user.name;
   const currentSubject = pathname.includes("/hasil-belajar/")
     ? pathname.split("/").filter(Boolean).at(-1)?.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ")
     : undefined;
@@ -66,9 +67,10 @@ function ParentShellContent({ children, user, studentId }: { children: ReactNode
           title: currentTitle,
           rightSlot: <div className="parent-topbar-actions">
             <div className="parent-user-chip">
-              <span className="parent-avatar">{initials(user.name)}</span>
+              <span className="parent-avatar">{initials(studentName)}</span>
               <span>
-                <strong>{user.name}</strong>
+                <strong>{studentName}</strong>
+                <small>Orang tua / Wali</small>
               </span>
             </div>
           </div>,
