@@ -2356,7 +2356,8 @@
   }
  
   .parent-notification-popover {
-    right: calc(var(--space-2xl) * -1);
+    right: 0;
+    max-width: calc(100vw - var(--space-xl));
   }
 }
 

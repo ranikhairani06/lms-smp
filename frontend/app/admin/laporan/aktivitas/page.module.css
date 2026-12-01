@@ -232,3 +232,25 @@
   height: var(--space-xl);
   border-radius: var(--radius-s);
 }
+
+/* Filter dan judul laporan bertumpuk pada ponsel agar kontrol tetap di dalam viewport. */
+@media (max-width: 760px) {
+  .filterPanel,
+  .activityTablePanel { min-width: 0; max-width: 100%; }
+  .filterPanel { padding: var(--space-md); }
+  .filterGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filterActions { min-width: 0; grid-column: 1 / -1; flex-wrap: wrap; }
+  .filterActions > * { min-width: 0; flex: 1 1 auto; }
+  .filterLabel { white-space: normal; }
+  .filterSelect { min-width: 0; }
+  .activityTableTitle { min-width: 0; padding: var(--space-md); }
+  .activityTableTitle h2 { min-width: 0; overflow-wrap: anywhere; }
+  .activityPagination { flex-wrap: wrap; }
+}
+
+@media (max-width: 420px) {
+  .filterGrid { grid-template-columns: minmax(0, 1fr); }
+  .filterActions { grid-column: auto; }
+  .filterActions > * { flex-basis: 100%; }
+  .activityTableTitle h2 { font-size: var(--text-p18-size); line-height: var(--text-p18-line); }
+}

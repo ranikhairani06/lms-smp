@@ -2014,3 +2014,54 @@
   color: var(--color-text-primary);
   font-weight: var(--font-weight-bold);
 }
+
+/* Tata letak admin pada layar ponsel: cegah heading, tombol, dan kartu melebar keluar viewport. */
+@media (max-width: 760px) {
+  .adminApp,
+  .mainArea,
+  .mainContent { min-width: 0; max-width: 100%; }
+  .pageHeading { min-width: 0; align-items: stretch; }
+  .pageHeading > div:first-child { width: 100%; }
+  .pageTitle,
+  .pageDescription { overflow-wrap: anywhere; }
+  .headingActions,
+  .managementHeaderActions,
+  .tableActions { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .headingActions { justify-content: flex-start; }
+  .managementHeaderActions { width: 100%; }
+  .managementHeaderActions .button { min-width: 0; flex: 1 1 calc(50% - var(--space-sm)); white-space: normal; }
+  .statGrid,
+  .statGridThree,
+  .statGridFour,
+  .reportStats,
+  .twoCards,
+  .profileGrid { min-width: 0; }
+  .statCard,
+  .twoCards > *,
+  .profileGrid > * { min-width: 0; }
+  .statLabel,
+  .statDetail { overflow-wrap: anywhere; white-space: normal; }
+  .yearHero { min-width: 0; }
+  .yearHero > div { min-width: 0; max-width: 100%; }
+  .yearHero h2 { overflow-wrap: anywhere; }
+  .yearHero .heroTags { flex-wrap: wrap; }
+  .yearHero .heroActions { width: 100%; flex-wrap: wrap; }
+  .yearHero .heroActions > * { min-width: 0; flex: 1 1 100%; white-space: normal; }
+  .toolbar,
+  .filterGrid { min-width: 0; }
+  .toolbar > *,
+  .filterGrid > * { min-width: 0; }
+  .toolbar .tabs,
+  .filterTabs { max-width: 100%; overflow-x: auto; }
+  .tableWrap { max-width: 100%; }
+  .pagination { min-width: 0; }
+}
+
+@media (max-width: 420px) {
+  .statGrid,
+  .statGridThree,
+  .statGridFour,
+  .reportStats { grid-template-columns: minmax(0, 1fr); }
+  .managementHeaderActions .button { flex-basis: 100%; }
+  .pageHeading:has(.headingActions) .headingActions > * { width: 100%; }
+}
