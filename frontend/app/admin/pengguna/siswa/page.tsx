@@ -35,6 +35,8 @@ import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type Student = {
   id?: number;
+  userId?: number | null;
+  isLocked?: boolean;
   nisn: string;
   name: string;
   rombel: string;
@@ -53,15 +55,18 @@ type ApiStudentSummary = {
   total_students?: number;
   active_login_students?: number;
   must_change_password_students?: number;
+  locked_students?: number;
 };
 type ApiStudent = {
   id: number;
   user_id?: number;
   nisn: string;
+  gender?: "L" | "P" | null;
   birth_date: string;
   cohort_year: number;
   class_room_id: number | null;
   is_deleted?: boolean;
+  is_locked?: boolean;
   is_logged_in?: boolean;
   last_login_at?: string | null;
   last_activity_at?: string | null;
@@ -79,7 +84,15 @@ type ApiStudentsResponse = {
   data: ApiStudent[];
   summary?: ApiStudentSummary;
 };
-type ApiClass = { id: number; name: string; grade_level: number; students_count: number; is_active: boolean };
+type ApiClass = {
+  id: number;
+  name: string;
+  grade_level: number;
+  students_count: number;
+  active_students_count?: number;
+  capacity?: number | null;
+  is_active: boolean;
+};
 const getStudentSearchText = (student: Student) => `${student.name} ${student.nisn}`;
 const matchesStudentCategory = (student: Student, category: string) => {
   if (category === "Semua Kategori") return true;
@@ -123,29 +136,38 @@ export default function SiswaPage() {
   useAutoDismiss(importSuccess, () => setImportSuccess(""));
   const rawStudents = studentResource.data ?? [];
   const studentSummary = studentResource.raw?.summary;
-  const students: Student[] = rawStudents.map((item) => ({
-    id: item.id,
-    nisn: item.nisn,
-    name: item.user?.name ?? "—",
-    rombel: item.class_room?.name?.replace(/^Kelas\s+/i, "") ?? "—",
-    gender: "—",
-    status: item.user?.is_active === false ? "Nonaktif" : item.user?.must_change_password ? "Belum Ganti Password" : "Aktif",
-    activity: formatLastActivity(item.last_activity_at ?? item.last_login_at),
-    is_logged_in: item.is_logged_in,
-    last_login_at: item.last_login_at ?? null,
-    last_activity_at: item.last_activity_at ?? null,
-    birthdate: item.birth_date,
-  }));
+  const students: Student[] = rawStudents.map((item) => {
+    const uid = item.user?.id ?? item.user_id ?? null;
+    const isLocked = item.is_locked === true || item.user?.is_active === false;
+    return {
+      id: item.id,
+      userId: typeof uid === "number" ? uid : null,
+      isLocked,
+      nisn: item.nisn,
+      name: item.user?.name ?? "—",
+      rombel: item.class_room?.name?.replace(/^Kelas\s+/i, "") ?? "—",
+      gender: item.gender === "L" ? "Laki-laki" : item.gender === "P" ? "Perempuan" : "—",
+      status: isLocked ? "Terkunci" : item.user?.must_change_password ? "Belum Ganti Password" : "Aktif",
+      activity: formatLastActivity(item.last_activity_at ?? item.last_login_at),
+      is_logged_in: item.is_logged_in,
+      last_login_at: item.last_login_at ?? null,
+      last_activity_at: item.last_activity_at ?? null,
+      birthdate: item.birth_date,
+    };
+  });
   const rombelData: RombelData[] = (classResource.data ?? []).map((item) => ({
     id: item.id,
     code: item.name.replace(/^Kelas\s+/i, ""),
-    filled: item.students_count,
-    capacity: null,
+    filled: item.active_students_count ?? item.students_count,
+    capacity: item.capacity ?? null,
     grade_level: item.grade_level,
   }));
   const [modal, setModal] = useState<"add" | "edit" | "reset" | null>(null);
   const [selected, setSelected] = useState<Student>(emptyStudent);
   const [deleteSelected, setDeleteSelected] = useState<Student | null>(null);
+  const [lockTarget, setLockTarget] = useState<{ userId: number; name: string; nisn: string; isLocked: boolean } | null>(null);
+  const [lockBusy, setLockBusy] = useState(false);
+  const [lockError, setLockError] = useState("");
   const [page, setPage] = useState(1);
   const [form, setForm] = useState({ name: "", nisn: "", birthdate: "", gender: "Laki-laki", rombel: "" });
   const [touched, setTouched] = useState<Partial<Record<FormFieldKey, boolean>>>({});
@@ -210,7 +232,7 @@ export default function SiswaPage() {
     ? students.find((student) => student.nisn === form.nisn && !(modal === "edit" && student.nisn === selected.nisn))
     : undefined;
   const editingCurrentFullRombel = modal === "edit" && selected.rombel === selectedRombelCode;
-  const selectedRombelIsFull = Boolean(selectedRombel?.capacity !== null && selectedRombel && selectedRombel.filled >= selectedRombel.capacity);
+  const selectedRombelIsFull = Boolean(selectedRombel && selectedRombel.capacity !== null && selectedRombel.filled >= selectedRombel.capacity);
   const rombelIsFull = selectedRombelIsFull && !editingCurrentFullRombel;
   const fieldErrors: Record<FormFieldKey, string> = {
     name: form.name.trim() ? "" : "Nama lengkap wajib diisi.",
@@ -240,7 +262,13 @@ export default function SiswaPage() {
     if (student) {
       setSelected(student);
       const studentRombel = rombelData.find((rombel) => rombel.code === student.rombel);
-      setForm({ name: student.name, nisn: student.nisn, birthdate: student.birthdate ? new Date(student.birthdate).toLocaleDateString("en-GB") : "", gender: student.gender, rombel: studentRombel ? formatRombel(studentRombel) : "" });
+      setForm({
+        name: student.name,
+        nisn: student.nisn,
+        birthdate: student.birthdate ? new Date(student.birthdate).toLocaleDateString("en-GB") : "",
+        gender: student.gender === "Laki-laki" || student.gender === "Perempuan" ? student.gender : "",
+        rombel: studentRombel ? formatRombel(studentRombel) : "",
+      });
     } else {
       setSelected(emptyStudent);
       setForm({ name: "", nisn: "", birthdate: "", gender: "Laki-laki", rombel: "" });
@@ -259,12 +287,39 @@ export default function SiswaPage() {
     const payload = {
       name: form.name.trim(),
       nisn: form.nisn,
+      gender: form.gender === "Perempuan" ? "P" : form.gender === "Laki-laki" ? "L" : null,
       birth_date: year && month && day ? `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` : form.birthdate,
       cohort_year: new Date().getFullYear() - Math.max(0, (selectedRombel.grade_level ?? 7) - 7),
       class_room_id: selectedRombel.id ?? null,
     };
     const saved = modal === "edit" ? await updateStudent.run(payload) : await createStudent.run(payload);
     if (saved) setStudentsError("");
+  };
+
+  const toggleStudentLock = async () => {
+    if (!lockTarget) return;
+    setLockBusy(true);
+    setLockError("");
+    try {
+      const nextLocked = !lockTarget.isLocked;
+      await apiRequest(`admin/users/${lockTarget.userId}/lock`, {
+        method: "PUT",
+        body: JSON.stringify({ locked: nextLocked }),
+      });
+      setStudentsSuccess(nextLocked ? `Akun ${lockTarget.name} berhasil dikunci.` : `Kunci akun ${lockTarget.name} berhasil dibuka.`);
+      setLockTarget(null);
+      await refreshData();
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.status === 401) router.replace("/login?role=admin&reason=session-expired");
+        if (error.status === 404) await refreshData();
+        setLockError(error.message);
+      } else {
+        setLockError("Status kunci akun belum dapat diperbarui. Silakan coba lagi.");
+      }
+    } finally {
+      setLockBusy(false);
+    }
   };
 
   const updateFormField = (field: FormFieldKey, value: string) => setForm((current) => ({ ...current, [field]: value }));
@@ -352,6 +407,18 @@ export default function SiswaPage() {
                   <span className={s.studentIconActions}>
                     <AdminTableIconButton className={s.studentActionButton} icon="pen-linear" title="Edit" ariaLabel="Edit" onClick={() => openModal("edit", student)} />
                     <AdminTableIconButton className={s.studentActionButton} icon="lock-keyhole-linear" title="Reset kata sandi" ariaLabel="Reset kata sandi" onClick={() => openModal("reset", student)} />
+                    {typeof student.userId === "number" && (
+                      <AdminTableIconButton
+                        className={s.studentActionButton}
+                        icon={student.isLocked ? "lock-unlocked-linear" : "lock-linear"}
+                        title={student.isLocked ? "Buka kunci akun" : "Kunci akun"}
+                        ariaLabel={student.isLocked ? `Buka kunci ${student.name}` : `Kunci ${student.name}`}
+                        onClick={() => {
+                          setLockError("");
+                          setLockTarget({ userId: student.userId as number, name: student.name, nisn: student.nisn, isLocked: Boolean(student.isLocked) });
+                        }}
+                      />
+                    )}
                     <AdminTableIconButton className={s.studentActionButton} icon="trash-bin-trash-linear" title="Hapus" ariaLabel={`Hapus ${student.name}`} disabled={deleteStudent.loading} onClick={() => { deleteStudent.reset(); setDeleteSelected(student); }} />
                   </span>
                 </ManagementActionButtons></td>
@@ -427,6 +494,14 @@ export default function SiswaPage() {
         <label className={s.choicePill}><input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} /> Saya sudah memverifikasi identitas pengguna</label>
         <p className={s.pageDescription}>Verifikasi identitas siswa telah dilakukan oleh admin.</p>
         {resetStudentPassword.error && <InfoBanner tone="danger">{resetStudentPassword.error}</InfoBanner>}
+      </Modal>}
+      {lockTarget && <Modal title={lockTarget.isLocked ? `Buka kunci akun ${lockTarget.name}?` : `Kunci akun ${lockTarget.name}?`} subtitle={`NISN: ${lockTarget.nisn}`} onClose={() => { if (!lockBusy) setLockTarget(null); }} footer={<><Button variant="outline" disabled={lockBusy} onClick={() => setLockTarget(null)}>Batal</Button><Button variant={lockTarget.isLocked ? "primary" : "danger"} disabled={lockBusy} onClick={() => { void toggleStudentLock(); }}>{lockBusy ? "Memproses..." : lockTarget.isLocked ? "Ya, Buka Kunci" : "Ya, Kunci Akun"}</Button></>}>
+        <InfoBanner tone={lockTarget.isLocked ? "info" : "warning"}>
+          {lockTarget.isLocked
+            ? "Akun siswa akan diaktifkan kembali sehingga dapat masuk ke portal LMS."
+            : "Mengunci akun akan mencabut semua sesi aktif dan menolak login siswa hingga kunci dibuka atau kata sandi direset."}
+        </InfoBanner>
+        {lockError && <InfoBanner tone="danger">{lockError}</InfoBanner>}
       </Modal>}
       {deleteSelected && <Modal title="Hapus data siswa?" subtitle={deleteSelected.name} onClose={() => { if (!deleteStudent.loading) setDeleteSelected(null); }} footer={<><Button variant="outline" disabled={deleteStudent.loading} onClick={() => setDeleteSelected(null)}>Batal</Button><Button variant="danger" disabled={deleteStudent.loading} onClick={() => { void deleteStudent.run(); }}>{deleteStudent.loading ? "Menghapus..." : "Ya, Hapus"}</Button></>}>
         <p className={s.pageDescription}>Data siswa “{deleteSelected.name}” akan dihapus.</p>

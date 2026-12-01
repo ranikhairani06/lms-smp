@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
 import useAdminDirectoryFilter from "@/app/admin/_components/useAdminDirectoryFilter";
 import {
@@ -17,11 +18,19 @@ import {
 } from "@/app/admin/pengguna/_components/ManagementComponents";
 import { Button, InfoBanner, ManagementHeaderActions, TableEmpty, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { ErrorState, LoadingState } from "@/components/lms/state";
-import { apiRequest } from "@/lib/api";
+import { ApiError, apiRequest } from "@/lib/api";
+import {
+  isAllowedUploadExtension,
+  maxUploadBytes,
+  maxUploadLabel,
+  uploadAccept,
+  uploadExtensionsLabel,
+} from "@/lib/uploadLimits";
 import { useAdminMutation, useAdminResource } from "@/app/admin/_components/useAdminApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type TeacherDirectoryItem = { name: string; nip: string; subject: string; status: string };
+type ImportFailure = { row?: number; errors?: string[] };
 type ApiTeachingAssignment = {
   teacher_id?: number;
   subject?: { id?: number; name?: string | null } | null;
@@ -31,6 +40,7 @@ type ApiTeacher = {
   user_id?: number;
   employee_no: string;
   phone?: string | null;
+  is_locked?: boolean;
   is_logged_in?: boolean;
   last_login_at?: string | null;
   last_activity_at?: string | null;
@@ -82,77 +92,68 @@ const subjectTones: Record<string, "primary" | "info" | "success" | "warning" | 
 };
 
 export default function GuruPage() {
+  const router = useRouter();
   const csvInputRef = useRef<HTMLInputElement>(null);
   const teacherResource = useAdminResource<ApiTeacher[]>("teachers");
   const [apiMessage, setApiMessage] = useState("");
   useAutoDismiss(apiMessage, () => setApiMessage(""));
-  const [apiMessageTone, setApiMessageTone] = useState<"success" | "warning">("success");
+  const [apiMessageTone, setApiMessageTone] = useState<"success" | "warning" | "danger">("success");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [importFailures, setImportFailures] = useState<ImportFailure[]>([]);
+  const [importSuccess, setImportSuccess] = useState("");
+  useAutoDismiss(importSuccess, () => setImportSuccess(""));
   const [editingTeacher, setEditingTeacher] = useState<ApiTeacher | null>(null);
   const [deleteTeacher, setDeleteTeacher] = useState<ApiTeacher | null>(null);
-  const [activityByUserId, setActivityByUserId] = useState<Record<number, string>>({});
+  const [lockTarget, setLockTarget] = useState<{ userId: number; name: string; nip: string; isLocked: boolean } | null>(null);
+  const [lockBusy, setLockBusy] = useState(false);
+  const [lockError, setLockError] = useState("");
   const [subjectsByTeacherId, setSubjectsByTeacherId] = useState<Record<number, string[]>>({});
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      apiRequest<unknown>("admin/audit-logs?per_page=100").catch(() => null),
-      apiRequest<unknown>("admin/teaching-assignments").catch(() => null),
-    ]).then(([auditRes, assignmentsRes]) => {
-      if (!active) return;
-      if (auditRes && typeof auditRes === "object") {
-        const root = auditRes as { data?: unknown };
-        const list = Array.isArray(root.data)
-          ? root.data
-          : root.data && typeof root.data === "object" && Array.isArray((root.data as { data?: unknown }).data)
-            ? (root.data as { data: unknown[] }).data
-            : [];
-        const map: Record<number, string> = {};
-        for (const entry of list) {
-          if (!entry || typeof entry !== "object") continue;
-          const row = entry as { user?: { id?: number } | null; user_id?: number; created_at?: string };
-          const uid = row.user?.id ?? row.user_id;
-          if (typeof uid === "number" && typeof row.created_at === "string") {
-            if (!map[uid] || row.created_at > map[uid]) map[uid] = row.created_at;
+    void apiRequest<unknown>("admin/teaching-assignments")
+      .catch(() => null)
+      .then((assignmentsRes) => {
+        if (!active) return;
+        if (assignmentsRes && typeof assignmentsRes === "object") {
+          const root = assignmentsRes as { data?: unknown };
+          const list = Array.isArray(assignmentsRes)
+            ? assignmentsRes
+            : Array.isArray(root.data)
+              ? root.data
+              : [];
+          const subjectMap: Record<number, string[]> = {};
+          for (const entry of list) {
+            if (!entry || typeof entry !== "object") continue;
+            const item = entry as ApiTeachingAssignment;
+            const subjectName = item.subject?.name?.trim();
+            if (typeof item.teacher_id === "number" && subjectName) {
+              const current = subjectMap[item.teacher_id] ?? [];
+              if (!current.includes(subjectName)) subjectMap[item.teacher_id] = [...current, subjectName];
+            }
           }
+          setSubjectsByTeacherId(subjectMap);
         }
-        setActivityByUserId(map);
-      }
-
-      if (assignmentsRes && typeof assignmentsRes === "object") {
-        const root = assignmentsRes as { data?: unknown };
-        const list = Array.isArray(assignmentsRes)
-          ? assignmentsRes
-          : Array.isArray(root.data)
-            ? root.data
-            : [];
-        const subjectMap: Record<number, string[]> = {};
-        for (const entry of list) {
-          if (!entry || typeof entry !== "object") continue;
-          const item = entry as ApiTeachingAssignment;
-          const subjectName = item.subject?.name?.trim();
-          if (typeof item.teacher_id === "number" && subjectName) {
-            const current = subjectMap[item.teacher_id] ?? [];
-            if (!current.includes(subjectName)) subjectMap[item.teacher_id] = [...current, subjectName];
-          }
-        }
-        setSubjectsByTeacherId(subjectMap);
-      }
-    });
+      });
     return () => { active = false; };
   }, []);
 
   const teacherRows = (teacherResource.data ?? []).map((item) => {
-    const uid = item.user?.id ?? item.user_id;
-    const rawActivity = item.last_activity_at ?? item.last_login_at ?? item.user?.last_activity_at ?? item.user?.last_login_at ?? (typeof uid === "number" ? activityByUserId[uid] : undefined);
+    const uid = item.user?.id ?? item.user_id ?? null;
+    const rawActivity = item.last_activity_at ?? item.last_login_at ?? item.user?.last_activity_at ?? item.user?.last_login_at;
     const assignedSubjects = subjectsByTeacherId[item.id] ?? [];
+    const isLocked = item.is_locked === true || item.user?.is_active === false;
     return {
       id: item.id,
+      userId: typeof uid === "number" ? uid : null,
+      isLocked,
       name: item.user?.name ?? "—",
       nip: item.employee_no,
       subject: assignedSubjects.length > 0 ? assignedSubjects.join(", ") : "—",
       primarySubject: assignedSubjects[0] ?? "—",
       task: "-",
-      status: item.user?.is_active === false ? "Nonaktif" : item.user?.must_change_password ? "Belum Ganti Password" : "Aktif",
+      status: isLocked ? "Terkunci" : item.user?.must_change_password ? "Belum Ganti Password" : "Aktif",
       activity: formatLastActivity(rawActivity),
       is_logged_in: item.is_logged_in === true,
       email: item.user?.email ?? "",
@@ -230,12 +231,111 @@ export default function GuruPage() {
   ];
   const pageRows = filtered.slice((page - 1) * 7, page * 7);
 
+  const importTeachers = async (file: File | null) => {
+    setImportError("");
+    setImportFailures([]);
+    setImportSuccess("");
+    if (!file) return;
+    if (!isAllowedUploadExtension(file.name, "adminTeacherImport")) {
+      setImportError(`Format berkas tidak didukung. Gunakan berkas ${uploadExtensionsLabel("adminTeacherImport")}.`);
+      return;
+    }
+    if (file.size === 0) {
+      setImportError("Berkas impor kosong. Pilih berkas yang berisi data guru.");
+      return;
+    }
+    if (file.size > maxUploadBytes("adminTeacherImport")) {
+      setImportError(`Ukuran berkas melebihi batas maksimal ${maxUploadLabel("adminTeacherImport")}.`);
+      return;
+    }
+
+    setImportBusy(true);
+    const payload = new FormData();
+    payload.append("file", file);
+    try {
+      const result = await apiRequest<{ message?: string; imported?: number }>("admin/teachers/import", {
+        method: "POST",
+        body: payload,
+      });
+      const countText = typeof result.imported === "number" ? ` (${result.imported} guru ditambahkan)` : "";
+      setImportSuccess(`${result.message ?? "Impor berhasil."}${countText}`);
+      await refreshTeachers();
+    } catch (error) {
+      if (error instanceof ApiError) {
+        const details = error.details as { failures?: ImportFailure[]; message?: string } | undefined;
+        const failures = Array.isArray(details?.failures) ? details.failures : [];
+        setImportFailures(failures);
+        setImportError(details?.message || error.message);
+        if (error.status === 404) await refreshTeachers();
+        if (error.status === 401) router.replace("/login?role=admin&reason=session-expired");
+      } else {
+        setImportError("Impor data guru gagal. Silakan coba lagi.");
+      }
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const toggleTeacherLock = async () => {
+    if (!lockTarget) return;
+    setLockBusy(true);
+    setLockError("");
+    try {
+      const nextLocked = !lockTarget.isLocked;
+      await apiRequest(`admin/users/${lockTarget.userId}/lock`, {
+        method: "PUT",
+        body: JSON.stringify({ locked: nextLocked }),
+      });
+      setApiMessageTone("success");
+      setApiMessage(nextLocked ? `Akun ${lockTarget.name} berhasil dikunci.` : `Kunci akun ${lockTarget.name} berhasil dibuka.`);
+      setLockTarget(null);
+      await refreshTeachers();
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.status === 401) router.replace("/login?role=admin&reason=session-expired");
+        if (error.status === 404) await refreshTeachers();
+        setLockError(error.message);
+      } else {
+        setLockError("Status kunci akun belum dapat diperbarui. Silakan coba lagi.");
+      }
+    } finally {
+      setLockBusy(false);
+    }
+  };
+
   return (
     <div className={s.teacherManagementPage}>
       <PageHeading breadcrumbs={["LMS", "Manajemen Pengguna", "Manajemen Guru"]} title="Manajemen Guru" description="Direktori staf pendidik, pembagian tugas mengajar, dan kredensial akun guru SMP Terpadu."
-        actions={<ManagementHeaderActions onImport={() => csvInputRef.current?.click()} onAdd={() => { createTeacher.reset(); updateTeacher.reset(); setEditingTeacher(null); setForm({ name: "", employee_no: "", email: "", phone: "", password: "", password_confirmation: "" }); setTouched({}); setSubmitAttempted(false); setModal(true); }} addLabel="Tambah Guru Baru" />} />
-      {/* Bagian tampilan: pemilih CSV serta hasil impor guru. */}
-      <input ref={csvInputRef} type="file" accept=".csv,text/csv" hidden onChange={(event) => { const input = event.currentTarget; input.value = ""; setApiMessageTone("warning"); setApiMessage("Impor data guru belum tersedia saat ini."); }} aria-label="Pilih berkas CSV guru" />
+        actions={<ManagementHeaderActions onImport={() => csvInputRef.current?.click()} onAdd={() => { createTeacher.reset(); updateTeacher.reset(); setEditingTeacher(null); setForm({ name: "", employee_no: "", email: "", phone: "", password: "", password_confirmation: "" }); setTouched({}); setSubmitAttempted(false); setModal(true); }} addLabel="Tambah Guru Baru" importing={importBusy} />} />
+      {/* Bagian tampilan: pemilih CSV/XLSX serta hasil impor guru. */}
+      <input
+        ref={csvInputRef}
+        type="file"
+        accept={uploadAccept("adminTeacherImport")}
+        hidden
+        onChange={(event) => {
+          const input = event.currentTarget;
+          const file = input.files?.[0] ?? null;
+          input.value = "";
+          void importTeachers(file);
+        }}
+        aria-label="Pilih berkas CSV atau Excel guru"
+      />
+      {importSuccess && <InfoBanner tone="success">{importSuccess}</InfoBanner>}
+      {importError && (
+        <InfoBanner tone="danger">
+          <strong>{importError}</strong>
+          {importFailures.length > 0 && (
+            <ul style={{ margin: "var(--space-xs) 0 0", paddingLeft: "var(--space-md)" }}>
+              {importFailures.map((failure, index) => (
+                <li key={`${failure.row ?? "row"}-${index}`}>
+                  Baris {failure.row ?? "?"}: {(failure.errors ?? []).join(", ") || "Data tidak valid."}
+                </li>
+              ))}
+            </ul>
+          )}
+        </InfoBanner>
+      )}
       {apiMessage && <InfoBanner tone={apiMessageTone}>{apiMessage}</InfoBanner>}
       {teacherResource.loading && <LoadingState title="Memuat data guru..." />}
       {teacherResource.error && <ErrorState title={teacherResource.error} action={<Button variant="outline" onClick={() => void refreshTeachers()}>Coba Lagi</Button>} />}
@@ -276,7 +376,7 @@ export default function GuruPage() {
                 <span>{teacher.activity}</span>
               </span>
             </td>
-            <td><ManagementActionButtons><button type="button" className={s.teacherActionButton} title="Edit" aria-label={`Edit ${teacher.name}`} onClick={() => { createTeacher.reset(); updateTeacher.reset(); setEditingTeacher({ id: teacher.id, employee_no: teacher.nip, phone: teacher.phone, user: { name: teacher.name, email: teacher.email } }); setForm({ name: teacher.name, employee_no: teacher.nip, email: teacher.email, phone: teacher.phone, password: "", password_confirmation: "" }); setTouched({}); setSubmitAttempted(false); setModal(true); }}>Edit</button><button type="button" className={s.teacherActionButton} title="Hapus" aria-label={`Hapus ${teacher.name}`} disabled={removeTeacher.loading} onClick={() => { removeTeacher.reset(); setDeleteTeacher({ id: teacher.id, employee_no: teacher.nip, user: { name: teacher.name, email: teacher.email } }); }}><AdminIcon name="trash-bin-trash-linear" size={14} />Hapus</button></ManagementActionButtons></td>
+            <td><ManagementActionButtons><button type="button" className={s.teacherActionButton} title="Edit" aria-label={`Edit ${teacher.name}`} onClick={() => { createTeacher.reset(); updateTeacher.reset(); setEditingTeacher({ id: teacher.id, employee_no: teacher.nip, phone: teacher.phone, user: { name: teacher.name, email: teacher.email } }); setForm({ name: teacher.name, employee_no: teacher.nip, email: teacher.email, phone: teacher.phone, password: "", password_confirmation: "" }); setTouched({}); setSubmitAttempted(false); setModal(true); }}>Edit</button>{teacher.userId !== null && <button type="button" className={s.teacherActionButton} title={teacher.isLocked ? "Buka Kunci Akun" : "Kunci Akun"} aria-label={teacher.isLocked ? `Buka kunci ${teacher.name}` : `Kunci ${teacher.name}`} onClick={() => { setLockError(""); setLockTarget({ userId: teacher.userId as number, name: teacher.name, nip: teacher.nip, isLocked: teacher.isLocked }); }}><AdminIcon name={teacher.isLocked ? "lock-unlocked-linear" : "lock-linear"} size={14} />{teacher.isLocked ? "Buka Kunci" : "Kunci"}</button>}<button type="button" className={s.teacherActionButton} title="Hapus" aria-label={`Hapus ${teacher.name}`} disabled={removeTeacher.loading} onClick={() => { removeTeacher.reset(); setDeleteTeacher({ id: teacher.id, employee_no: teacher.nip, user: { name: teacher.name, email: teacher.email } }); }}><AdminIcon name="trash-bin-trash-linear" size={14} />Hapus</button></ManagementActionButtons></td>
           </tr>;
           })}{filtered.length === 0 && <TableEmpty colSpan={6} />}</tbody>
       </ManagementTable>
@@ -298,6 +398,14 @@ export default function GuruPage() {
             </div>}
           </div>
         </form>
+      </Modal>}
+      {lockTarget && <Modal title={lockTarget.isLocked ? `Buka kunci akun ${lockTarget.name}?` : `Kunci akun ${lockTarget.name}?`} subtitle={`NIP: ${lockTarget.nip}`} onClose={() => { if (!lockBusy) setLockTarget(null); }} footer={<><Button variant="outline" disabled={lockBusy} onClick={() => setLockTarget(null)}>Batal</Button><Button variant={lockTarget.isLocked ? "primary" : "danger"} disabled={lockBusy} onClick={() => { void toggleTeacherLock(); }}>{lockBusy ? "Memproses..." : lockTarget.isLocked ? "Ya, Buka Kunci" : "Ya, Kunci Akun"}</Button></>}>
+        <InfoBanner tone={lockTarget.isLocked ? "info" : "warning"}>
+          {lockTarget.isLocked
+            ? "Akun guru akan diaktifkan kembali sehingga dapat masuk ke portal LMS."
+            : "Mengunci akun akan mencabut semua sesi aktif dan menolak login guru hingga kunci dibuka."}
+        </InfoBanner>
+        {lockError && <InfoBanner tone="danger">{lockError}</InfoBanner>}
       </Modal>}
       {deleteTeacher && <Modal title="Hapus data guru & staf?" subtitle={deleteTeacher.user?.name ?? deleteTeacher.employee_no} onClose={() => { if (!removeTeacher.loading) setDeleteTeacher(null); }} footer={<><Button variant="outline" disabled={removeTeacher.loading} onClick={() => setDeleteTeacher(null)}>Batal</Button><Button variant="danger" disabled={removeTeacher.loading} onClick={() => { void removeTeacher.run(); }}>{removeTeacher.loading ? "Menghapus..." : "Ya, Hapus"}</Button></>}>
         <p className={s.pageDescription}>Data guru &amp; staf “{deleteTeacher.user?.name ?? deleteTeacher.employee_no}” akan dihapus.</p>

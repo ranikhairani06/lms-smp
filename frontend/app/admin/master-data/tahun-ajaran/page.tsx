@@ -41,6 +41,40 @@ type YearRow = {
   semester: Semester;
 };
 
+type PromotionSummary = {
+  promoted: number;
+  already_placed: number;
+  graduated: number;
+  unmatched: number;
+};
+
+type PromotionPromotedItem = {
+  student_id: number;
+  name: string;
+  nisn: string;
+  from_class: string;
+  expected_grade: number;
+  to_class_id: number;
+  to_class: string;
+};
+
+type PromotionUnmatchedItem = {
+  student_id: number;
+  name: string;
+  nisn: string;
+  from_class: string | null;
+  expected_grade: number;
+  reason: string;
+};
+
+type PromotionResponse = {
+  dry_run: boolean;
+  academic_year: { id: number; name: string; is_active: boolean };
+  summary: PromotionSummary;
+  promoted: PromotionPromotedItem[];
+  unmatched: PromotionUnmatchedItem[];
+};
+
 type SemesterForm = {
   academicYearId: string;
   semesterNumber: string;
@@ -108,16 +142,22 @@ export default function TahunAjaranPage() {
   const apiYears = (yearResource.data ?? []).filter((year) => !year.is_deleted);
   const apiSemesters = (semesterResource.data ?? []).filter((semester) => !semester.is_deleted);
   const [notice, setNotice] = useState("");
-  useAutoDismiss(notice, () => setNotice(""));
+  const [noticeTone, setNoticeTone] = useState<"success" | "danger" | "warning">("success");
+  useAutoDismiss(noticeTone === "success" ? notice : "", () => setNotice(""));
   const [keyword, setKeyword] = useState("");
   const [tab, setTab] = useState("Semua Status");
-  const [modal, setModal] = useState<"add-year" | "add-semester" | "edit-semester" | "activate" | null>(null);
+  const [modal, setModal] = useState<"add-year" | "add-semester" | "edit-semester" | "activate" | "promote" | null>(null);
   const [selected, setSelected] = useState<YearRow | null>(null);
   const [deleteSelected, setDeleteSelected] = useState<YearRow | null>(null);
   const [form, setForm] = useState<SemesterForm>(emptySemesterForm);
   const [newYearName, setNewYearName] = useState("");
   const [pending, setPending] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  const [promoteLoading, setPromoteLoading] = useState(false);
+  const [promoteSubmitting, setPromoteSubmitting] = useState(false);
+  const [promoteError, setPromoteError] = useState("");
+  const [promoteMessage, setPromoteMessage] = useState("");
+  const [promoteData, setPromoteData] = useState<PromotionResponse | null>(null);
 
   const rows: YearRow[] = apiSemesters.map((semester) => {
     const academicYear = academicYearForSemester(apiYears, semester);
@@ -144,8 +184,8 @@ export default function TahunAjaranPage() {
   );
 
   const activeSemester = apiSemesters.find((semester) => semester.is_active);
-  const activeYear = (activeSemester && academicYearForSemester(apiYears, activeSemester))
-    ?? apiYears.find((year) => year.is_active);
+  const activeYear = apiYears.find((year) => year.is_active)
+    ?? (activeSemester && academicYearForSemester(apiYears, activeSemester));
   const nextSemester = apiSemesters
     .filter((semester) => !semester.is_active && semester.start_date && dateValue(semester.start_date) > todayValue())
     .sort((left, right) => dateValue(left.start_date).localeCompare(dateValue(right.start_date)))[0];
@@ -187,6 +227,7 @@ export default function TahunAjaranPage() {
       if (cause.status === 401) router.replace("/login?role=admin&reason=session-expired");
       if (cause.status === 404) await refresh();
     }
+    setNoticeTone("danger");
     setNotice(errorMessage(cause));
   };
 
@@ -205,6 +246,7 @@ export default function TahunAjaranPage() {
         method: "POST",
         body: JSON.stringify({ name: `${match[1]}/${match[2]}`, start_year: Number(match[1]) }),
       });
+      setNoticeTone("success");
       setNotice("Tahun ajaran berhasil ditambahkan.");
       setModal(null);
       await refresh();
@@ -241,9 +283,11 @@ export default function TahunAjaranPage() {
     try {
       if (modal === "edit-semester" && selected) {
         await apiRequest(`admin/semesters/${selected.semester.id}`, { method: "PUT", body: JSON.stringify(payload) });
+        setNoticeTone("success");
         setNotice("Semester berhasil diperbarui.");
       } else {
         await apiRequest("admin/semesters", { method: "POST", body: JSON.stringify(payload) });
+        setNoticeTone("success");
         setNotice(form.isActive ? "Semester berhasil ditambahkan dan diaktifkan." : "Semester berhasil ditambahkan.");
       }
       setModal(null);
@@ -261,6 +305,7 @@ export default function TahunAjaranPage() {
     setPending(true);
     try {
       await apiRequest(`admin/semesters/${selected.semester.id}/activate`, { method: "POST" });
+      setNoticeTone("success");
       setNotice("Semester aktif berhasil diperbarui.");
       setModal(null);
       await refresh();
@@ -277,6 +322,7 @@ export default function TahunAjaranPage() {
     setPending(true);
     try {
       await apiRequest(`admin/semesters/${deleteSelected.semester.id}`, { method: "DELETE" });
+      setNoticeTone("success");
       setNotice("Semester berhasil dihapus.");
       setDeleteSelected(null);
       await refresh();
@@ -284,6 +330,78 @@ export default function TahunAjaranPage() {
       await handleRequestError(cause);
     } finally {
       setPending(false);
+    }
+  };
+
+  const openPromotePreview = async () => {
+    if (!activeYear) {
+      setNoticeTone("warning");
+      setNotice("Aktifkan tahun ajaran terlebih dahulu sebelum memproses kenaikan kelas.");
+      return;
+    }
+    setNotice("");
+    setPromoteError("");
+    setPromoteMessage("");
+    setPromoteData(null);
+    setModal("promote");
+    setPromoteLoading(true);
+    try {
+      const response = await apiRequest<{ data: PromotionResponse; message?: string }>(
+        `admin/academic-years/${activeYear.id}/promote`,
+        {
+          method: "POST",
+          body: JSON.stringify({ dry_run: true }),
+        },
+      );
+      setPromoteData(response.data);
+      setPromoteMessage(
+        response.message
+        || `Pratinjau kenaikan kelas: ${response.data.summary.promoted} siswa akan dipindahkan.`,
+      );
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        router.replace("/login?role=admin&reason=session-expired");
+      }
+      if (cause instanceof ApiError && cause.status === 404) {
+        await refresh();
+      }
+      setPromoteError(errorMessage(cause));
+    } finally {
+      setPromoteLoading(false);
+    }
+  };
+
+  const executePromote = async () => {
+    const targetYearId = promoteData?.academic_year?.id ?? activeYear?.id;
+    if (!targetYearId) return;
+    setPromoteError("");
+    setPromoteSubmitting(true);
+    try {
+      const response = await apiRequest<{ data: PromotionResponse; message?: string }>(
+        `admin/academic-years/${targetYearId}/promote`,
+        {
+          method: "POST",
+          body: JSON.stringify({ dry_run: false }),
+        },
+      );
+      setModal(null);
+      setPromoteData(null);
+      setNoticeTone("success");
+      setNotice(
+        response.message
+        || `Proses kenaikan kelas selesai: ${response.data.summary.promoted} siswa berhasil dipindahkan.`,
+      );
+      await refresh();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        router.replace("/login?role=admin&reason=session-expired");
+      }
+      if (cause instanceof ApiError && cause.status === 404) {
+        await refresh();
+      }
+      setPromoteError(errorMessage(cause));
+    } finally {
+      setPromoteSubmitting(false);
     }
   };
 
@@ -300,7 +418,7 @@ export default function TahunAjaranPage() {
       description="Konfigurasi tahun akademik, semester aktif, dan transisi rombongan belajar."
       actions={<div className={s.tableActions}><Button variant="outline" icon="calendar-add-linear" onClick={openAddYear}>Tambah Tahun Ajaran</Button><Button icon="calendar-add-linear" onClick={openAddSemester}>Tambah Semester</Button></div>}
     />
-    {notice && <InfoBanner tone={notice.includes("berhasil") ? "success" : "danger"}>{notice}</InfoBanner>}
+    {notice && <InfoBanner tone={noticeTone}>{notice}</InfoBanner>}
     {loading && <LoadingState title="Memuat tahun ajaran dan semester..." />}
     {loadError && <ErrorState title={loadError} action={<Button variant="outline" onClick={() => void refresh()}>Coba Lagi</Button>} />}
 
@@ -318,7 +436,7 @@ export default function TahunAjaranPage() {
           const row = rows.find((item) => item.semester.id === activeSemester?.id);
           if (row) openEditSemester(row);
         }}>Ubah Konfigurasi</Button>
-        <Button variant="outline" icon="refresh-circle-linear" onClick={() => setNotice("Proses kenaikan kelas belum tersedia saat ini.")}>Proses Kenaikan Kelas</Button>
+        <Button variant="outline" icon="refresh-circle-linear" disabled={promoteLoading} onClick={() => void openPromotePreview()}>Proses Kenaikan Kelas</Button>
       </div>
     </section>
 
@@ -394,6 +512,131 @@ export default function TahunAjaranPage() {
       {notice && <InfoBanner tone="danger">{notice}</InfoBanner>}
       <p className={s.pageDescription}>{selected.range} · {selected.semester.name}</p>
     </Modal>}
+
+    {modal === "promote" && (
+      <Modal
+        width="wide"
+        title="Proses Kenaikan Kelas"
+        subtitle={
+          promoteData?.academic_year?.name
+            ? `Pratinjau transisi rombel untuk Tahun Ajaran ${promoteData.academic_year.name}`
+            : activeYear
+              ? `Pratinjau transisi rombel untuk Tahun Ajaran ${activeYear.name}`
+              : "Pratinjau kenaikan kelas"
+        }
+        onClose={() => { if (!promoteSubmitting) setModal(null); }}
+        footer={
+          <>
+            <Button variant="outline" disabled={promoteSubmitting} onClick={() => setModal(null)}>
+              Batal
+            </Button>
+            {promoteError && !promoteData && (
+              <Button variant="outline" disabled={promoteLoading} onClick={() => void openPromotePreview()}>
+                Muat Ulang Pratinjau
+              </Button>
+            )}
+            <Button
+              icon="check-linear"
+              disabled={promoteLoading || promoteSubmitting || !promoteData}
+              onClick={() => void executePromote()}
+            >
+              {promoteSubmitting ? "Memproses..." : "Proses"}
+            </Button>
+          </>
+        }
+      >
+        {promoteLoading && <LoadingState title="Menyiapkan pratinjau kenaikan kelas..." />}
+        {promoteError && <InfoBanner tone="danger">{promoteError}</InfoBanner>}
+        {promoteData && (
+          <>
+            {promoteMessage && <InfoBanner tone="info">{promoteMessage}</InfoBanner>}
+            <div className={s.twoCards}>
+              <div className={s.metricCard}>
+                <small>Akan Dipindahkan (Naik Kelas)</small>
+                <strong>{promoteData.summary.promoted.toLocaleString("id-ID")} Siswa</strong>
+                <p>Dipetakan ke rombel tingkat berikutnya yang paralel.</p>
+              </div>
+              <div className={s.metricCard}>
+                <small>Sudah di Rombel Sesuai</small>
+                <strong>{promoteData.summary.already_placed.toLocaleString("id-ID")} Siswa</strong>
+                <p>Tidak memerlukan perubahan penempatan kelas.</p>
+              </div>
+              <div className={s.metricCard}>
+                <small>Lulus (Melewati Kelas IX)</small>
+                <strong>{promoteData.summary.graduated.toLocaleString("id-ID")} Siswa</strong>
+                <p>Siswa tingkat akhir yang telah menyelesaikan jenjang IX.</p>
+              </div>
+              <div className={s.metricCard}>
+                <small>Belum Terpetakan (Unmatched)</small>
+                <strong>{promoteData.summary.unmatched.toLocaleString("id-ID")} Siswa</strong>
+                <p>Perlu penempatan manual oleh admin atau pemilihan rombel siswa.</p>
+              </div>
+            </div>
+
+            {promoteData.unmatched.length > 0 && (
+              <div style={{ marginBottom: "var(--space-md)" }}>
+                <InfoBanner tone="warning">
+                  <strong>{promoteData.unmatched.length} siswa tidak memiliki padanan rombel tujuan otomatis.</strong>
+                  <p>Siswa berikut tidak akan dipindahkan otomatis dan dapat diedit manual atau memilih rombel sendiri.</p>
+                </InfoBanner>
+                <div className={s.tableWrap} style={{ maxHeight: 220, overflowY: "auto" }}>
+                  <table className={s.dataTable}>
+                    <thead>
+                      <tr>
+                        <th>Nama Siswa</th>
+                        <th>NISN</th>
+                        <th>Rombel Asal</th>
+                        <th>Alasan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {promoteData.unmatched.map((item) => (
+                        <tr key={item.student_id}>
+                          <td><span className={s.tableStrong}>{item.name}</span></td>
+                          <td>{item.nisn}</td>
+                          <td>{item.from_class ?? "—"} → Kelas {item.expected_grade}</td>
+                          <td>{item.reason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {promoteData.promoted.length > 0 && (
+              <div>
+                <p className={s.pageDescription} style={{ marginBottom: "var(--space-sm)" }}>
+                  Daftar siswa yang akan dipindahkan ({promoteData.promoted.length.toLocaleString("id-ID")} siswa):
+                </p>
+                <div className={s.tableWrap} style={{ maxHeight: 220, overflowY: "auto" }}>
+                  <table className={s.dataTable}>
+                    <thead>
+                      <tr>
+                        <th>Nama Siswa</th>
+                        <th>NISN</th>
+                        <th>Rombel Asal</th>
+                        <th>Rombel Tujuan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {promoteData.promoted.map((item) => (
+                        <tr key={item.student_id}>
+                          <td><span className={s.tableStrong}>{item.name}</span></td>
+                          <td>{item.nisn}</td>
+                          <td>{item.from_class}</td>
+                          <td><StatusBadge tone="success">{item.to_class}</StatusBadge></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </Modal>
+    )}
 
     {deleteSelected && <Modal title="Hapus semester?" subtitle={deleteSelected.year} onClose={() => { if (!pending) setDeleteSelected(null); }} footer={<><Button variant="outline" disabled={pending} onClick={() => setDeleteSelected(null)}>Batal</Button><Button variant="danger" disabled={pending} onClick={() => void deleteSemester()}>{pending ? "Menghapus..." : "Ya, Hapus Semester"}</Button></>}>
       {notice && <InfoBanner tone="danger">{notice}</InfoBanner>}

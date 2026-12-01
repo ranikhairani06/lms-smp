@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { Suspense, useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
@@ -25,7 +25,7 @@ const menu = [
   { label: "Profil", icon: "user-circle", href: "/orang-tua/profil" },
 ];
 
-export default function ParentShell({ children, user }: { children: ReactNode; user: AuthUser }) {
+function ParentShellContent({ children, user, studentId }: { children: ReactNode; user: AuthUser; studentId: string | null }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -40,8 +40,10 @@ export default function ParentShell({ children, user }: { children: ReactNode; u
   const currentSubject = pathname.includes("/hasil-belajar/")
     ? pathname.split("/").filter(Boolean).at(-1)?.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ")
     : undefined;
+  const withStudentParam = (href: string) => (studentId ? `${href}?student_id=${encodeURIComponent(studentId)}` : href);
   const navigation: AppNavigationItem[] = menu.map((item) => ({
     ...item,
+    href: withStudentParam(item.href),
     icon: <Solar name={item.icon} />,
     active: currentItem.href === item.href,
   }));
@@ -54,7 +56,7 @@ export default function ParentShell({ children, user }: { children: ReactNode; u
 
       <AppShell
         brand={{
-          href: "/orang-tua",
+          href: withStudentParam("/orang-tua"),
           icon: <Solar name="square-academic-cap" variant="bold-duotone" />,
           title: "EduSpace LMS",
           subtitle: "Portal Orang Tua",
@@ -94,9 +96,9 @@ export default function ParentShell({ children, user }: { children: ReactNode; u
         className="parent-app"
       >
         <nav className="parent-breadcrumb" aria-label="Breadcrumb">
-          <Link href="/orang-tua">LMS</Link>
+          <Link href={withStudentParam("/orang-tua")}>LMS</Link>
           <Solar name="alt-arrow-right" />
-          {currentSubject ? <><Link href="/orang-tua/hasil-belajar">Hasil Belajar Siswa</Link><Solar name="alt-arrow-right" /><span aria-current="page">{currentSubject}</span></> : <span aria-current="page">{currentTitle}</span>}
+          {currentSubject ? <><Link href={withStudentParam("/orang-tua/hasil-belajar")}>Hasil Belajar Siswa</Link><Solar name="alt-arrow-right" /><span aria-current="page">{currentSubject}</span></> : <span aria-current="page">{currentTitle}</span>}
         </nav>
 
         <div className="parent-page">{children}</div>
@@ -104,5 +106,20 @@ export default function ParentShell({ children, user }: { children: ReactNode; u
 
       <LogoutConfirmModal open={logoutOpen} portalName="orang tua" onClose={() => setLogoutOpen(false)} />
     </>
+  );
+}
+
+function ParentShellWithSearchParams({ children, user }: { children: ReactNode; user: AuthUser }) {
+  const searchParams = useSearchParams();
+  const rawStudentId = searchParams.get("student_id");
+  const studentId = rawStudentId && /^\d+$/.test(rawStudentId) ? rawStudentId : null;
+  return <ParentShellContent user={user} studentId={studentId}>{children}</ParentShellContent>;
+}
+
+export default function ParentShell({ children, user }: { children: ReactNode; user: AuthUser }) {
+  return (
+    <Suspense fallback={<ParentShellContent user={user} studentId={null}>{children}</ParentShellContent>}>
+      <ParentShellWithSearchParams user={user}>{children}</ParentShellWithSearchParams>
+    </Suspense>
   );
 }

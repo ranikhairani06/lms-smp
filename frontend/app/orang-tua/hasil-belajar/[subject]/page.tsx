@@ -1,11 +1,18 @@
 import { notFound } from "next/navigation";
 import { ParentCard, ParentPageHeading, ParentProgressBar, ParentStat } from "../../parent-components";
-import { assessmentCategory, formatScore, formatShortDate, getParentDashboard, parentSubjects } from "../../parent-api";
+import { assessmentCategory, formatScore, formatShortDate, getParentDashboard, parentSubjects, parseStudentIdParam, withStudentQuery } from "../../parent-api";
 import AssessmentTable from "./assessment-table";
 
-export default async function ParentSubjectDetailPage({ params }: { params: Promise<{ subject: string }> }) {
+export default async function ParentSubjectDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ subject: string }>;
+  searchParams: Promise<{ student_id?: string | string[] }>;
+}) {
   const { subject: slug } = await params;
-  const data = await getParentDashboard();
+  const studentId = parseStudentIdParam((await searchParams).student_id);
+  const data = await getParentDashboard(studentId);
   const subject = parentSubjects(data.submissions, data.courseProgress).find((item) => item.slug === slug);
   if (!subject) notFound();
 
@@ -36,7 +43,7 @@ export default async function ParentSubjectDetailPage({ params }: { params: Prom
       : `${subject.scoredCount} asesmen dinilai`;
 
   return <>
-    <ParentPageHeading title={"Detail Hasil Belajar: " + subject.name} description="Rincian nilai asesmen yang tersedia." action={{ href: "/orang-tua/hasil-belajar", label: "Kembali ke Hasil Belajar" }} />
+    <ParentPageHeading title={"Detail Hasil Belajar: " + subject.name} description="Rincian nilai asesmen yang tersedia." action={{ href: withStudentQuery("/orang-tua/hasil-belajar", studentId), label: "Kembali ke Hasil Belajar" }} />
     <div className="parent-stats-grid parent-detail-stats">
       <ParentStat label="NILAI AKHIR TERHITUNG" value={<>{formatScore(subject.average)} <span>/ 100</span></>} note={averageNote} tone="blue" />
       <ParentStat label="RATA-RATA TUGAS / LKPD" value={formatScore(subject.task)} note={subject.taskCount > 0 ? `${subject.taskCount} tugas dinilai` : "Belum ada tugas dinilai"} icon="clipboard-check" tone="purple" />

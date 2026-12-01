@@ -3,15 +3,38 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
-import { AvatarInitials, Button, InfoBanner, PageHeading, Pagination, Panel, ScoreChip, StatCard, StatusBadge } from "@/app/admin/_components";
+import { AvatarInitials, Button, InfoBanner, PageHeading, Pagination, Panel, ProgressBar, ScoreChip, StatCard, StatusBadge } from "@/app/admin/_components";
 import { adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { useAdminResource } from "@/app/admin/_components/useAdminApi";
 import { ApiError, apiRequest } from "@/lib/api";
 import { EmptyState, ErrorState, LoadingState } from "@/components/lms/state";
 import styles from "./page.module.css";
 
-type Submission = { submission_id: number; student_id: number; student_name?: string | null; nisn?: string | null; class_room_id?: number | null; class_room_name?: string | null; grade_level?: number | null; academic_year_id?: number | null; subject_id?: number | null; subject_name?: string | null; teacher_name?: string | null; assessment_id?: number | null; assessment_title?: string | null; assessment_type?: string | null; submitted_at?: string | null; score?: number | null; kktp?: number | null; kktp_status?: string | null };
-type Report = { summary?: { total_submissions?: number; graded_count?: number; passed_count?: number; failed_count?: number }; submissions?: Submission[] };
+type Submission = { submission_id: number; student_id: number; student_name?: string | null; nisn?: string | null; class_room_id?: number | null; class_room_name?: string | null; grade_level?: number | null; academic_year_id?: number | null; subject_id?: number | null; subject_name?: string | null; teacher_name?: string | null; teacher_employee_no?: string | null; assessment_id?: number | null; assessment_title?: string | null; assessment_type?: string | null; submitted_at?: string | null; score?: number | null; kktp?: number | null; kktp_status?: string | null };
+type CourseSummary = {
+  course_id: number;
+  course_name?: string | null;
+  subject_id?: number | null;
+  subject_name?: string | null;
+  class_room_id?: number | null;
+  class_room_name?: string | null;
+  grade_level?: number | null;
+  academic_year_id?: number | null;
+  academic_year_name?: string | null;
+  teacher_id?: number | null;
+  teacher_name?: string | null;
+  teacher_employee_no?: string | null;
+  modules_count?: number | null;
+  assessments_count?: number | null;
+  active_assessments_count?: number | null;
+  students_count?: number | null;
+  average_progress_percent?: number | null;
+};
+type Report = {
+  summary?: { total_submissions?: number; graded_count?: number; passed_count?: number; failed_count?: number };
+  submissions?: Submission[];
+  course_summaries?: CourseSummary[];
+};
 type AcademicYear = { id: number; name: string; start_year: number; is_active: boolean; is_deleted?: boolean };
 type Semester = { id: number; academic_year_id: number; semester_number: number; name: string; start_date?: string | null; end_date?: string | null; is_active: boolean; is_deleted?: boolean; academic_year?: { id: number; name: string; start_year: number }; academicYear?: { id: number; name: string; start_year: number } };
 type ClassRoom = { id: number; name: string; grade_level?: number };
@@ -35,6 +58,7 @@ export default function LaporanNilaiPage() {
   const [rombel, setRombel] = useState("all");
   const [subject, setSubject] = useState("all");
   const [page, setPage] = useState(1);
+  const [summaryPage, setSummaryPage] = useState(1);
   const [applied, setApplied] = useState({ year: "all", level: "all", rombel: "all", subject: "all" });
 
   const loadReport = async () => {
@@ -148,18 +172,97 @@ export default function LaporanNilaiPage() {
     }
     return ids.size;
   }, [filtered]);
+  const filteredCourseSummaries = useMemo(() => {
+    const [yearId] = applied.year === "all" ? ["all"] : applied.year.split(":");
+    return (report?.course_summaries ?? []).filter((item) => {
+      const yearMatch = yearId === "all" || String(item.academic_year_id ?? "") === yearId;
+      const levelMatch = applied.level === "all" || String(item.grade_level ?? "") === applied.level;
+      const classMatch = applied.rombel === "all" || String(item.class_room_id ?? "") === applied.rombel;
+      const subjectMatch = applied.subject === "all" || String(item.subject_id ?? "") === applied.subject;
+      return yearMatch && levelMatch && classMatch && subjectMatch;
+    });
+  }, [report?.course_summaries, applied]);
+
   const subjectRows = useMemo(() => {
-    const grouped = new Map<string, { subject: string; className: string; teacher: string; values: number[]; passed: number; failed: number }>();
+    type SubjectRowAgg = {
+      key: string;
+      subject: string;
+      className: string;
+      teacher: string;
+      teacherEmployeeNo: string | null;
+      modulesCount: number | null;
+      activeAssessmentsCount: number | null;
+      averageProgressPercent: number | null;
+      values: number[];
+      passed: number;
+      failed: number;
+    };
+    const grouped = new Map<string, SubjectRowAgg>();
+    const nameKeyToMapKey = new Map<string, string>();
+
+    for (const summary of filteredCourseSummaries) {
+      const idKey = `${summary.subject_id ?? ""}:${summary.class_room_id ?? ""}`;
+      const mapKey = summary.subject_id != null && summary.class_room_id != null
+        ? idKey
+        : `course:${summary.course_id}`;
+      const subjectLabel = summary.subject_name || "—";
+      const classLabel = summary.class_room_name || "—";
+      const normalizedNameKey = `${subjectLabel.trim().toLowerCase()}|${classLabel.trim().toLowerCase()}`;
+      nameKeyToMapKey.set(normalizedNameKey, mapKey);
+      grouped.set(mapKey, {
+        key: mapKey,
+        subject: subjectLabel,
+        className: classLabel,
+        teacher: summary.teacher_name || "—",
+        teacherEmployeeNo: summary.teacher_employee_no ?? null,
+        modulesCount: typeof summary.modules_count === "number" ? summary.modules_count : null,
+        activeAssessmentsCount: typeof summary.active_assessments_count === "number" ? summary.active_assessments_count : null,
+        averageProgressPercent: typeof summary.average_progress_percent === "number" ? summary.average_progress_percent : null,
+        values: [],
+        passed: 0,
+        failed: 0,
+      });
+    }
+
     for (const row of filtered) {
-      const key = `${row.subject_id ?? ""}:${row.class_room_id ?? ""}`;
-      const item = grouped.get(key) ?? { subject: row.subject_name || "—", className: row.class_room_name || "—", teacher: row.teacher_name || "—", values: [], passed: 0, failed: 0 };
+      const subjectLabel = row.subject_name || "—";
+      const classLabel = row.class_room_name || "—";
+      const normalizedNameKey = `${subjectLabel.trim().toLowerCase()}|${classLabel.trim().toLowerCase()}`;
+      const idKey = `${row.subject_id ?? ""}:${row.class_room_id ?? ""}`;
+      const resolvedKey = grouped.has(idKey)
+        ? idKey
+        : nameKeyToMapKey.get(normalizedNameKey) ?? idKey;
+      const item = grouped.get(resolvedKey) ?? {
+        key: resolvedKey,
+        subject: subjectLabel,
+        className: classLabel,
+        teacher: row.teacher_name || "—",
+        teacherEmployeeNo: row.teacher_employee_no ?? null,
+        modulesCount: null,
+        activeAssessmentsCount: null,
+        averageProgressPercent: null,
+        values: [],
+        passed: 0,
+        failed: 0,
+      };
+      if (!item.teacherEmployeeNo && row.teacher_employee_no) {
+        item.teacherEmployeeNo = row.teacher_employee_no;
+      }
       if (typeof row.score === "number") item.values.push(row.score);
       if (row.kktp_status === "tuntas") item.passed += 1;
       if (row.kktp_status === "belum_tuntas") item.failed += 1;
-      grouped.set(key, item);
+      grouped.set(resolvedKey, item);
     }
-    return [...grouped.values()].map((item) => ({ ...item, average: item.values.length ? item.values.reduce((sum, n) => sum + n, 0) / item.values.length : null }));
-  }, [filtered]);
+
+    return [...grouped.values()].map((item) => ({
+      ...item,
+      average: item.values.length ? item.values.reduce((sum, n) => sum + n, 0) / item.values.length : null,
+    }));
+  }, [filtered, filteredCourseSummaries]);
+
+  const summaryPageCount = Math.max(1, Math.ceil(subjectRows.length / pageSize));
+  const currentSummaryPage = Math.min(summaryPage, summaryPageCount);
+  const currentSubjectRows = subjectRows.slice((currentSummaryPage - 1) * pageSize, currentSummaryPage * pageSize);
 
   const queryString = () => {
     const params = new URLSearchParams();
@@ -188,8 +291,8 @@ export default function LaporanNilaiPage() {
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "laporan-nilai.xlsx"; link.click(); URL.revokeObjectURL(url);
     } catch { setExportError("Tidak dapat terhubung ke server. Silakan coba lagi."); }
   };
-  const applyFilters = () => { setApplied({ year, level, rombel, subject }); setPage(1); };
-  const resetFilters = () => { setYear("all"); setLevel("all"); setRombel("all"); setSubject("all"); setApplied({ year: "all", level: "all", rombel: "all", subject: "all" }); setPage(1); };
+  const applyFilters = () => { setApplied({ year, level, rombel, subject }); setPage(1); setSummaryPage(1); };
+  const resetFilters = () => { setYear("all"); setLevel("all"); setRombel("all"); setSubject("all"); setApplied({ year: "all", level: "all", rombel: "all", subject: "all" }); setPage(1); setSummaryPage(1); };
   const dataLoading = loading || years.loading || semesters.loading || classes.loading || subjectsResource.loading;
   const dataError = error || years.error || semesters.error || classes.error || subjectsResource.error;
 
@@ -262,13 +365,19 @@ export default function LaporanNilaiPage() {
         )}
       </div>{hasPreviewFilter && studentLedgerRows.length > 0 && <Pagination className={styles.pagination} controlsClassName={styles.pageControls} currentPageClassName={styles.currentPage} current={currentPage} total={pageCount} variant="directory" onChange={setPage} label={`Menampilkan ${currentStudentRows.length} dari ${studentLedgerRows.length} siswa`} emphasizeLabelNumbers />}</Panel>
       <Panel className={styles.reportPanel}><div className={styles.panelTitle}><h2>Ringkasan Pembelajaran per Mata Pelajaran</h2></div><div className={styles.tableWrap}>
-        {subjectRows.length === 0 ? <EmptyState title="Belum ada ringkasan pembelajaran" description="Data ringkasan akan tampil setelah ada pengumpulan nilai." /> : <table className={`${s.dataTable} ${styles.subjectTable}`}><colgroup><col /><col /><col /><col /><col /><col /><col /></colgroup>
+        {subjectRows.length === 0 ? <EmptyState title="Belum ada ringkasan pembelajaran" description="Data ringkasan akan tampil setelah ada pembelajaran atau pengumpulan nilai." /> : <table className={`${s.dataTable} ${styles.subjectTable}`}><colgroup><col /><col /><col /><col /><col /><col /><col /></colgroup>
           <thead><tr><th><span className={styles.sortHeading}>Mata Pelajaran / Rombel <AdminIcon name="sort-linear" size={12} /></span></th><th>Guru Pengampu</th><th>Modul</th><th>Asesmen Aktif</th><th>Rata-rata Progres</th><th className={styles.numericHeading}>Rata-rata Nilai</th><th>Keterangan KKTP</th></tr></thead>
-          <tbody>{subjectRows.map((row) => { const evaluated = row.passed + row.failed; const kktpResult = evaluated > 0 && row.passed === evaluated ? "Tuntas" : evaluated > 0 && row.failed === evaluated ? "Perlu Perhatian" : "—"; return <tr key={`${row.subject}-${row.className}`}>
-            <td><span className={styles.subjectIdentity}><strong>{row.subject}</strong><small>{row.className}</small></span></td><td><div className={styles.teacherIdentity}><AvatarInitials initials={row.teacher.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")} tone="primary" /><span><strong>{row.teacher}</strong><small>—</small></span></div></td><td className={styles.moduleCell}>—</td><td><StatusBadge className={styles.assessmentPill} tone="info">—</StatusBadge></td><td><div className={styles.progressCell}><span>—</span></div></td><td className={styles.numericCell}>{row.average === null ? "—" : row.average < 75 ? <ScoreChip>{row.average.toFixed(1)}</ScoreChip> : <strong>{row.average.toFixed(1)}</strong>}</td><td><StatusBadge className={styles.statusPill} tone={kktpResult === "Tuntas" ? "success" : kktpResult === "Perlu Perhatian" ? "warning" : "neutral"}><AdminIcon name={kktpResult === "Tuntas" ? "check-circle-linear" : "danger-triangle-linear"} size={12} />{kktpResult}</StatusBadge></td>
+          <tbody>{currentSubjectRows.map((row) => { const evaluated = row.passed + row.failed; const kktpResult = evaluated > 0 && row.passed === evaluated ? "Tuntas" : evaluated > 0 && row.failed === evaluated ? "Perlu Perhatian" : "—"; return <tr key={row.key}>
+            <td><span className={styles.subjectIdentity}><strong>{row.subject}</strong><small>{row.className}</small></span></td>
+            <td><div className={styles.teacherIdentity}><AvatarInitials initials={row.teacher.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")} tone="primary" /><span><strong>{row.teacher}</strong><small>{row.teacherEmployeeNo ? `NIP: ${row.teacherEmployeeNo}` : "—"}</small></span></div></td>
+            <td className={styles.moduleCell}>{typeof row.modulesCount === "number" ? `${row.modulesCount} Modul` : "—"}</td>
+            <td><StatusBadge className={styles.assessmentPill} tone={typeof row.activeAssessmentsCount === "number" && row.activeAssessmentsCount > 0 ? "info" : "neutral"}>{typeof row.activeAssessmentsCount === "number" ? `${row.activeAssessmentsCount} Aktif` : "—"}</StatusBadge></td>
+            <td><div className={styles.progressCell}>{typeof row.averageProgressPercent === "number" ? <><ProgressBar value={Math.max(0, Math.min(100, row.averageProgressPercent))} tone={row.averageProgressPercent < 50 ? "warning" : "primary"} /><span>{row.averageProgressPercent.toFixed(1)}%</span></> : <span>—</span>}</div></td>
+            <td className={styles.numericCell}>{row.average === null ? "—" : row.average < 75 ? <ScoreChip>{row.average.toFixed(1)}</ScoreChip> : <strong>{row.average.toFixed(1)}</strong>}</td>
+            <td><StatusBadge className={styles.statusPill} tone={kktpResult === "Tuntas" ? "success" : kktpResult === "Perlu Perhatian" ? "warning" : "neutral"}><AdminIcon name={kktpResult === "Tuntas" ? "check-circle-linear" : "danger-triangle-linear"} size={12} />{kktpResult}</StatusBadge></td>
           </tr>; })}</tbody>
         </table>}
-      </div><Pagination className={styles.pagination} controlsClassName={styles.pageControls} currentPageClassName={styles.currentPage} current={1} total={1} onChange={() => undefined} label={`Menampilkan ${subjectRows.length} ringkasan`} emphasizeLabelNumbers /></Panel>
+      </div><Pagination className={styles.pagination} controlsClassName={styles.pageControls} currentPageClassName={styles.currentPage} current={currentSummaryPage} total={summaryPageCount} variant="directory" onChange={setSummaryPage} label={`Menampilkan ${currentSubjectRows.length} dari ${subjectRows.length} ringkasan`} emphasizeLabelNumbers /></Panel>
     </>}
   </>;
 }

@@ -110,6 +110,9 @@ export const FIELD_LABELS: Record<string, string> = {
   room: "Ruangan",
   is_active: "Status aktif",
   is_exam: "Mode ujian",
+  capacity: "Kapasitas",
+  locked: "Status kunci",
+  dry_run: "Mode pratinjau",
 };
 
 export function labelForField(field?: string): string | null {

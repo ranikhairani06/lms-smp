@@ -37,6 +37,8 @@ type ApiClass = {
   homeroom_teacher?: ApiTeacher | null;
   academic_year?: ApiYear | null;
   students_count: number;
+  active_students_count?: number;
+  capacity?: number | null;
   is_active: boolean;
 };
 
@@ -114,7 +116,7 @@ export default function RombelDetailPage() {
         id: item.id,
         nisn: item.nisn,
         name: item.user?.name ?? "—",
-        status: item.user?.is_active === false ? "Nonaktif" : item.user?.must_change_password ? "Belum Ganti Password" : "Aktif",
+        status: item.user?.is_active === false ? "Terkunci" : item.user?.must_change_password ? "Belum Ganti Password" : "Aktif",
         isLoggedIn: Boolean(item.is_logged_in),
         activity: formatLastActivity(item.last_activity_at ?? item.last_login_at),
       }));
@@ -192,7 +194,7 @@ export default function RombelDetailPage() {
           <div className={`${s.statGridThree} ${s.adminStatRow}`}>
             <StatCard
               label="Total Siswa di Rombel"
-              value={`${classStudents.length} Siswa`}
+              value={rombel.capacity !== null && rombel.capacity !== undefined ? `${classStudents.length}/${rombel.capacity} Siswa` : `${classStudents.length} Siswa`}
               icon="users-group-rounded-linear"
               tone="primary"
               compact
@@ -244,7 +246,7 @@ export default function RombelDetailPage() {
                     <td>
                       <StatusBadge
                         className={s.studentStatusPill}
-                        tone={student.status === "Aktif" ? "info" : student.status === "Nonaktif" ? "danger" : "neutral"}
+                        tone={student.status === "Aktif" ? "info" : student.status === "Terkunci" || student.status === "Nonaktif" ? "danger" : "neutral"}
                       >
                         {student.status}
                       </StatusBadge>

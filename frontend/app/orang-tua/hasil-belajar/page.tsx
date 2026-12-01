@@ -1,13 +1,26 @@
 import Link from "next/link";
 import { Solar } from "../../siswa/_components/icon";
 import { ParentCard, ParentPageHeading, ParentStat } from "../parent-components";
-import { formatScore, getParentDashboard, parentSubjects, resolveCommonKktp, studentName } from "../parent-api";
+import ParentChildSwitcher from "../parent-child-switcher";
+import { formatScore, getParentDashboard, parentSubjects, parseStudentIdParam, resolveCommonKktp, studentName, withStudentQuery } from "../parent-api";
 import { EmptyState } from "@/components/lms/state";
 
-export default async function ParentResultsPage() {
-  const data = await getParentDashboard();
+export default async function ParentResultsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ student_id?: string | string[] }>;
+}) {
+  const studentId = parseStudentIdParam((await searchParams).student_id);
+  const data = await getParentDashboard(studentId);
   const parentSubjectResults = parentSubjects(data.submissions, data.courseProgress);
-  if (!parentSubjectResults.length) return <EmptyState title="Belum ada hasil belajar." description="Data penilaian akan tampil setelah tersedia." />;
+  if (!parentSubjectResults.length) {
+    return (
+      <>
+        <ParentChildSwitcher childrenList={data.children} />
+        <EmptyState title="Belum ada hasil belajar." description="Data penilaian akan tampil setelah tersedia." />
+      </>
+    );
+  }
 
   const gradedSubmissions = data.submissions.filter((item) => item.score !== null);
   const overallAverage = gradedSubmissions.length > 0
@@ -28,6 +41,7 @@ export default async function ParentResultsPage() {
   return (
     <>
       <ParentPageHeading title="Hasil Belajar Peserta Didik" description={`Ringkasan evaluasi formatif, sumatif, dan rekapitulasi nilai akademik ananda ${studentName(data.student)}.`} />
+      <ParentChildSwitcher childrenList={data.children} />
       <div className="parent-stats-grid parent-results-stats">
         <ParentStat
           label="RATA-RATA NILAI AKHIR"
@@ -87,7 +101,7 @@ export default async function ParentResultsPage() {
               <td>{formatScore(subject.kktp)}</td><td>{formatScore(subject.task)}</td><td>{formatScore(subject.formative)}</td><td>{formatScore(subject.uts)}</td>
               <td><strong className={avgClass}>{formatScore(subject.average)}</strong></td>
               <td><span className={`parent-status ${statusClass}`}>{subject.status}</span></td>
-              <td><Link className="parent-detail-link" href={`/orang-tua/hasil-belajar/${subject.slug}`} aria-label={`Lihat detail nilai ${subject.name}`}>Lihat Rincian <Solar name="alt-arrow-right" /></Link></td>
+              <td><Link className="parent-detail-link" href={withStudentQuery(`/orang-tua/hasil-belajar/${subject.slug}`, studentId)} aria-label={`Lihat detail nilai ${subject.name}`}>Lihat Rincian <Solar name="alt-arrow-right" /></Link></td>
             </tr>;
           })}</tbody>
         </table></div>

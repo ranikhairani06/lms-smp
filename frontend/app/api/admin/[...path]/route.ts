@@ -1,10 +1,10 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { BackendError, backendFetch, SESSION_COOKIE, sessionToken } from "@/lib/backend";
-import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES } from "@/lib/uploadLimits";
+import { isAllowedUploadExtension, maxUploadBytes, maxUploadLabel, uploadExtensionsLabel, type UploadKind } from "@/lib/uploadLimits";
 
 type Context = { params: Promise<{ path: string[] }> };
-type Endpoint = { pattern: RegExp; methods: string[]; upload?: boolean };
+type Endpoint = { pattern: RegExp; methods: string[]; uploadKind?: UploadKind };
 
 const endpoints: Endpoint[] = [
   { pattern: /^dashboard$/, methods: ["GET"] },
@@ -12,9 +12,14 @@ const endpoints: Endpoint[] = [
     { pattern: new RegExp(`^${collection}$`), methods: ["GET", "POST"] },
     { pattern: new RegExp(`^${collection}/\\d+$`), methods: ["PUT", "DELETE"] },
   ]),
+  { pattern: /^teachers\/import$/, methods: ["POST"], uploadKind: "adminTeacherImport" },
+  { pattern: /^teachers\/\d+\/reset-password$/, methods: ["POST"] },
   { pattern: /^students\/\d+\/reset-password$/, methods: ["POST"] },
-  { pattern: /^students\/import$/, methods: ["POST"], upload: true },
+  { pattern: /^students\/import$/, methods: ["POST"], uploadKind: "adminStudentImport" },
+  { pattern: /^parents\/\d+\/reset-password$/, methods: ["POST"] },
+  { pattern: /^users\/\d+\/lock$/, methods: ["PUT"] },
   { pattern: /^academic-years\/\d+\/activate$/, methods: ["POST"] },
+  { pattern: /^academic-years\/\d+\/promote$/, methods: ["POST"] },
   { pattern: /^audit-logs$/, methods: ["GET"] },
   { pattern: /^audit-logs\/filters$/, methods: ["GET"] },
   { pattern: /^audit-logs\/export$/, methods: ["GET"] },
@@ -67,21 +72,25 @@ async function handle(request: NextRequest, context: Context) {
   const query = request.nextUrl.search;
   let body: BodyInit | undefined;
   const headers = new Headers();
-  if (route.upload) {
+  if (route.uploadKind) {
+    const uploadKind = route.uploadKind;
+    const maxBytes = maxUploadBytes(uploadKind);
+    const maxLabel = maxUploadLabel(uploadKind);
+    const allowedLabel = uploadExtensionsLabel(uploadKind);
     const contentLength = Number(request.headers.get("content-length") || 0);
-    if (contentLength > MAX_UPLOAD_FILE_SIZE_BYTES + 64 * 1024) {
-      return jsonError("Ukuran berkas terlalu besar untuk diunggah.", 413);
+    if (contentLength > maxBytes + 64 * 1024) {
+      return jsonError(`Ukuran berkas melebihi batas maksimal ${maxLabel}.`, 413);
     }
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
-      return jsonError("Pilih berkas XLSX untuk diimpor.", 422);
+      return jsonError(`Pilih berkas ${allowedLabel} untuk diimpor.`, 422);
     }
     try {
       const form = await request.formData();
       const file = form.get("file");
-      if (!(file instanceof File) || file.size === 0) return jsonError("Berkas XLSX tidak boleh kosong.", 422);
-      if (file.size > MAX_UPLOAD_FILE_SIZE_BYTES) return jsonError("Ukuran berkas terlalu besar untuk diunggah.", 413);
-      if (!isAllowedUploadExtension(file.name, "adminStudentImport")) {
-        return jsonError("Format berkas impor harus XLSX (.xlsx).", 422);
+      if (!(file instanceof File) || file.size === 0) return jsonError("Berkas impor tidak boleh kosong.", 422);
+      if (file.size > maxBytes) return jsonError(`Ukuran berkas melebihi batas maksimal ${maxLabel}.`, 413);
+      if (!isAllowedUploadExtension(file.name, uploadKind)) {
+        return jsonError(`Format berkas impor harus ${allowedLabel}.`, 422);
       }
       body = form;
     } catch {

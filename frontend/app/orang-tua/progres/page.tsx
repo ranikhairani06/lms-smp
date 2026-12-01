@@ -1,12 +1,23 @@
 import { Solar } from "../../siswa/_components/icon";
 import { ParentCard, ParentPageHeading, ParentProgressBar, ParentStat } from "../parent-components";
-import { formatDateTime, formatShortDate, getParentDashboard, selectUpcomingSubmissions, studentName } from "../parent-api";
+import ParentChildSwitcher from "../parent-child-switcher";
+import { formatDateTime, formatShortDate, getParentDashboard, parseStudentIdParam, selectUpcomingSubmissions, studentName } from "../parent-api";
 import { EmptyState } from "@/components/lms/state";
 
-export default async function ParentProgressPage() {
-  const data = await getParentDashboard();
+export default async function ParentProgressPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ student_id?: string | string[] }>;
+}) {
+  const studentId = parseStudentIdParam((await searchParams).student_id);
+  const data = await getParentDashboard(studentId);
   if (!data.courseProgress.length && !data.submissions.length) {
-    return <EmptyState title="Belum ada data progres belajar." description="Data progres akan tampil setelah tersedia." />;
+    return (
+      <>
+        <ParentChildSwitcher childrenList={data.children} />
+        <EmptyState title="Belum ada data progres belajar." description="Data progres akan tampil setelah tersedia." />
+      </>
+    );
   }
 
   const totalMaterials = data.courseProgress.reduce((sum, item) => sum + item.materialsTotal, 0);
@@ -20,6 +31,7 @@ export default async function ParentProgressPage() {
 
   return <>
     <ParentPageHeading title="Pemantauan Progres Belajar Siswa" description={<>Pelacakan ketuntasan materi pembelajaran dan penyelesaian asesmen ananda <strong className="parent-inline-link">{studentName(data.student)}</strong>.</>} />
+    <ParentChildSwitcher childrenList={data.children} />
     <div className="parent-stats-grid parent-progress-stats">
       <ParentStat
         label="MATERI TUNTAS"

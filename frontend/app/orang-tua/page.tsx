@@ -1,25 +1,33 @@
 import Link from "next/link";
 import { Solar } from "../siswa/_components/icon";
 import { ParentCard } from "./parent-components";
+import ParentChildSwitcher from "./parent-child-switcher";
 import {
   assessmentCategory,
   formatScore,
   formatShortDate,
   getParentDashboard,
   parentSubjects,
+  parseStudentIdParam,
   resolveCommonKktp,
   studentAcademicYear,
   studentClass,
   studentName,
   studentNisn,
+  withStudentQuery,
 } from "./parent-api";
 import { requireUser } from "@/lib/backend";
 import { initials } from "@/lib/auth-types";
 import { EmptyState } from "@/components/lms/state";
 
-export default async function ParentDashboard() {
+export default async function ParentDashboard({
+  searchParams,
+}: {
+  searchParams: Promise<{ student_id?: string | string[] }>;
+}) {
   const user = await requireUser("parent");
-  const data = await getParentDashboard();
+  const studentId = parseStudentIdParam((await searchParams).student_id);
+  const data = await getParentDashboard(studentId);
   const student = data.student;
   if (!student) return <EmptyState title="Belum ada siswa yang terhubung." description="Hubungi pihak sekolah untuk memeriksa tautan akun siswa." />;
 
@@ -61,6 +69,8 @@ export default async function ParentDashboard() {
           <p>Pantau perkembangan akademik dan hasil belajar putra/putri Anda. Informasi ini diverifikasi langsung oleh guru.</p>
         </div>
       </section>
+
+      <ParentChildSwitcher childrenList={data.children} />
 
       <ParentCard className="parent-student-card">
         <div className="parent-student-photo" aria-hidden="true">{initials(studentName(student))}</div>
@@ -118,7 +128,7 @@ export default async function ParentDashboard() {
               </tr>;
             })}{!subjects.length && <tr><td colSpan={6} className="parent-empty-state">Belum ada hasil belajar.</td></tr>}</tbody>
           </table></div>
-          <div className="parent-table-footer"><span>Menampilkan {subjects.length} mata pelajaran terdaftar</span><Link className="parent-table-footer-link" href="/orang-tua/hasil-belajar">Lihat Semua Hasil Belajar <Solar name="arrow-right" /></Link></div>
+          <div className="parent-table-footer"><span>Menampilkan {subjects.length} mata pelajaran terdaftar</span><Link className="parent-table-footer-link" href={withStudentQuery("/orang-tua/hasil-belajar", studentId)}>Lihat Semua Hasil Belajar <Solar name="arrow-right" /></Link></div>
         </ParentCard>
 
         <aside className="parent-side-stack">

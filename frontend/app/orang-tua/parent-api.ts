@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { BackendError, backendRequest, requireUser, sessionToken } from "@/lib/backend";
+import type { ParentChildOption } from "./parent-types";
+
+export { parseStudentIdParam, withStudentQuery, type ParentChildOption } from "./parent-types";
 
 type RecordValue = Record<string, unknown>;
 
@@ -54,6 +57,7 @@ export type ParentSubjectSummary = {
 
 export type ParentDashboardData = {
   student: RecordValue | null;
+  children: ParentChildOption[];
   academicYearName: string | null;
   courseProgress: ParentCourseProgressRow[];
   submissions: ParentSubmissionRow[];
@@ -164,15 +168,33 @@ export function assessmentCategory(type: string) {
   return "—";
 }
 
-export const getParentDashboard = cache(async function getParentDashboardData(): Promise<ParentDashboardData> {
+export const getParentDashboard = cache(async function getParentDashboardData(studentId?: number | null): Promise<ParentDashboardData> {
   await requireUser("parent");
   const token = await sessionToken();
   if (!token) redirect("/login?role=parent&reason=session-expired");
 
   try {
-    const response = await backendRequest<{ data?: RecordValue }>("parent/dashboard", {}, token);
+    const query = typeof studentId === "number" && Number.isFinite(studentId) && studentId > 0
+      ? `?student_id=${studentId}`
+      : "";
+    const response = await backendRequest<{ data?: RecordValue }>(`parent/dashboard${query}`, {}, token);
     const data = record(response.data);
     const student = isRecord(data.student) ? data.student : null;
+    const childrenList: ParentChildOption[] = (Array.isArray(data.children) ? data.children : []).flatMap((value) => {
+      if (!isRecord(value)) return [];
+      const id = number(value.id);
+      const name = text(value.name);
+      if (id === null || !name) return [];
+      return [{
+        id,
+        name,
+        nisn: text(value.nisn) ?? "—",
+        className: text(record(value.class_room).name),
+        relation: text(value.relation),
+        isPrimary: value.is_primary === true,
+        isSelected: value.is_selected === true,
+      }];
+    });
 
     const courseProgress = (Array.isArray(data.course_progress) ? data.course_progress : []).flatMap((value) => {
       if (!isRecord(value)) return [];
@@ -244,6 +266,7 @@ export const getParentDashboard = cache(async function getParentDashboardData():
 
     return {
       student,
+      children: childrenList,
       academicYearName: text(record(data.academic_year).name),
       courseProgress,
       submissions,

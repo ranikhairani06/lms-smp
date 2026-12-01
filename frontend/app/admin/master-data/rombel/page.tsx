@@ -45,6 +45,8 @@ type ApiClass = {
   homeroom_teacher?: ApiTeacher | null;
   academic_year?: ApiYear | null;
   students_count: number;
+  active_students_count?: number;
+  capacity?: number | null;
   is_active: boolean;
 };
 
@@ -59,6 +61,7 @@ type RoomData = {
   wali: string;
   nip: string;
   filled: number;
+  capacity: number | null;
   isActive: boolean;
 };
 
@@ -67,6 +70,7 @@ type RombelForm = {
   gradeLevel: string;
   academicYearId: string;
   homeroomTeacherId: string;
+  capacity: string;
 };
 
 const gradeLevelLabel = (gradeLevel: number) =>
@@ -99,6 +103,7 @@ export default function RombelPage() {
     gradeLevel: "7",
     academicYearId: "",
     homeroomTeacherId: "",
+    capacity: "",
   });
   const [touched, setTouched] = useState<Partial<Record<keyof RombelForm, boolean>>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -130,7 +135,8 @@ export default function RombelPage() {
         homeroomTeacherId: item.homeroom_teacher_id ?? homeroomTeacher?.id ?? null,
         wali: homeroomTeacher?.user?.name?.trim() || "—",
         nip: homeroomTeacher?.employee_no?.trim() || "—",
-        filled: item.students_count,
+        filled: item.active_students_count ?? item.students_count,
+        capacity: item.capacity ?? null,
         isActive: item.is_active,
       };
     });
@@ -174,11 +180,21 @@ export default function RombelPage() {
     refreshData,
   );
 
+  const capacityTrimmed = form.capacity.trim();
+  const parsedCapacity = capacityTrimmed === "" ? null : Number(capacityTrimmed);
   const fieldErrors: Record<keyof RombelForm, string> = {
     name: form.name.trim() ? "" : "Nama kelas wajib diisi.",
     gradeLevel: ["7", "8", "9"].includes(form.gradeLevel) ? "" : "Tingkat kelas wajib dipilih.",
     academicYearId: form.academicYearId ? "" : "Tahun ajaran wajib dipilih.",
     homeroomTeacherId: "",
+    capacity:
+      parsedCapacity === null
+        ? ""
+        : !Number.isInteger(parsedCapacity) || parsedCapacity < 1 || parsedCapacity > 100
+          ? "Kapasitas harus berupa angka bulat antara 1 hingga 100."
+          : modal === "edit" && selected && parsedCapacity < selected.filled
+            ? `Kapasitas tidak boleh kurang dari jumlah siswa aktif (${selected.filled}).`
+            : "",
   };
 
   const shouldShowError = (field: keyof RombelForm) => submitAttempted || Boolean(touched[field]);
@@ -210,6 +226,7 @@ export default function RombelPage() {
         gradeLevel: String(row.gradeLevel),
         academicYearId: row.academicYearId ? String(row.academicYearId) : "",
         homeroomTeacherId: row.homeroomTeacherId ? String(row.homeroomTeacherId) : "",
+        capacity: row.capacity !== null ? String(row.capacity) : "",
       });
     } else {
       const activeYear = years.find((year) => year.is_active) ?? years[0];
@@ -219,6 +236,7 @@ export default function RombelPage() {
         gradeLevel: "7",
         academicYearId: activeYear ? String(activeYear.id) : "",
         homeroomTeacherId: "",
+        capacity: "",
       });
     }
     setTouched({});
@@ -236,6 +254,7 @@ export default function RombelPage() {
       grade_level: Number(form.gradeLevel),
       academic_year_id: Number(form.academicYearId),
       homeroom_teacher_id: form.homeroomTeacherId ? Number(form.homeroomTeacherId) : null,
+      capacity: parsedCapacity,
     };
 
     if (modal === "add") {
@@ -264,6 +283,9 @@ export default function RombelPage() {
   const homeroomTeacherError =
     serverFieldError("homeroom_teacher_id") ??
     (shouldShowError("homeroomTeacherId") ? fieldErrors.homeroomTeacherId : undefined);
+  const capacityError =
+    serverFieldError("capacity") ??
+    (shouldShowError("capacity") ? fieldErrors.capacity : undefined);
 
   const totalStudents = rows.reduce((sum, row) => sum + row.filled, 0);
   const assignedWaliCount = rows.filter((row) => row.homeroomTeacherId !== null).length;
@@ -363,7 +385,7 @@ export default function RombelPage() {
                   <span className={s.levelTag}>{row.level}</span>
                 </td>
                 <td>{row.academicYearName}</td>
-                <td>{row.filled} Siswa</td>
+                <td>{row.capacity !== null ? `${row.filled}/${row.capacity} Siswa` : `${row.filled} Siswa`}</td>
                 <td>
                   <div className={s.tableActions}>
                     <Button onClick={() => router.push(`/admin/master-data/rombel/${row.id}`)}>Detail</Button>
@@ -507,6 +529,20 @@ export default function RombelPage() {
                   </small>
                 )}
               </label>
+              <Field
+                className={s.formFull}
+                label="Kapasitas Maksimal"
+                type="number"
+                min={1}
+                inputMode="numeric"
+                maxLength={3}
+                value={form.capacity}
+                onChange={(value) => setForm({ ...form, capacity: value.replace(/\D/g, "").slice(0, 3) })}
+                onBlur={() => setTouched((current) => ({ ...current, capacity: true }))}
+                error={capacityError}
+                placeholder="Kosongkan jika tanpa batas (1–100)"
+                hint="Opsional. Isi 1–100 siswa atau kosongkan untuk kapasitas tanpa batas."
+              />
             </div>
             {formSubmitError && (
               <div style={{ marginTop: "var(--space-md)" }}>
@@ -529,7 +565,11 @@ export default function RombelPage() {
             <Field label="Nama Kelas" value={selected.name} onChange={() => undefined} />
             <Field label="Tingkat" value={selected.level} onChange={() => undefined} />
             <Field label="Tahun Ajaran" value={selected.academicYearName} onChange={() => undefined} />
-            <Field label="Jumlah Siswa" value={`${selected.filled} siswa`} onChange={() => undefined} />
+            <Field
+              label="Jumlah Siswa & Kapasitas"
+              value={selected.capacity !== null ? `${selected.filled} / ${selected.capacity} siswa` : `${selected.filled} siswa (tanpa batas)`}
+              onChange={() => undefined}
+            />
             <Field label="Wali Kelas" value={selected.wali} onChange={() => undefined} />
             <Field label="NIP Wali Kelas" value={selected.nip} onChange={() => undefined} />
           </div>
