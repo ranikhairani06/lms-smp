@@ -267,3 +267,15 @@
     text-align: center;
   }
 }
+
+/* Navigasi ponsel admin kembali memakai ikon tanpa label seperti tampilan sebelumnya. */
+@media (max-width: 820px) {
+  .iconsOnlyMobileNavigation .bottomNav a {
+    grid-template-rows: var(--space-xl);
+    min-height: var(--space-2xl);
+  }
+
+  .iconsOnlyMobileNavigation .bottomNav a > span {
+    display: none;
+  }
+}

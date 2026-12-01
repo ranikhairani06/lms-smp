@@ -169,6 +169,7 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
         topbar={{ title: currentTitle, rightSlot }}
         footer={<>LMS SMP Terpadu &bull; Sistem Administrasi &amp; Pembelajaran Terpadu</>}
         mobileNavigation={mobileNavigation}
+        mobileNavigationPresentation="icons"
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((collapsed) => !collapsed)}
         menuIcon={<AdminIcon name="hamburger-menu-linear" size={19} />}

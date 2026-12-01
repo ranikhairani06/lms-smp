@@ -28,7 +28,7 @@ export type AppShellProps = {
   footer: ReactNode;
   mobileNavigation?: AppNavigationItem[];
   mobileNavigationBreakpoint?: "default" | "tablet" | "narrow";
-  mobileNavigationPresentation?: "panel" | "bar";
+  mobileNavigationPresentation?: "panel" | "bar" | "icons";
   mobileNavigationColumns?: 4 | 5 | 6;
   collapseBehavior?: "compact" | "hide";
   mobileNavigationMode?: "default" | "teacher";
