@@ -29,7 +29,7 @@ export default function AppShell({
   className = "",
 }: AppShellProps) {
   return (
-    <div className={`${styles.appShell} ${collapsed ? styles.collapsed : ""} ${collapseBehavior === "hide" ? styles.hideCollapsedSidebar : ""} ${mobileNavigationMode === "teacher" ? styles.teacherMobileShell : ""} ${mobileNavigationBreakpoint === "tablet" ? styles.tabletMobileNavigation : ""} ${mobileNavigationBreakpoint === "narrow" ? styles.narrowMobileNavigation : ""} ${mobileNavigationPresentation === "bar" ? styles.fullWidthMobileNavigation : ""} ${mobileNavigationPresentation === "icons" ? styles.iconsOnlyMobileNavigation : ""} ${className}`}>
+    <div className={`${styles.appShell} ${collapsed ? styles.collapsed : ""} ${collapseBehavior === "hide" ? styles.hideCollapsedSidebar : ""} ${mobileNavigationMode === "teacher" ? styles.teacherMobileShell : ""} ${mobileNavigationBreakpoint === "tablet" ? styles.tabletMobileNavigation : ""} ${mobileNavigationBreakpoint === "narrow" ? styles.narrowMobileNavigation : ""} ${mobileNavigationPresentation === "bar" ? styles.fullWidthMobileNavigation : ""} ${className}`}>
       <AppTopBar
         title={topbar.title}
         leadingIcon={topbar.leadingIcon}

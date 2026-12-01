@@ -103,6 +103,7 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
       }}
       footer={<>LMS SMP Terpadu · Sistem Administrasi &amp; Pembelajaran Terpadu</>}
       mobileNavigation={mobileNavigation}
+      mobileNavigationColumns={4}
       showMobileLogout={false}
       collapsed={collapsed}
       onToggleCollapse={() => setCollapsed((prev) => !prev)}
