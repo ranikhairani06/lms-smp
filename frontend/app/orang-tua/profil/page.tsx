@@ -4,9 +4,10 @@ import { requireUser } from "@/lib/backend";
 import { initials } from "@/lib/auth-types";
 import { EmptyState } from "@/components/lms/state";
 import { getParentDashboard, studentClass, studentName, studentNisn } from "../parent-api";
+import ParentPhoneCard from "./parent-phone-card";
 
 export default async function ParentProfilePage() {
-  await requireUser("parent");
+  const user = await requireUser("parent");
   const data = await getParentDashboard();
   const student = data.student;
   if (!student) {
@@ -18,7 +19,7 @@ export default async function ParentProfilePage() {
     );
   }
   return <>
-    <ParentPageHeading title="Profil Orang Tua / Wali Murid" description="Informasi data anak terhubung dan pusat layanan sekolah." />
+    <ParentPageHeading title="Profil Orang Tua / Wali Murid" description="Informasi data anak terhubung, kontak WhatsApp, dan pusat layanan sekolah." />
     <div className="parent-profile-grid">
       <ParentCard className="parent-about-card">
         <div className="parent-section-title parent-divided-heading"><h2>Siswa Terhubung</h2></div>
@@ -26,6 +27,10 @@ export default async function ParentProfilePage() {
           <div className="parent-child-summary"><span className="parent-avatar">{initials(studentName(student))}</span><div><strong>{studentName(student)}</strong><p>{studentClass(student)}</p></div></div>
           <div className="parent-child-meta"><div><span>NISN SISWA</span><strong>{studentNisn(student)}</strong></div><div><span>STATUS BELAJAR</span><p className="is-positive">—</p></div></div>
         </div>
+      </ParentCard>
+      <ParentCard className="parent-profile-contact">
+        <div className="parent-section-title parent-divided-heading"><h2>Kontak WhatsApp Orang Tua / Wali</h2></div>
+        <ParentPhoneCard initialPhone={user.parent_profile?.phone ?? null} />
       </ParentCard>
       <ParentCard className="parent-profile-contact">
         <div className="parent-section-title parent-divided-heading"><h2>Pusat Layanan Sekolah</h2></div>

@@ -93,7 +93,7 @@ export default function AdminDashboardPage() {
                 <span className={s.classCode}>{classCode(item)}</span>
                 <div className={s.classMeta}><strong>Kelas {classNameWithoutPrefix(item.name)}</strong></div>
                 <span className={s.classCount}>{item.students_count.toLocaleString("id-ID")} Siswa</span>
-                <Link href="/admin/master-data/rombel" className={s.textLink}>Rincian <AdminIcon name="arrow-right-linear" size={13} /></Link>
+                <Link href={`/admin/master-data/rombel/${item.id}`} className={s.textLink}>Rincian <AdminIcon name="arrow-right-linear" size={13} /></Link>
               </div>
             ))}
             {resource.status === "ready" && dashboard?.classes.length === 0 && <EmptyState title="Belum ada data kelas" description="Data kelas belum tersedia." />}

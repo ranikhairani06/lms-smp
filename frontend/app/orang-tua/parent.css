@@ -2360,4 +2360,66 @@
   }
 }
 
+/* Formulir nomor WhatsApp pada halaman profil orang tua */
+.parent-phone-form {
+  display: grid;
+  gap: var(--space-md);
+}
+
+.parent-phone-field {
+  display: grid;
+  gap: var(--space-sm);
+  font-size: var(--text-l12-size);
+  line-height: var(--text-l12-line);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.parent-phone-field input {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width-xs) solid var(--color-border);
+  border-radius: var(--radius-s);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-family: var(--font-family);
+  font-size: var(--text-p16-size);
+  line-height: var(--text-p16-line);
+}
+
+.parent-phone-field input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-xs);
+}
+
+.parent-phone-hint {
+  color: var(--color-text-secondary);
+  font-size: var(--text-p12-size);
+  line-height: var(--text-p12-line);
+}
+
+.parent-phone-feedback {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-s);
+  font-size: var(--text-p12-size);
+  line-height: var(--text-p12-line);
+  font-weight: var(--font-weight-medium);
+}
+
+.parent-phone-feedback.is-error {
+  background: var(--color-error-tint);
+  color: var(--color-error-dark);
+}
+
+.parent-phone-feedback.is-success {
+  background: var(--color-success-tint);
+  color: var(--color-success-dark);
+}
+
+.parent-phone-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
  

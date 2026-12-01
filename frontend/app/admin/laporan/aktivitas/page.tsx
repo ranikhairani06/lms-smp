@@ -8,8 +8,67 @@ import { ApiError, apiRequest } from "@/lib/api";
 import { EmptyState, ErrorState, LoadingState } from "@/components/lms/state";
 import styles from "./page.module.css";
 
-type AuditLog = { id: number; user?: { id: number; name?: string | null; username?: string | null; role?: string | null } | null; event: string; entity_type?: string | null; entity_id?: number | null; detail?: string | Record<string, unknown> | null; created_at: string };
+type AuditLog = {
+  id: number;
+  user_id?: number | null;
+  role?: string | null;
+  user_role?: string | null;
+  status?: string | null;
+  user?: { id: number; name?: string | null; username?: string | null; role?: string | null } | null;
+  event: string;
+  entity_type?: string | null;
+  entity_id?: number | null;
+  detail?: string | Record<string, unknown> | null;
+  created_at: string;
+};
 type AuditPage = { data: AuditLog[]; current_page: number; last_page: number; total: number; per_page: number };
+type DirectoryEntry = { user_id?: number; user?: { id?: number; username?: string | null } | null };
+
+const ROLE_OPTIONS: Array<{ value: "Super Admin" | "Guru" | "Orang Tua" | "Siswa"; label: string }> = [
+  { value: "Super Admin", label: "Super Admin" },
+  { value: "Guru", label: "Guru" },
+  { value: "Orang Tua", label: "Orang Tua" },
+  { value: "Siswa", label: "Siswa" },
+];
+
+function mapRoleLabel(rawRole?: unknown): "Super Admin" | "Guru" | "Orang Tua" | "Siswa" | null {
+  if (typeof rawRole !== "string") return null;
+  const normalized = rawRole.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (!normalized) return null;
+  if (normalized === "admin" || normalized === "super_admin" || normalized === "superadmin" || normalized === "administrator") return "Super Admin";
+  if (normalized === "teacher" || normalized === "guru") return "Guru";
+  if (normalized === "parent" || normalized === "orang_tua" || normalized === "orangtua" || normalized === "wali") return "Orang Tua";
+  if (normalized === "student" || normalized === "siswa") return "Siswa";
+  return null;
+}
+
+function extractDetailRole(detail: unknown): unknown {
+  if (!detail) return null;
+  if (typeof detail === "object" && !Array.isArray(detail)) {
+    const obj = detail as Record<string, unknown>;
+    return obj.role ?? obj.peran ?? null;
+  }
+  if (typeof detail === "string") {
+    const trimmed = detail.trim();
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      try {
+        const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+        return parsed.role ?? parsed.peran ?? null;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function unwrapArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (value && typeof value === "object" && "data" in value && Array.isArray((value as { data: unknown }).data)) {
+    return (value as { data: T[] }).data;
+  }
+  return [];
+}
 
 const EVENT_LABELS: Record<string, string> = {
   api_login: "Login ke sistem",
@@ -149,6 +208,33 @@ export default function LaporanAktivitasPage() {
   const [status, setStatus] = useState("Semua Status");
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState({ range: "7 Hari Terakhir", role: "Semua Peran", status: "Semua Status" });
+  const [roleByUserId, setRoleByUserId] = useState<Record<number, "Guru" | "Orang Tua" | "Siswa">>({});
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      apiRequest<unknown>("admin/teachers").catch(() => null),
+      apiRequest<unknown>("admin/students").catch(() => null),
+      apiRequest<unknown>("admin/parents").catch(() => null),
+    ]).then(([teachersRes, studentsRes, parentsRes]) => {
+      if (!active) return;
+      const map: Record<number, "Guru" | "Orang Tua" | "Siswa"> = {};
+      for (const item of unwrapArray<DirectoryEntry>(teachersRes)) {
+        const uid = item.user?.id ?? item.user_id;
+        if (typeof uid === "number") map[uid] = "Guru";
+      }
+      for (const item of unwrapArray<DirectoryEntry>(studentsRes)) {
+        const uid = item.user?.id ?? item.user_id;
+        if (typeof uid === "number") map[uid] = "Siswa";
+      }
+      for (const item of unwrapArray<DirectoryEntry>(parentsRes)) {
+        const uid = item.user?.id ?? item.user_id;
+        if (typeof uid === "number") map[uid] = "Orang Tua";
+      }
+      setRoleByUserId(map);
+    });
+    return () => { active = false; };
+  }, []);
 
   const load = useCallback(async (targetPage: number) => {
     setLoading(true); setError(null);
@@ -166,15 +252,29 @@ export default function LaporanAktivitasPage() {
   useEffect(() => { void Promise.resolve().then(() => load(page)); }, [load, page]);
 
   const rows = useMemo(() => result?.data ?? [], [result]);
-  const deriveRowStatus = (row: AuditLog): "Berhasil" | "Gagal" =>
-    /(?:fail|error|denied|invalid|gagal)/i.test(row.event || "") ? "Gagal" : "Berhasil";
+  const resolveRowRole = useCallback((row: AuditLog): string => {
+    const direct = mapRoleLabel(row.user?.role ?? row.user_role ?? row.role ?? extractDetailRole(row.detail));
+    if (direct) return direct;
+    const uid = row.user?.id ?? row.user_id;
+    if (typeof uid === "number" && roleByUserId[uid]) return roleByUserId[uid];
+    if (row.user?.username && /admin/i.test(row.user.username)) return "Super Admin";
+    return "—";
+  }, [roleByUserId]);
+  const deriveRowStatus = useCallback((row: AuditLog): "Berhasil" | "Gagal" => {
+    const rawStatus = typeof row.status === "string" ? row.status.trim().toLowerCase() : "";
+    if (rawStatus) {
+      if (/(?:fail|error|denied|invalid|gagal)/i.test(rawStatus)) return "Gagal";
+      if (/(?:success|ok|berhasil)/i.test(rawStatus)) return "Berhasil";
+    }
+    return /(?:fail|error|denied|invalid|gagal)/i.test(row.event || "") ? "Gagal" : "Berhasil";
+  }, []);
   const filtered = useMemo(() => rows.filter((row) => {
-    const rowRole = row.user?.role === "admin" ? "Super Admin" : row.user?.role === "parent" ? "Orang Tua" : row.user?.role === "teacher" ? "Guru" : row.user?.role === "student" ? "Siswa" : textOrDash(row.user?.role);
+    const rowRole = resolveRowRole(row);
     const matchesRole = filters.role === "Semua Peran" || rowRole === filters.role;
     const rowStatus = deriveRowStatus(row);
     const matchesStatus = filters.status === "Semua Status" || rowStatus === filters.status;
     return matchesRole && matchesStatus;
-  }), [filters, rows]);
+  }), [deriveRowStatus, filters.role, filters.status, resolveRowRole, rows]);
 
   const exportLogs = () => {
     setExportError(null);
@@ -183,7 +283,7 @@ export default function LaporanAktivitasPage() {
       return;
     }
     try {
-      const csv = [["Timestamp", "User", "Role", "Module", "Status", "Description"], ...filtered.map((row) => [row.created_at, row.user?.name || row.user?.username || "", row.user?.role || "", row.entity_type || "", "", formatActivityDescription(row)])]
+      const csv = [["Timestamp", "User", "Role", "Module", "Status", "Description"], ...filtered.map((row) => [row.created_at, row.user?.name || row.user?.username || "", resolveRowRole(row), row.entity_type || "", deriveRowStatus(row), formatActivityDescription(row)])]
         .map((line) => line.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a"); link.href = url; link.download = "laporan-aktivitas.csv"; link.click(); URL.revokeObjectURL(url);
@@ -193,24 +293,24 @@ export default function LaporanAktivitasPage() {
   };
 
   return <>
-    <PageHeading breadcrumbs={["LMS", "Laporan"]} title="Laporan Aktivitas Pengguna" description="Riwayat aktivitas pengguna di sistem. Hanya dapat dilihat." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={exportLogs}>Ekspor Log (XLS)</Button>} />
+    <PageHeading breadcrumbs={["LMS", "Laporan", "Laporan Aktivitas"]} title="Laporan Aktivitas Pengguna" description="Riwayat aktivitas pengguna di sistem. Hanya dapat dilihat." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={exportLogs}>Ekspor Log (XLS)</Button>} />
     {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={12} /> Rentang Tanggal</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={range} onChange={(event) => setRange(event.target.value)}><option>7 Hari Terakhir</option><option>30 Hari Terakhir</option><option>Bulan Ini</option><option>Semua Waktu</option></select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="users-group-rounded-linear" size={12} /> Peran Pengguna</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={role} onChange={(event) => setRole(event.target.value)}><option>Semua Peran</option>{[["admin", "Super Admin"], ["teacher", "Guru"], ["parent", "Orang Tua"], ["student", "Siswa"]].map(([apiRole, label]) => rows.some((row) => row.user?.role === apiRole) && <option key={apiRole}>{label}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="check-circle-linear" size={12} /> Status</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={status} onChange={(event) => setStatus(event.target.value)}><option>Semua Status</option><option>Berhasil</option><option>Gagal</option></select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="users-group-rounded-linear" size={12} /> Peran Pengguna</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={role} onChange={(event) => setRole(event.target.value)}><option value="Semua Peran">Semua Peran</option>{ROLE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="check-circle-linear" size={12} /> Status</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={status} onChange={(event) => setStatus(event.target.value)}><option value="Semua Status">Semua Status</option><option value="Berhasil">Berhasil</option><option value="Gagal">Gagal</option></select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <div className={styles.filterActions}><Button className={styles.applyFilterButton} icon="slider-horizontal-linear" onClick={() => { setFilters({ range, role, status }); setPage(1); }}>Terapkan Filter</Button><Button className={styles.resetButton} variant="ghost" icon="refresh-linear" onClick={() => { setRange("7 Hari Terakhir"); setRole("Semua Peran"); setStatus("Semua Status"); setFilters({ range: "7 Hari Terakhir", role: "Semua Peran", status: "Semua Status" }); setPage(1); }}>Reset</Button></div>
     </div></Panel>
     {loading ? <LoadingState title="Memuat laporan aktivitas..." /> : error ? <ErrorState title={error} action={<Button variant="outline" onClick={() => void load(page)}>Coba Lagi</Button>} /> : !rows.length ? <EmptyState title="Belum ada aktivitas" description="Belum ada data aktivitas yang tersedia." /> : <Panel className={styles.activityTablePanel}>
       <div className={styles.activityTableTitle}><span className={styles.activityTitleIcon}><AdminIcon name="history-linear" size={20} /></span><h2>Tabel Riwayat Aktivitas</h2></div>
       {filtered.length === 0 ? <EmptyState title="Tidak ada aktivitas yang sesuai dengan filter yang dipilih." description="Ubah filter untuk melihat aktivitas lainnya." /> : <div className={`${s.tableWrap} ${styles.activityTableWrap}`}><table className={`${s.dataTable} ${styles.activityTable}`}>
         <thead><tr><th><span className={styles.timestampHeading}>Timestamp (WIB)<AdminIcon name="alt-arrow-down-linear" size={12} /></span></th><th>Pengguna &amp; Identitas</th><th>Peran</th><th>Deskripsi Aktivitas</th><th>Status</th></tr></thead>
-        <tbody>{filtered.map((row) => { const name = row.user?.name || row.user?.username || "—"; const apiRole = row.user?.role || ""; const displayRole = apiRole === "admin" ? "Super Admin" : apiRole === "parent" ? "Orang Tua" : apiRole === "teacher" ? "Guru" : apiRole === "student" ? "Siswa" : "—"; const description = formatActivityDescription(row); return <tr key={row.id}>
+        <tbody>{filtered.map((row) => { const name = row.user?.name || row.user?.username || "—"; const displayRole = resolveRowRole(row); const rowStatus = deriveRowStatus(row); const description = formatActivityDescription(row); return <tr key={row.id}>
           <td><span className={styles.activityTimestamp}><AdminIcon name="clock-circle-linear" size={13} /> {new Date(row.created_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}</span></td>
           <td><div className={styles.activityIdentity}><span className={styles.activityAvatar} data-role={displayRole}>{initials(name)}</span><span className={styles.activityIdentityText}><span className={styles.activityName}>{name}</span><span className={s.tableSub}>{textOrDash(row.user?.username)}</span></span></div></td>
-          <td><StatusBadge className={styles.roleBadge} tone={displayRole === "Super Admin" ? "primary" : displayRole === "Guru" ? "info" : displayRole === "Siswa" ? "success" : "warning"}>{displayRole}</StatusBadge></td>
+          <td><StatusBadge className={styles.roleBadge} tone={displayRole === "Super Admin" ? "primary" : displayRole === "Guru" ? "info" : displayRole === "Siswa" ? "success" : displayRole === "Orang Tua" ? "warning" : "neutral"}>{displayRole}</StatusBadge></td>
           <td><span className={styles.activityDescription} title={description}>{description}</span></td>
-          <td><span className={styles.activityStatus}>—</span></td>
+          <td><StatusBadge className={styles.activityStatus} tone={rowStatus === "Berhasil" ? "success" : "danger"}>{rowStatus}</StatusBadge></td>
         </tr>; })}</tbody>
       </table></div>}
       {result && <Pagination className={styles.activityPagination} controlsClassName={styles.activityPageControls} current={result.current_page} total={result.last_page} onChange={setPage} label={`Menampilkan ${result.data.length} dari ${result.total} log aktivitas`} emphasizeLabelNumbers trailingEllipsis />}

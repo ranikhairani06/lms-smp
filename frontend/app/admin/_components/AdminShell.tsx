@@ -50,7 +50,7 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
       href: "/admin/master-data/tahun-ajaran",
       icon: <AdminIcon name="book-bookmark-linear" size={24} />,
       active: inMaster,
-      children: inMaster ? masterLinks.map((item) => ({ ...item, active: pathname === item.href })) : undefined,
+      children: inMaster ? masterLinks.map((item) => ({ ...item, active: pathname === item.href || pathname.startsWith(`${item.href}/`) })) : undefined,
     },
     {
       label: "Laporan",

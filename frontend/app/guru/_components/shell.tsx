@@ -11,7 +11,7 @@ import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 import { initials, type AuthUser } from "@/lib/auth-types";
 import { Solar } from "../../siswa/_components/icon";
 import { subjects, subjectUrl, subjectClassUrl } from "./data";
-import { courseAllIds, courseForSubject, type TeacherCourse, type TeacherSubmission } from "./teacher-api";
+import { courseAllIds, courseForSubject, type TeacherCourse, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 import { useTeacherResource } from "./useTeacherApi";
 
 const menu = [
@@ -41,26 +41,39 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
     : legacySubject
       ? courseForSubject(courses.data || [], legacySubject)
       : undefined;
+  const resolvedCourseId = dynamicCourse?.id ?? (subjectIdPart && /^\d+$/.test(subjectIdPart) ? Number(subjectIdPart) : undefined);
+  const needCourseDetail = Boolean(resolvedCourseId && (parts[3] === "asesmen" || parts[3] === "materi") && parts[4] && parts[4] !== "baru");
+  const courseDetail = useTeacherResource<TeacherCourse>(resolvedCourseId ? `courses/${resolvedCourseId}` : "courses/0", needCourseDetail);
+  const detailSections = ((courseDetail.data?.sections || []) as TeacherSection[]);
+
   if (subjectIdPart && (legacySubject || /^\d+$/.test(subjectIdPart))) {
     const base = subjectUrl(subjectIdPart);
-    crumbs.push({ label: dynamicCourse?.name || legacySubject?.name || "—", href: base });
+    crumbs.push({ label: dynamicCourse?.name || courseDetail.data?.name || legacySubject?.name || "—", href: base });
     if (parts[3] === "kelas" && parts[4]) {
       let decodedGroup = parts[4];
       try { decodedGroup = decodeURIComponent(parts[4]); } catch { /* ignore */ }
       const groupLabel = decodedGroup.trim().toUpperCase();
       crumbs.push({ label: `Kelas ${groupLabel}`, href: subjectClassUrl(subjectIdPart, groupLabel) });
       if (parts[5]) crumbs.push({ label: parts[5] === "nilai" ? "Buku Nilai" : "Progres Siswa", href: path });
-    } else {
-      const newAssessmentRoute = parts[3] === "asesmen" && parts[4] === "baru";
-      const isTaskForm = searchParams.get("jenis") === "tugas";
-      const manualGradingRoute = parts[3] === "asesmen" && parts[5] === "nilai" && Boolean(parts[6]);
-      if (parts[3] && !newAssessmentRoute && !manualGradingRoute) crumbs.push({ label: parts[3] === "materi" ? "Daftar Materi" : "Daftar Tugas & Asesmen", href: `${base}/${parts[3]}` });
-      if (manualGradingRoute) {
-        const assessmentTitle = submissions.data?.find(item => String(item.assessment?.id) === parts[4])?.assessment?.title;
-        crumbs.push({ label: assessmentTitle || "—", href: `${base}/asesmen/${parts[4]}/pengumpulan` });
+    } else if (parts[3] === "materi") {
+      crumbs.push({ label: "Daftar Materi", href: `${base}/materi` });
+      if (parts[4] === "baru") {
+        crumbs.push({ label: "Tambah Materi", href: path });
+      } else if (parts[4]) {
+        const materialTitle = detailSections.flatMap(section => section.materials || []).find(item => String(item.id) === parts[4])?.title;
+        crumbs.push({ label: materialTitle || "Edit Materi", href: path });
       }
-      if (parts[4] && !manualGradingRoute) crumbs.push({ label: newAssessmentRoute ? (isTaskForm ? "Tambah Tugas" : "Tambah Asesmen") : parts[4] === "baru" ? "Tambah Baru" : parts[3] === "materi" ? "Edit Materi" : parts[5] === "edit" ? (isTaskForm ? "Edit Tugas" : "Edit Asesmen") : parts[5] === "pengumpulan" ? "Pengumpulan" : parts[5] === "analisis" ? "Analisis Hasil" : "Penilaian", href: path });
-      if (manualGradingRoute) crumbs.push({ label: "Nilai Asesmen Manual", href: path });
+    } else if (parts[3] === "asesmen") {
+      const isTaskForm = searchParams.get("jenis") === "tugas";
+      crumbs.push({ label: "Daftar Tugas & Asesmen", href: `${base}/asesmen` });
+      if (parts[4] === "baru") {
+        crumbs.push({ label: isTaskForm ? "Tambah Tugas" : "Tambah Asesmen", href: path });
+      } else if (parts[4]) {
+        const assessmentTitle =
+          detailSections.flatMap(section => section.assessments || []).find(item => String(item.id) === parts[4])?.title
+          || submissions.data?.find(item => String(item.assessment?.id) === parts[4])?.assessment?.title;
+        crumbs.push({ label: assessmentTitle || "Asesmen", href: path });
+      }
     }
   }
 

@@ -9408,6 +9408,34 @@
   flex-basis: 40px;
 }
 
+/* Pratinjau PDF dan gambar pada detail materi siswa */
+.student-app .es-md-preview-status {
+  padding: 0 var(--space-lg);
+}
+
+.student-app .es-md-preview-body {
+  padding: 0 var(--space-lg);
+}
+
+.student-app .es-md-pdf-frame {
+  display: block;
+  width: 100%;
+  height: 600px;
+  border: var(--border-width-xs) solid var(--es-border);
+  border-radius: var(--radius-m);
+  background: var(--es-surface);
+}
+
+.student-app .es-md-image-preview {
+  display: block;
+  width: 100%;
+  max-height: 600px;
+  object-fit: contain;
+  border: var(--border-width-xs) solid var(--es-border);
+  border-radius: var(--radius-m);
+  background: var(--es-bg);
+}
+
 /* Mode pengerjaan kuis menyembunyikan shell LMS, baik fullscreen maupun fallback. */
 body .student-app.es-quiz-fullscreen {
   display: block;

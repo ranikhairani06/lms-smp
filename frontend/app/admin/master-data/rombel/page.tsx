@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
 import { ErrorState, LoadingState } from "@/components/lms/state";
 import { useAdminMutation, useAdminResource } from "@/app/admin/_components/useAdminApi";
@@ -79,6 +80,7 @@ const teacherOptionLabel = (teacher: ApiTeacher) => {
 };
 
 export default function RombelPage() {
+  const router = useRouter();
   const classResource = useAdminResource<ApiClass[]>("classes");
   const yearResource = useAdminResource<ApiYear[]>("academic-years");
   const teacherResource = useAdminResource<ApiTeacher[]>("teachers");
@@ -364,7 +366,7 @@ export default function RombelPage() {
                 <td>{row.filled} Siswa</td>
                 <td>
                   <div className={s.tableActions}>
-                    <Button onClick={() => show("detail", row)}>Detail</Button>
+                    <Button onClick={() => router.push(`/admin/master-data/rombel/${row.id}`)}>Detail</Button>
                     <Button variant="ghost" onClick={() => show("edit", row)}>
                       Edit
                     </Button>

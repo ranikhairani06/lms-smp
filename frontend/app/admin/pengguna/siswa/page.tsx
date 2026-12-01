@@ -329,11 +329,11 @@ export default function SiswaPage() {
       <ManagementToolbar keyword={keyword} onKeywordChange={changeKeyword} searchPlaceholder="Cari nama / NISN..." category={category} onCategoryChange={changeCategory} categoryOptions={["Semua Kategori", "Aktif Login", "Aktif", "Terkunci", "Belum Ganti Password"]} variant="student" />
       {/* Bagian tampilan: tabel peserta didik beserta aksi edit, reset kredensial, dan hapus. */}
       <ManagementTable variant="student" tableClassName={`${s.dataTable} ${s.studentDataTable}`} footer={<Pagination className={s.studentPagination} variant="directory" current={page} total={Math.max(1, Math.ceil(filtered.length / 7))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 7 + 1 : 0}-${Math.min(page * 7, filtered.length)} dari ${filtered.length} siswa`} emphasizeLabelNumbers />}>
-          <thead><tr><th>NISN</th><th>Nama Siswa</th><th>Rombel / Kelas</th><th>Jenis Kelamin</th><th>Status Akun LMS</th><th>Aktivitas Terakhir</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>NISN</th><th>Nama Siswa</th><th>Rombel / Kelas</th><th>Status Akun LMS</th><th>Aktivitas Terakhir</th><th>Aksi</th></tr></thead>
           <tbody>
             {pageRows.map((student) => (
               <tr key={student.nisn}>
-                <td>{student.nisn}</td><td><span className={s.tableStrong}>{student.name}</span></td><td><span className={s.levelTag}>{student.rombel}</span></td><td>{student.gender}</td>
+                <td>{student.nisn}</td><td><span className={s.tableStrong}>{student.name}</span></td><td><span className={s.levelTag}>{student.rombel}</span></td>
         <td><StatusBadge className={s.studentStatusPill} tone={student.status.startsWith("Aktif") ? "info" : student.status.startsWith("Terkunci") ? "danger" : "neutral"}>{student.status}</StatusBadge></td>
         <td>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -357,7 +357,7 @@ export default function SiswaPage() {
                 </ManagementActionButtons></td>
               </tr>
             ))}
-            {filtered.length === 0 && <TableEmpty colSpan={7} />}
+            {filtered.length === 0 && <TableEmpty colSpan={6} />}
           </tbody>
       </ManagementTable>
 

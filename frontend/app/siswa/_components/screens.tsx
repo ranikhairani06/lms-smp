@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Solar } from "./icon";
 import {
   AssessmentInstructions,
-  Badge,
   ButtonLink,
   Card,
 } from "./ui";
@@ -264,10 +263,6 @@ export function Dashboard() {
     || "Mata Pelajaran";
   const latestMaterialCourseSlug = studentCourseSlug(latestMaterialCourseName);
 
-  const recentSubmissions = [...submissions]
-    .sort((a, b) => (b.submitted_at || "").localeCompare(a.submitted_at || ""))
-    .slice(0, 2);
-
   const activeSemesterName = dashboard.active_semester?.name ?? academicYears?.active_semester?.name ?? null;
   const activeSemesterLabel = formatSemesterLabel(activeSemesterName);
   const activePeriodLabel = formatAcademicPeriodLabel(academicYears?.active_year?.name, activeSemesterName, "Progres Belajar Aktif");
@@ -403,8 +398,7 @@ export function Dashboard() {
           ))}
         </div>
       </Card>
-      <div className="es-columns es-dashboard-columns">
-        <div className="es-stack">
+      <div className="es-stack">
           <Card
             className="es-current-subjects"
             title="Mata Pelajaran Sedang Dipelajari"
@@ -485,63 +479,6 @@ export function Dashboard() {
               </ButtonLink>
             </div>
           </Card>
-        </div>
-        <div className="es-stack">
-          <Card
-            title="Pengumpulan Asesmen Terbaru"
-            className="es-active-assessments"
-            action={
-              <span className="es-assessments-count">
-                {submissions.length} PENGUMPULAN
-              </span>
-            }
-          >
-            <div className="es-assessments-list">
-              {recentSubmissions.map((sub) => {
-                const isTask = sub.assessment_type === "practice";
-                const isGradeHidden = sub.grade_visible === false || sub.kktp_status === "menunggu_publikasi";
-                const courseSlug = sub.course_name ? studentCourseSlug(sub.course_name) : String(sub.course_id ?? "");
-                const href = sub.assessment_id && courseSlug
-                  ? (isTask ? `${base}/${courseSlug}/tugas/${sub.assessment_id}` : `${base}/${courseSlug}/kuis/${sub.assessment_id}/hasil?submission=${sub.submission_id}`)
-                  : "/siswa/mata-pelajaran";
-                return (
-                  <article className="es-assessment-item" key={sub.submission_id}>
-                    <div className="es-assessment-type-row">
-                      <span className={`es-assessment-type ${isTask ? "es-assessment-type-task" : "es-assessment-type-quiz"}`}>
-                        {assessmentLabel(sub.assessment_type, !isTask)}
-                      </span>
-                      <Badge tone={typeof sub.score === "number" ? "success" : "neutral"}>
-                        {typeof sub.score === "number" ? `Skor ${sub.score}` : isGradeHidden ? "Belum Dipublikasikan" : "Menunggu Nilai"}
-                      </Badge>
-                    </div>
-
-                    <div className="es-assessment-copy">
-                      <h3>{sub.assessment_title ?? "Asesmen"}</h3>
-                      <p>{sub.course_name ?? sub.subject_name ?? "Mata Pelajaran"}</p>
-                    </div>
-
-                    <div className="es-assessment-footer">
-                      <span className="es-assessment-deadline">
-                        <Solar name="clock-circle" />
-                        <span>{formatDateTime(sub.submitted_at)}</span>
-                      </span>
-
-                      <ButtonLink
-                        href={href}
-                        className="es-assessment-action"
-                      >
-                        {isTask ? "Buka Tugas" : "Lihat Hasil"}
-                      </ButtonLink>
-                    </div>
-                  </article>
-                );
-              })}
-              {recentSubmissions.length === 0 && (
-                <p className="es-small">Belum ada tugas atau asesmen yang dikumpulkan. Buka Mata Pelajaran untuk mulai mengerjakan.</p>
-              )}
-            </div>
-          </Card>
-        </div>
       </div>
      </div>
   );
@@ -756,7 +693,10 @@ export function SubjectDetail() {
   }, [slug]);
   const resource = useStudentResource(loadCourse, (data) => data.course.sections.length === 0);
   const query = useSearchParams();
-  const [tab, setTab] = useState(query.get("tab") || "ringkasan");
+  const queryTab = query.get("tab") || "ringkasan";
+  const [tabState, setTabState] = useState<{ queryTab: string; active: string }>({ queryTab, active: queryTab });
+  const tab = tabState.queryTab === queryTab ? tabState.active : queryTab;
+  const setTab = (next: string) => setTabState({ queryTab, active: next });
   const [search, setSearch] = useState("");
   const [assessmentTypeFilter, setAssessmentTypeFilter] = useState("all");
   const [nowMs] = useState(() => Date.now());
@@ -1596,39 +1536,61 @@ export function Material() {
   const [finished, setFinished] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [pdfState, setPdfState] = useState<{ source: string | null; url: string | null; error: string }>({
+  const [mediaState, setMediaState] = useState<{ source: string | null; url: string | null; error: string }>({
     source: null,
     url: null,
     error: "",
   });
 
   const loadedMaterial = resource.status === "ready" ? resource.data.material : null;
-  const loadedFileName = loadedMaterial?.file_path?.split("/").pop() ?? loadedMaterial?.file_url?.split("/").pop()?.split("?")[0] ?? "";
+  const loadedFileName = loadedMaterial?.file_path?.split(/[\\/]/).pop() ?? loadedMaterial?.file_url?.split(/[\\/]/).pop()?.split("?")[0] ?? "";
   const loadedProtectedUrl = loadedMaterial ? studentMaterialFileUrl(loadedMaterial) : null;
+  const loadedIsVideo = Boolean(loadedMaterial && loadedProtectedUrl && (loadedMaterial.type === "video" || /\.(mp4|webm|ogv|mov)$/i.test(loadedFileName)));
+  const loadedIsAudio = Boolean(loadedMaterial && loadedProtectedUrl && !loadedIsVideo && (loadedMaterial.type === "audio" || /\.(mp3|wav|ogg|m4a|aac)$/i.test(loadedFileName)));
   const loadedIsPdf = Boolean(
-    loadedMaterial && loadedProtectedUrl && (loadedMaterial.type === "pdf" || /\.pdf$/i.test(loadedFileName)),
+    loadedMaterial && loadedProtectedUrl && !loadedIsVideo && !loadedIsAudio && (loadedMaterial.type === "pdf" || /\.pdf$/i.test(loadedFileName)),
   );
+  const loadedIsImage = Boolean(
+    loadedMaterial && loadedProtectedUrl && !loadedIsVideo && !loadedIsAudio && !loadedIsPdf && (loadedMaterial.type === "image" || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(loadedFileName)),
+  );
+  const loadedPreviewKind = loadedIsPdf ? "pdf" : loadedIsImage ? "image" : null;
+  const loadedFallbackUrl = loadedMaterial?.file_url && loadedMaterial.file_url !== loadedProtectedUrl ? loadedMaterial.file_url : null;
 
   useEffect(() => {
-    if (!loadedIsPdf || !loadedProtectedUrl) return;
+    if (!loadedPreviewKind || !loadedProtectedUrl) return;
     let revoked = false;
     let objectUrl: string | null = null;
     const controller = new AbortController();
 
-    fetch(loadedProtectedUrl, { credentials: "same-origin", signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("Gagal memuat pratinjau PDF.");
-        const blob = await res.blob();
+    async function loadPreview(targetUrl: string): Promise<Blob> {
+      const res = await fetch(targetUrl, { credentials: "same-origin", signal: controller.signal });
+      if (!res.ok) throw new Error("Gagal memuat pratinjau berkas.");
+      const rawBlob = await res.blob();
+      if (loadedPreviewKind === "pdf" && rawBlob.type !== "application/pdf") {
+        return new Blob([rawBlob], { type: "application/pdf" });
+      }
+      return rawBlob;
+    }
+
+    loadPreview(loadedProtectedUrl)
+      .catch(async (err) => {
+        if (err instanceof DOMException && err.name === "AbortError") throw err;
+        if (loadedFallbackUrl) return loadPreview(loadedFallbackUrl);
+        throw err;
+      })
+      .then((blob) => {
         if (revoked) return;
         objectUrl = URL.createObjectURL(blob);
-        setPdfState({ source: loadedProtectedUrl, url: objectUrl, error: "" });
+        setMediaState({ source: loadedProtectedUrl, url: objectUrl, error: "" });
       })
       .catch((err) => {
         if (revoked || (err instanceof DOMException && err.name === "AbortError")) return;
-        setPdfState({
+        setMediaState({
           source: loadedProtectedUrl,
           url: null,
-          error: "Pratinjau PDF tidak dapat dimuat. Gunakan tombol unduh untuk membuka berkas.",
+          error: loadedPreviewKind === "pdf"
+            ? "Pratinjau PDF tidak dapat dimuat. Gunakan tombol unduh untuk membuka berkas."
+            : "Pratinjau gambar tidak dapat dimuat. Gunakan tombol unduh untuk membuka berkas.",
         });
       });
 
@@ -1637,11 +1599,11 @@ export function Material() {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [loadedIsPdf, loadedProtectedUrl]);
+  }, [loadedFallbackUrl, loadedPreviewKind, loadedProtectedUrl]);
 
-  const pdfBlobUrl = loadedIsPdf && pdfState.source === loadedProtectedUrl ? pdfState.url : null;
-  const pdfError = loadedIsPdf && pdfState.source === loadedProtectedUrl ? pdfState.error : "";
-  const pdfLoading = Boolean(loadedIsPdf && loadedProtectedUrl && pdfState.source !== loadedProtectedUrl);
+  const previewBlobUrl = loadedPreviewKind && mediaState.source === loadedProtectedUrl ? mediaState.url : null;
+  const previewError = loadedPreviewKind && mediaState.source === loadedProtectedUrl ? mediaState.error : "";
+  const previewLoading = Boolean(loadedPreviewKind && loadedProtectedUrl && mediaState.source !== loadedProtectedUrl);
 
   if (resource.status === "loading") return <StudentLoading title="Memuat materi..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
@@ -1655,10 +1617,11 @@ export function Material() {
   const nextMaterial = allMaterials[materialIndex + 1];
   const protectedFileUrl = studentMaterialFileUrl(material);
   const hasFile = Boolean(protectedFileUrl);
-  const fileName = material.file_path?.split("/").pop() ?? material.file_url?.split("/").pop()?.split("?")[0] ?? material.title;
+  const fileName = material.file_path?.split(/[\\/]/).pop() ?? material.file_url?.split(/[\\/]/).pop()?.split("?")[0] ?? material.title;
   const isVideo = Boolean(hasFile && (material.type === "video" || /\.(mp4|webm|ogv|mov)$/i.test(fileName)));
   const isAudio = Boolean(hasFile && !isVideo && (material.type === "audio" || /\.(mp3|wav|ogg|m4a|aac)$/i.test(fileName)));
   const isPdf = Boolean(hasFile && !isVideo && !isAudio && (material.type === "pdf" || /\.pdf$/i.test(fileName)));
+  const isImage = Boolean(hasFile && !isVideo && !isAudio && !isPdf && (material.type === "image" || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(fileName)));
   const teacherName = course.teacher?.user?.name ?? "—";
 
   async function markCompleted() {
@@ -1761,14 +1724,36 @@ export function Material() {
               <div className="es-md-section-heading">
                 <h2>Pratinjau Dokumen PDF</h2>
               </div>
-              {pdfLoading && <p className="es-small">Memuat dokumen PDF...</p>}
-              {pdfError && <p className="es-small" role="alert">{pdfError}</p>}
-              {pdfBlobUrl && (
-                <iframe
-                  src={pdfBlobUrl}
-                  title={material.title}
-                  style={{ width: "100%", height: "600px", border: "1px solid var(--es-border, #d9e2ec)", borderRadius: "12px" }}
-                />
+              {previewLoading && <p className="es-small es-md-preview-status">Memuat dokumen PDF...</p>}
+              {previewError && <p className="es-small es-md-preview-status" role="alert">{previewError}</p>}
+              {previewBlobUrl && (
+                <div className="es-md-preview-body">
+                  <iframe
+                    src={previewBlobUrl}
+                    title={material.title}
+                    className="es-md-pdf-frame"
+                  />
+                </div>
+              )}
+            </Card>
+          )}
+
+          {isImage && protectedFileUrl && (
+            <Card className="es-md-video-card">
+              <div className="es-md-section-heading">
+                <h2>Pratinjau Gambar Materi</h2>
+              </div>
+              {previewLoading && <p className="es-small es-md-preview-status">Memuat gambar materi...</p>}
+              {previewError && <p className="es-small es-md-preview-status" role="alert">{previewError}</p>}
+              {previewBlobUrl && (
+                <div className="es-md-preview-body">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={previewBlobUrl}
+                    alt={material.title}
+                    className="es-md-image-preview"
+                  />
+                </div>
               )}
             </Card>
           )}
@@ -2795,6 +2780,7 @@ function AssessmentHistory({
       time: sub.submitted_at ? new Intl.DateTimeFormat("id-ID", { timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(sub.submitted_at)) + " WIB" : "",
       score: sub.score,
       kktp: sub.kktp,
+      isPassed: sub.is_passed === true || sub.kktp_status === "tuntas",
       statusLabel,
       archived,
       type: rowType,
@@ -2820,7 +2806,14 @@ function AssessmentHistory({
     })
     .sort((a, b) => (sort === "oldest" ? a.order - b.order : b.order - a.order));
 
-  const passedCount = gradeReport?.summary.passed_count ?? rows.filter((r) => r.statusLabel === "Tuntas").length;
+  const explicitPassedCount = rows.filter((r) => r.isPassed || r.statusLabel === "Tuntas").length;
+  const gradedNoKktpCount = rows.filter((r) => r.kktp === null && typeof r.score === "number").length;
+  const apiPassedCount = typeof gradeReport?.summary?.passed_count === "number" ? gradeReport.summary.passed_count : 0;
+  const passedCount = Math.max(apiPassedCount, explicitPassedCount + gradedNoKktpCount);
+  const gradedTotalCount = Math.max(
+    gradeReport?.summary?.graded_count ?? 0,
+    rows.filter((r) => typeof r.score === "number").length,
+  );
   const overallAverage = gradeReport?.summary.overall_average;
 
   return (
@@ -2855,7 +2848,7 @@ function AssessmentHistory({
           </div>
 
           <div className="es-ah-stat-hint">
-            Dari {gradeReport?.summary.graded_count ?? rows.length} asesmen tercatat
+            Dari {gradedTotalCount || rows.length} asesmen tercatat
           </div>
         </Card>
 

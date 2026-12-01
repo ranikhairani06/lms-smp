@@ -67,10 +67,88 @@ export default function LaporanNilaiPage() {
     return yearMatch && semesterMatch && levelMatch && classMatch && subjectMatch;
   }), [allRows, applied, activeSemesters]);
   const pageSize = 10;
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const hasPreviewFilter = applied.rombel !== "all" && applied.subject !== "all";
+  const assessmentColumns = useMemo(() => {
+    if (!hasPreviewFilter) return [];
+    const map = new Map<string, { key: string; title: string; order: number }>();
+    for (const row of filtered) {
+      const key = row.assessment_id !== null && row.assessment_id !== undefined
+        ? `id:${row.assessment_id}`
+        : `title:${(row.assessment_title || "Asesmen").trim().toLowerCase()}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          title: row.assessment_title?.trim() || "Asesmen",
+          order: typeof row.assessment_id === "number" ? row.assessment_id : map.size + 1,
+        });
+      }
+    }
+    return [...map.values()].sort((a, b) => a.order - b.order);
+  }, [filtered, hasPreviewFilter]);
+
+  const studentLedgerRows = useMemo(() => {
+    if (!hasPreviewFilter) return [];
+    const grouped = new Map<number, {
+      studentId: number;
+      studentName: string;
+      nisn: string;
+      className: string;
+      scoresByKey: Record<string, number | null>;
+      kktpStatuses: string[];
+    }>();
+    for (const row of filtered) {
+      const existing = grouped.get(row.student_id) ?? {
+        studentId: row.student_id,
+        studentName: row.student_name || "—",
+        nisn: row.nisn || "—",
+        className: row.class_room_name || "—",
+        scoresByKey: {},
+        kktpStatuses: [],
+      };
+      const key = row.assessment_id !== null && row.assessment_id !== undefined
+        ? `id:${row.assessment_id}`
+        : `title:${(row.assessment_title || "Asesmen").trim().toLowerCase()}`;
+      if (typeof row.score === "number") {
+        existing.scoresByKey[key] = row.score;
+      } else if (!(key in existing.scoresByKey)) {
+        existing.scoresByKey[key] = null;
+      }
+      if (row.kktp_status) existing.kktpStatuses.push(row.kktp_status);
+      grouped.set(row.student_id, existing);
+    }
+    return [...grouped.values()]
+      .map((entry) => {
+        const numericScores = assessmentColumns
+          .map((col) => entry.scoresByKey[col.key])
+          .filter((val): val is number => typeof val === "number");
+        const finalScore = numericScores.length
+          ? numericScores.reduce((sum, n) => sum + n, 0) / numericScores.length
+          : null;
+        const kktpResult = entry.kktpStatuses.includes("belum_tuntas")
+          ? "Belum Tuntas"
+          : entry.kktpStatuses.includes("tuntas")
+            ? "Tuntas"
+            : finalScore !== null
+              ? "Tidak Ada KKTP"
+              : "Belum Dinilai";
+        return { ...entry, finalScore, kktpResult };
+      })
+      .sort((a, b) => a.studentName.localeCompare(b.studentName, "id"));
+  }, [assessmentColumns, filtered, hasPreviewFilter]);
+
+  const pageCount = Math.max(1, Math.ceil(studentLedgerRows.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const currentStudentRows = studentLedgerRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const passed = filtered.filter((row) => row.kktp_status === "tuntas").length;
   const failed = filtered.filter((row) => row.kktp_status === "belum_tuntas").length;
+  const distinctAssessmentsCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of filtered) {
+      if (row.assessment_id !== null && row.assessment_id !== undefined) ids.add(`id:${row.assessment_id}`);
+      else if (row.assessment_title) ids.add(`title:${row.assessment_title}`);
+    }
+    return ids.size;
+  }, [filtered]);
   const subjectRows = useMemo(() => {
     const grouped = new Map<string, { subject: string; className: string; teacher: string; values: number[]; passed: number; failed: number }>();
     for (const row of filtered) {
@@ -117,11 +195,11 @@ export default function LaporanNilaiPage() {
   const dataError = error || years.error || semesters.error || classes.error || subjectsResource.error;
 
   return <>
-    <PageHeading className={styles.pageHeader} breadcrumbs={["LMS", "Laporan"]} title="Laporan Nilai & Ketercapaian Hasil Belajar" description="Rekapitulasi nilai formatif, UTS, UAS, dan capaian KKTP. Data terhubung otomatis dengan data kelas dan siswa." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={() => void exportReport()}>Ekspor Log (XLS)</Button>} />
+    <PageHeading className={styles.pageHeader} breadcrumbs={["LMS", "Laporan", "Laporan Nilai"]} title="Laporan Nilai & Ketercapaian Hasil Belajar" description="Rekapitulasi nilai formatif, UTS, UAS, dan capaian KKTP. Data terhubung otomatis dengan data kelas dan siswa." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={() => void exportReport()}>Ekspor Log (XLS)</Button>} />
     {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={13} /> Tahun Ajaran</span><span className={styles.selectWrap}><select value={year} onChange={(event) => setYear(event.target.value)}><option value="all">Semua Tahun Ajaran</option>{activeSemesters.map((semester) => { const yearName = semester.academic_year?.name || semester.academicYear?.name || activeYears.find((item) => item.id === semester.academic_year_id)?.name || "—"; return <option key={semester.id} value={`${semester.academic_year_id}:${semester.id}`}>{yearName} – {semester.name}</option>; })}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="buildings-2-linear" size={13} /> Tingkat</span><span className={styles.selectWrap}><select value={level} onChange={(event) => setLevel(event.target.value)}><option value="all">Semua Tingkat</option>{[7, 8, 9].map((value) => <option key={value} value={value}>Kelas {value === 7 ? "VII" : value === 8 ? "VIII" : "IX"}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="buildings-2-linear" size={13} /> Tingkat</span><span className={styles.selectWrap}><select value={level} onChange={(event) => { const nextLevel = event.target.value; setLevel(nextLevel); if (nextLevel !== "all" && rombel !== "all") { const selectedClass = (classes.data ?? []).find((c) => String(c.id) === rombel); if (selectedClass && String(selectedClass.grade_level) !== nextLevel) setRombel("all"); } }}><option value="all">Semua Tingkat</option>{[7, 8, 9].map((value) => <option key={value} value={value}>Kelas {value === 7 ? "VII" : value === 8 ? "VIII" : "IX"}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="users-group-rounded-linear" size={13} /> Rombongan Belajar</span><span className={styles.selectWrap}><select value={rombel} onChange={(event) => setRombel(event.target.value)}><option value="all">Semua Rombel</option>{(classes.data ?? []).filter((item) => level === "all" || String(item.grade_level) === level).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="widget-2-linear" size={13} /> Mata Pelajaran</span><span className={styles.selectWrap}><select value={subject} onChange={(event) => setSubject(event.target.value)}><option value="all">Semua Mapel</option>{(subjectsResource.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <div className={styles.filterActions}><Button className={styles.applyFilterButton} icon="slider-horizontal-linear" onClick={applyFilters}>Terapkan Filter</Button><Button className={styles.resetButton} variant="ghost" icon="refresh-linear" onClick={resetFilters}>Reset</Button></div>
@@ -131,20 +209,60 @@ export default function LaporanNilaiPage() {
         <StatCard variant="report" label="Tuntas KKTP" value={text(passed)} valueNote="Penilaian" footer="—" footerTone="success" icon="check-circle-linear" tone="success" />
         <StatCard variant="report" label="Perlu Perhatian" value={text(failed)} footer="—" footerTone="warning" icon="danger-triangle-linear" tone="warning" />
         <StatCard variant="report" label="Total Mata Pelajaran" value={`${subjectsResource.data?.length ?? 0} Mata Pelajaran`} valueFullWidth icon="book-2-linear" tone="primary" hideEmptyDetail />
-        <StatCard variant="report" label="Asesmen Aktif" value="—" footer="—" footerTone="warning" icon="clipboard-check-linear" tone="warning" />
+        <StatCard variant="report" label="Asesmen Tercatat" value={String(distinctAssessmentsCount)} footer="Sesuai filter aktif" footerTone="warning" icon="clipboard-check-linear" tone="warning" />
       </div>
-      <Panel className={styles.reportPanel}><div className={styles.panelTitle}><h2>Hasil Penilaian Siswa</h2></div><div className={styles.tableWrap}>
-        {filtered.length === 0 ? <EmptyState title="Belum ada hasil penilaian" description="Tidak ada pengumpulan nilai untuk filter yang dipilih." /> : <table className={`${s.dataTable} ${styles.gradeTable}`}><colgroup><col /><col /><col /><col /><col /><col /><col /><col /></colgroup>
-          <thead><tr><th><span className={styles.sortHeading}>Nama Siswa <AdminIcon name="sort-linear" size={12} /></span></th><th><span className={styles.sortHeading}>NISN <AdminIcon name="sort-linear" size={12} /></span></th><th>Kelas</th><th>Formatif</th><th>UTS</th><th>UAS</th><th className={styles.numericHeading}>Nilai Akhir</th><th>Keterangan KKTP</th></tr></thead>
-          <tbody>{currentRows.map((row) => {
-            const score = formatNumber(row.score);
-            const category = row.assessment_type === "practice" ? "formatif" : row.assessment_type === "midterm" ? "uts" : row.assessment_type === "final" ? "uas" : "none";
-            const result = row.kktp_status === "tuntas" ? "Tuntas" : row.kktp_status === "belum_tuntas" ? "Belum Tuntas" : row.kktp_status === "belum_dinilai" ? "Belum Dinilai" : row.kktp_status === "tidak_ada_kktp" ? "Tidak Ada KKTP" : "—";
-            const tone = result === "Tuntas" ? "success" : result === "Belum Tuntas" ? "warning" : "neutral";
-            return <tr key={row.submission_id}><td><div className={styles.studentIdentity}><AvatarInitials initials={(row.student_name || "—").split(/\s+/).slice(0, 2).map((part) => part[0]).join("")} tone="primary" /><span><strong>{text(row.student_name)}</strong><small>NISN: {text(row.nisn)}</small></span></div></td><td>{text(row.nisn)}</td><td>{text(row.class_room_name)}</td><td className={styles.numericCell}>{category === "formatif" ? score : "—"}</td><td className={styles.numericCell}>{category === "uts" ? score : "—"}</td><td className={styles.numericCell}>{category === "uas" ? score : "—"}</td><td className={styles.numericCell}>{"—"}</td><td><StatusBadge className={styles.statusPill} tone={tone}><AdminIcon name={result === "Tuntas" ? "check-circle-bold" : "danger-triangle-bold"} size={12} />{result}</StatusBadge></td></tr>;
-          })}</tbody>
-        </table>}
-      </div><Pagination className={styles.pagination} controlsClassName={styles.pageControls} currentPageClassName={styles.currentPage} current={page} total={pageCount} variant="directory" onChange={setPage} label={`Menampilkan ${currentRows.length} dari ${filtered.length} pengumpulan`} emphasizeLabelNumbers /></Panel>
+      <Panel className={styles.reportPanel}><div className={styles.panelTitle}><h2>Hasil Penilaian Siswa (Pratinjau Ledger Nilai)</h2></div><div className={styles.tableWrap}>
+        {!hasPreviewFilter ? (
+          <EmptyState
+            title="Pilih filter terlebih dahulu untuk melihat pratinjau nilai"
+            description="Pilih Rombongan Belajar dan Mata Pelajaran pada filter di atas, lalu klik Terapkan Filter untuk menampilkan kolom asesmen dan ledger nilai siswa."
+          />
+        ) : studentLedgerRows.length === 0 ? (
+          <EmptyState title="Belum ada hasil penilaian" description="Tidak ada pengumpulan nilai untuk rombel dan mata pelajaran yang dipilih." />
+        ) : (
+          <table className={`${s.dataTable} ${styles.ledgerTable}`}>
+            <thead>
+              <tr>
+                <th><span className={styles.sortHeading}>Nama Siswa <AdminIcon name="sort-linear" size={12} /></span></th>
+                <th><span className={styles.sortHeading}>NISN <AdminIcon name="sort-linear" size={12} /></span></th>
+                <th>Kelas</th>
+                {assessmentColumns.map((col) => (
+                  <th key={col.key} className={styles.numericHeading}>{col.title}</th>
+                ))}
+                <th className={styles.numericHeading}>Nilai Akhir</th>
+                <th>Keterangan KKTP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {currentStudentRows.map((studentRow) => {
+                const tone = studentRow.kktpResult === "Tuntas" ? "success" : studentRow.kktpResult === "Belum Tuntas" ? "warning" : "neutral";
+                return (
+                  <tr key={studentRow.studentId}>
+                    <td>
+                      <div className={styles.studentIdentity}>
+                        <AvatarInitials initials={(studentRow.studentName || "—").split(/\s+/).slice(0, 2).map((part) => part[0]).join("")} tone="primary" />
+                        <span><strong>{text(studentRow.studentName)}</strong><small>NISN: {text(studentRow.nisn)}</small></span>
+                      </div>
+                    </td>
+                    <td>{text(studentRow.nisn)}</td>
+                    <td>{text(studentRow.className)}</td>
+                    {assessmentColumns.map((col) => (
+                      <td key={col.key} className={styles.numericCell}>{formatNumber(studentRow.scoresByKey[col.key])}</td>
+                    ))}
+                    <td className={styles.numericCell}><strong>{formatNumber(studentRow.finalScore)}</strong></td>
+                    <td>
+                      <StatusBadge className={styles.statusPill} tone={tone}>
+                        <AdminIcon name={studentRow.kktpResult === "Tuntas" ? "check-circle-bold" : "danger-triangle-bold"} size={12} />
+                        {studentRow.kktpResult}
+                      </StatusBadge>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>{hasPreviewFilter && studentLedgerRows.length > 0 && <Pagination className={styles.pagination} controlsClassName={styles.pageControls} currentPageClassName={styles.currentPage} current={currentPage} total={pageCount} variant="directory" onChange={setPage} label={`Menampilkan ${currentStudentRows.length} dari ${studentLedgerRows.length} siswa`} emphasizeLabelNumbers />}</Panel>
       <Panel className={styles.reportPanel}><div className={styles.panelTitle}><h2>Ringkasan Pembelajaran per Mata Pelajaran</h2></div><div className={styles.tableWrap}>
         {subjectRows.length === 0 ? <EmptyState title="Belum ada ringkasan pembelajaran" description="Data ringkasan akan tampil setelah ada pengumpulan nilai." /> : <table className={`${s.dataTable} ${styles.subjectTable}`}><colgroup><col /><col /><col /><col /><col /><col /><col /></colgroup>
           <thead><tr><th><span className={styles.sortHeading}>Mata Pelajaran / Rombel <AdminIcon name="sort-linear" size={12} /></span></th><th>Guru Pengampu</th><th>Modul</th><th>Asesmen Aktif</th><th>Rata-rata Progres</th><th className={styles.numericHeading}>Rata-rata Nilai</th><th>Keterangan KKTP</th></tr></thead>

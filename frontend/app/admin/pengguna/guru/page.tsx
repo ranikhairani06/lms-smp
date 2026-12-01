@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
 import useAdminDirectoryFilter from "@/app/admin/_components/useAdminDirectoryFilter";
 import {
@@ -17,11 +17,48 @@ import {
 } from "@/app/admin/pengguna/_components/ManagementComponents";
 import { Button, InfoBanner, ManagementHeaderActions, TableEmpty, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { ErrorState, LoadingState } from "@/components/lms/state";
+import { apiRequest } from "@/lib/api";
 import { useAdminMutation, useAdminResource } from "@/app/admin/_components/useAdminApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 type TeacherDirectoryItem = { name: string; nip: string; subject: string; status: string };
-type ApiTeacher = { id: number; employee_no: string; phone?: string | null; user?: { name?: string; email?: string | null; is_active?: boolean; must_change_password?: boolean } };
+type ApiTeacher = {
+  id: number;
+  user_id?: number;
+  employee_no: string;
+  phone?: string | null;
+  is_logged_in?: boolean;
+  last_login_at?: string | null;
+  last_activity_at?: string | null;
+  user?: {
+    id?: number;
+    name?: string;
+    email?: string | null;
+    is_active?: boolean;
+    must_change_password?: boolean;
+    last_login_at?: string | null;
+    last_activity_at?: string | null;
+  };
+};
+
+const formatLastActivity = (value?: string | null) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const datePart = new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  }).format(date);
+  const timePart = new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Jakarta",
+  }).format(date).replace(".", ":");
+  return `${datePart}, ${timePart}`;
+};
 
 const getTeacherSearchText = (teacher: TeacherDirectoryItem) => `${teacher.name} ${teacher.nip} ${teacher.subject}`;
 const matchesTeacherCategory = (teacher: TeacherDirectoryItem, category: string) => {
@@ -48,18 +85,50 @@ export default function GuruPage() {
   const [apiMessageTone, setApiMessageTone] = useState<"success" | "warning">("success");
   const [editingTeacher, setEditingTeacher] = useState<ApiTeacher | null>(null);
   const [deleteTeacher, setDeleteTeacher] = useState<ApiTeacher | null>(null);
-  const teacherRows = (teacherResource.data ?? []).map((item) => ({
-    id: item.id,
-    name: item.user?.name ?? "—",
-    nip: item.employee_no,
-    subject: "—",
-    task: "-",
-    classes: "",
-    status: item.user?.is_active === false ? "Nonaktif" : item.user?.must_change_password ? "Belum Ganti Password" : "Aktif",
-    activity: "—",
-    email: item.user?.email ?? "",
-    phone: item.phone ?? "",
-  }));
+  const [activityByUserId, setActivityByUserId] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    void apiRequest<unknown>("admin/audit-logs?per_page=100")
+      .then((res) => {
+        if (!active || !res || typeof res !== "object") return;
+        const root = res as { data?: unknown };
+        const list = Array.isArray(root.data)
+          ? root.data
+          : root.data && typeof root.data === "object" && Array.isArray((root.data as { data?: unknown }).data)
+            ? (root.data as { data: unknown[] }).data
+            : [];
+        const map: Record<number, string> = {};
+        for (const entry of list) {
+          if (!entry || typeof entry !== "object") continue;
+          const row = entry as { user?: { id?: number } | null; user_id?: number; created_at?: string };
+          const uid = row.user?.id ?? row.user_id;
+          if (typeof uid === "number" && typeof row.created_at === "string") {
+            if (!map[uid] || row.created_at > map[uid]) map[uid] = row.created_at;
+          }
+        }
+        setActivityByUserId(map);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+
+  const teacherRows = (teacherResource.data ?? []).map((item) => {
+    const uid = item.user?.id ?? item.user_id;
+    const rawActivity = item.last_activity_at ?? item.last_login_at ?? item.user?.last_activity_at ?? item.user?.last_login_at ?? (typeof uid === "number" ? activityByUserId[uid] : undefined);
+    return {
+      id: item.id,
+      name: item.user?.name ?? "—",
+      nip: item.employee_no,
+      subject: "—",
+      task: "-",
+      status: item.user?.is_active === false ? "Nonaktif" : item.user?.must_change_password ? "Belum Ganti Password" : "Aktif",
+      activity: formatLastActivity(rawActivity),
+      is_logged_in: item.is_logged_in === true,
+      email: item.user?.email ?? "",
+      phone: item.phone ?? "",
+    };
+  });
   const [modal, setModal] = useState(false);
   const [form, setForm] = useState({ name: "", employee_no: "", email: "", phone: "", password: "", password_confirmation: "" });
   const [touched, setTouched] = useState<Partial<Record<"name" | "employee_no" | "email" | "phone" | "password" | "password_confirmation", boolean>>>({});
@@ -153,23 +222,33 @@ export default function GuruPage() {
         onCategoryChange={changeCategory}
         categoryOptions={["Semua Kategori", "Aktif", "Terkunci", "Belum Ganti Password"]}
       />
-      {/* Bagian tampilan: tabel guru, mata pelajaran, dan rombel yang diampu. */}
+      {/* Bagian tampilan: tabel guru, mata pelajaran, status, dan aktivitas terakhir. */}
       <ManagementTable className={s.teacherTableWrap} tableClassName={`${s.dataTable} ${s.teacherTable} ${s.directoryTable}`} footer={<Pagination variant="directory" current={page} total={Math.max(1, Math.ceil(filtered.length / 7))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 7 + 1 : 0}-${Math.min(page * 7, filtered.length)} dari ${filtered.length} guru`} />}>
-          <thead><tr><th>Nama Guru</th><th>NIP</th><th>Mata Pelajaran</th><th>Rombel Diampu</th><th>Status &amp; Kredensial</th><th>Aktivitas Terakhir</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>Nama Guru</th><th>NIP</th><th>Mata Pelajaran</th><th>Status &amp; Kredensial</th><th>Aktivitas Terakhir</th><th>Aksi</th></tr></thead>
           <tbody>{pageRows.map((teacher) => {
             const subjectTone = subjectTones[teacher.subject] ?? "primary";
             const statusTone = teacher.status.startsWith("Aktif") ? "primary" : teacher.status.startsWith("Terkunci") ? "danger" : "warning";
             const statusClass = statusTone === "primary" ? s.teacherStatusActive : statusTone === "danger" ? s.teacherStatusError : s.teacherStatusWarning;
-            const classNames = teacher.classes.match(/\+?\d+[A-Z]?/g) ?? [];
 
             return <tr key={teacher.nip}>
             <td><span className={`${s.tableStrong} ${s.teacherName}`}>{teacher.name}</span></td><td className={s.teacherNip}>{teacher.nip}</td>
             <td><StatusBadge tone={subjectTone} className={s.teacherBadge}>{teacher.subject}</StatusBadge></td>
-            <td><div className={s.teacherClassList}>{classNames.map((className) => <span key={`${teacher.nip}-${className}`} className={s.teacherClassChip}>{className}</span>)}</div></td>
-            <td><StatusBadge tone={statusTone} className={`${s.teacherBadge} ${s.directoryBadge} ${s.directoryStatusBadge} ${s.teacherStatus} ${statusClass}`}>{teacher.status}</StatusBadge></td><td className={s.teacherActivity}>{teacher.activity}</td>
+            <td><StatusBadge tone={statusTone} className={`${s.teacherBadge} ${s.directoryBadge} ${s.directoryStatusBadge} ${s.teacherStatus} ${statusClass}`}>{teacher.status}</StatusBadge></td>
+            <td className={s.teacherActivity}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-xs)" }}>
+                {teacher.is_logged_in && (
+                  <span
+                    title="Sedang login"
+                    aria-label="Sedang login"
+                    style={{ width: 8, height: 8, borderRadius: "var(--radius-circle)", backgroundColor: "var(--color-success)", flexShrink: 0 }}
+                  />
+                )}
+                <span>{teacher.activity}</span>
+              </span>
+            </td>
             <td><ManagementActionButtons><button type="button" className={s.teacherActionButton} title="Edit" aria-label={`Edit ${teacher.name}`} onClick={() => { createTeacher.reset(); updateTeacher.reset(); setEditingTeacher({ id: teacher.id, employee_no: teacher.nip, phone: teacher.phone, user: { name: teacher.name, email: teacher.email } }); setForm({ name: teacher.name, employee_no: teacher.nip, email: teacher.email, phone: teacher.phone, password: "", password_confirmation: "" }); setTouched({}); setSubmitAttempted(false); setModal(true); }}>Edit</button><button type="button" className={s.teacherActionButton} title="Hapus" aria-label={`Hapus ${teacher.name}`} disabled={removeTeacher.loading} onClick={() => { removeTeacher.reset(); setDeleteTeacher({ id: teacher.id, employee_no: teacher.nip, user: { name: teacher.name, email: teacher.email } }); }}><AdminIcon name="trash-bin-trash-linear" size={14} />Hapus</button></ManagementActionButtons></td>
           </tr>;
-          })}{filtered.length === 0 && <TableEmpty colSpan={7} />}</tbody>
+          })}{filtered.length === 0 && <TableEmpty colSpan={6} />}</tbody>
       </ManagementTable>
 
       {/* Bagian tampilan: modal tambah dan edit akun guru sesuai kontrak backend. */}

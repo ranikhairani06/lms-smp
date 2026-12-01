@@ -8,6 +8,7 @@ import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 import { initials, type AuthUser } from "@/lib/auth-types";
+import { getStudentCourseBySlug, type StudentCourseDetail } from "@/lib/student-api";
 import { Solar } from "./icon";
 
 const menus = [
@@ -18,6 +19,18 @@ const menus = [
   { href: "/siswa/profil", label: "Profil", icon: "user-circle" },
 ];
 
+function formatSlugLabel(slug: string) {
+  let decoded = slug;
+  try {
+    decoded = decodeURIComponent(slug);
+  } catch {
+    // Biarkan slug mentah jika gagal didekode
+  }
+  return decoded
+    .replace(/-/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 export default function Shell({ children, user }: { children: ReactNode; user: AuthUser }) {
   const displayName = user.name;
   const path = usePathname();
@@ -25,6 +38,28 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
   const notificationRef = useRef<HTMLDivElement>(null);
   const [logout, setLogout] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [courseMap, setCourseMap] = useState<Record<string, StudentCourseDetail>>({});
+
+  const segments = path.split("/").filter(Boolean);
+  const subjectSlug = segments[1] === "mata-pelajaran" ? segments[2] : undefined;
+  const subType = segments[1] === "mata-pelajaran" ? segments[3] : undefined;
+  const subId = segments[1] === "mata-pelajaran" ? segments[4] : undefined;
+  const subAction = segments[1] === "mata-pelajaran" ? segments[5] : undefined;
+  const cachedCourse = subjectSlug ? courseMap[subjectSlug] : undefined;
+
+  useEffect(() => {
+    if (!subjectSlug || cachedCourse) return;
+    let active = true;
+    void getStudentCourseBySlug(subjectSlug)
+      .then((course) => {
+        if (!active) return;
+        setCourseMap((prev) => (prev[subjectSlug] ? prev : { ...prev, [subjectSlug]: course }));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [subjectSlug, cachedCourse]);
 
   useEffect(() => {
     if (!notifications) return;
@@ -64,6 +99,40 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
     ...item,
     label: item.href === "/siswa/progres" ? "Progres" : item.label,
   }));
+
+  const subjectLabel = cachedCourse?.name || (subjectSlug ? formatSlugLabel(subjectSlug) : "");
+  const subjectHref = subjectSlug ? `/siswa/mata-pelajaran/${subjectSlug}` : active.href;
+  const matchedMaterial = subType === "materi" && subId && cachedCourse
+    ? cachedCourse.sections.flatMap((section) => section.materials).find((m) => String(m.id) === subId)
+    : undefined;
+  const matchedAssessment = (subType === "tugas" || subType === "kuis") && subId && cachedCourse
+    ? cachedCourse.sections.flatMap((section) => section.assessments).find((a) => String(a.id) === subId)
+    : undefined;
+
+  const breadcrumbs: Array<{ label: string; href?: string }> = [
+    { label: "LMS", href: "/siswa" },
+    { label: active.label, href: active.href },
+  ];
+  if (subjectSlug) {
+    breadcrumbs.push({ label: subjectLabel, href: subjectHref });
+    if (subType === "tugas") {
+      breadcrumbs.push({ label: "Detail Tugas", href: `${subjectHref}?tab=asesmen` });
+      if (subId) breadcrumbs.push({ label: matchedAssessment?.title || "Tugas" });
+    } else if (subType === "materi") {
+      breadcrumbs.push({ label: "Detail Materi", href: `${subjectHref}?tab=materi` });
+      if (subId) breadcrumbs.push({ label: matchedMaterial?.title || "Materi" });
+    } else if (subType === "kuis") {
+      breadcrumbs.push({ label: "Kuis & Asesmen", href: `${subjectHref}?tab=asesmen` });
+      if (subId) {
+        breadcrumbs.push({
+          label: matchedAssessment?.title || "Kuis",
+          href: subAction ? `${subjectHref}/kuis/${subId}` : undefined,
+        });
+      }
+      if (subAction === "kerjakan") breadcrumbs.push({ label: "Kerjakan" });
+      else if (subAction === "hasil") breadcrumbs.push({ label: "Hasil & Evaluasi" });
+    }
+  }
 
   return (
     <AppShell
@@ -128,27 +197,16 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
     >
       <a className="es-skip" href="#student-content">Lewati navigasi</a>
       <nav className="es-breadcrumb" aria-label="Breadcrumb">
-        <Link href="/siswa">LMS</Link>
-        <Solar name="alt-arrow-right" />
-        <Link href={active.href}>{active.label}</Link>
-        {path.split("/").length > 3 && (
-          <>
-            <Solar name="alt-arrow-right" />
-            <span>
-              {path.includes("hasil")
-                ? "Hasil & Evaluasi"
-                : path.includes("kuis")
-                  ? "Kuis & Asesmen"
-                  : path.includes("tugas")
-                    ? "Detail Tugas"
-                    : path.includes("materi/")
-                      ? "Detail Materi"
-                      : decodeURIComponent(path.split("/")[3] || "Detail Mata Pelajaran")
-                          .replace(/-/g, " ")
-                          .replace(/\b\w/g, (ch) => ch.toUpperCase())}
-            </span>
-          </>
-        )}
+        {breadcrumbs.map((crumb, index) => (
+          <span key={`${crumb.label}-${index}`} style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-sm)" }}>
+            {index > 0 && <Solar name="alt-arrow-right" />}
+            {crumb.href && index < breadcrumbs.length - 1 ? (
+              <Link href={crumb.href}>{crumb.label}</Link>
+            ) : (
+              <span aria-current={index === breadcrumbs.length - 1 ? "page" : undefined}>{crumb.label}</span>
+            )}
+          </span>
+        ))}
       </nav>
       <div className="es-page" id="student-content">{children}</div>
       <LogoutConfirmModal open={logout} portalName="siswa" onClose={() => setLogout(false)} />

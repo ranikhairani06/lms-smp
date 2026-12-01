@@ -782,13 +782,12 @@
   letter-spacing: normal;
 }
 .teacherTable td { padding-top: var(--space-md); padding-bottom: var(--space-md); overflow-wrap: anywhere; }
-.teacherTable th:nth-child(1) { width: 18%; }
+.teacherTable th:nth-child(1) { width: 22%; }
 .teacherTable th:nth-child(2) { width: 16%; }
-.teacherTable th:nth-child(3) { width: 15%; }
-.teacherTable th:nth-child(4) { width: 14%; }
-.teacherTable th:nth-child(5) { width: 16%; }
-.teacherTable th:nth-child(6) { width: 8%; }
-.teacherTable th:nth-child(7) { width: 13%; }
+.teacherTable th:nth-child(3) { width: 16%; }
+.teacherTable th:nth-child(4) { width: 17%; }
+.teacherTable th:nth-child(5) { width: 15%; }
+.teacherTable th:nth-child(6) { width: 14%; }
 .teacherTable td:last-child { white-space: nowrap; overflow-wrap: normal; }
 .teacherTable tbody tr:nth-child(even) { background: var(--color-primary-tint); }
 .teacherTable .teacherName {

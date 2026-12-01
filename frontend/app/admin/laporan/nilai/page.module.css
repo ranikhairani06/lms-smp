@@ -29,7 +29,13 @@
 .panelTitle h2 { margin: 0; color: var(--color-text-primary); font-size: var(--text-h5-size); line-height: var(--text-h5-line); font-weight: var(--font-weight-bold); }
 .tableWrap { width: 100%; overflow-x: auto; background: transparent; border: 0; border-radius: 0; }
 .gradeTable,
-.subjectTable { width: 100%; min-width: 100%; table-layout: fixed; border-collapse: collapse; }
+.subjectTable,
+.ledgerTable { width: 100%; min-width: 100%; border-collapse: collapse; }
+.gradeTable,
+.subjectTable { table-layout: fixed; }
+.ledgerTable { table-layout: auto; }
+.ledgerTable th,
+.ledgerTable td { white-space: nowrap; }
 .gradeTable col:nth-child(1) { width: 27%; }
 .gradeTable col:nth-child(2) { width: 11%; }
 .gradeTable col:nth-child(3) { width: 6%; }
@@ -39,26 +45,32 @@
 .gradeTable col:nth-child(7) { width: 10%; }
 .gradeTable col:nth-child(8) { width: 22%; }
 .gradeTable th,
-.subjectTable th { height: var(--space-2xl); padding: var(--space-sm) var(--space-sm); color: var(--color-text-secondary); background: var(--color-primary-tint); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); text-align: left; vertical-align: middle; }
+.subjectTable th,
+.ledgerTable th { height: var(--space-2xl); padding: var(--space-sm) var(--space-sm); color: var(--color-text-secondary); background: var(--color-primary-tint); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); text-align: left; vertical-align: middle; }
 .gradeTable th,
 .subjectTable th:not(:first-child):not(:nth-child(6)) { white-space: nowrap; }
 .subjectTable th:first-child,
 .subjectTable th:nth-child(6) { white-space: normal; }
 .gradeTable th:first-child,
-.subjectTable th:first-child { border-radius: var(--radius-s) 0 0 0; }
+.subjectTable th:first-child,
+.ledgerTable th:first-child { border-radius: var(--radius-s) 0 0 0; }
 .gradeTable th:last-child,
-.subjectTable th:last-child { border-radius: 0 var(--radius-s) 0 0; }
+.subjectTable th:last-child,
+.ledgerTable th:last-child { border-radius: 0 var(--radius-s) 0 0; }
 .gradeTable th > svg,
 .subjectTable th > svg { margin-left: var(--space-xs); vertical-align: middle; color: var(--color-text-disabled); }
 .sortHeading { display: inline-flex; align-items: center; gap: var(--space-xs); white-space: nowrap; }
 .subjectTable th:first-child .sortHeading,
 .subjectTable th:nth-child(6) .sortHeading { max-width: 100%; flex-wrap: wrap; white-space: normal; }
 .gradeTable td,
-.subjectTable td { padding: var(--space-sm); color: var(--color-text-primary); border-top: var(--border-width-xs) solid var(--color-background); font-size: var(--text-p12-size); line-height: var(--text-p12-line); vertical-align: middle; }
-.gradeTable tbody tr { height: calc(var(--space-2xl) + var(--space-lg)); }
+.subjectTable td,
+.ledgerTable td { padding: var(--space-sm); color: var(--color-text-primary); border-top: var(--border-width-xs) solid var(--color-background); font-size: var(--text-p12-size); line-height: var(--text-p12-line); vertical-align: middle; }
+.gradeTable tbody tr,
+.ledgerTable tbody tr { height: calc(var(--space-2xl) + var(--space-lg)); }
 .subjectTable tbody tr { height: calc(var(--space-2xl) + var(--space-xl) + var(--space-sm) + var(--space-xs)); }
 .gradeTable tbody tr:hover,
-.subjectTable tbody tr:hover { background: var(--color-primary-tint); }
+.subjectTable tbody tr:hover,
+.ledgerTable tbody tr:hover { background: var(--color-primary-tint); }
 .gradeTable col:nth-child(2),
 .gradeTable col:nth-child(3) { text-align: left; }
 .gradeTable th:nth-child(2),

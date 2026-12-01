@@ -16,6 +16,12 @@ export type AuthUser = {
     employee_no?: string | null;
     phone?: string | null;
   } | null;
+  parent_profile?: {
+    id: number;
+    student_id?: number | null;
+    phone?: string | null;
+    address?: string | null;
+  } | null;
 };
 
 export function portalPath(user: AuthUser): string {
