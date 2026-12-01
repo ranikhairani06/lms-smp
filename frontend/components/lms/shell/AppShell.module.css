@@ -137,6 +137,13 @@
 .bottomNav.bottomNav4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .bottomNav.bottomNav5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .bottomNav.bottomNav6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.bottomNavButton { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-xs); padding: var(--space-xs); color: var(--color-text-secondary); background: transparent; border: 0; border-radius: var(--radius-s); font: inherit; text-decoration: none; cursor: pointer; }
+.mobileActionMenu { display: none; }
+.mobileActionItem { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-md); color: var(--color-primary); text-decoration: none; font-size: var(--text-l16-size); line-height: var(--text-l16-line); font-weight: var(--font-weight-semibold); }
+.mobileActionIcon, .mobileActionClose { width: 56px; height: 56px; display: grid; place-items: center; flex: 0 0 auto; color: var(--color-primary); background: var(--color-surface); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-circle); box-shadow: var(--shadow-2); }
+.mobileActionItemActive .mobileActionIcon { background: var(--color-primary-tint); }
+.mobileActionClose { width: 64px; height: 64px; margin-top: var(--space-md); color: var(--color-surface); background: var(--color-primary); border: 0; cursor: pointer; }
+.mobileActionClose svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
 .mobileLogout { display: none; }
 
 @media (max-width: 820px) {
@@ -232,6 +239,11 @@
 
 /* Compact menu labels on mobile and tablet without changing desktop typography. */
 @media (max-width: 820px) {
+  .bottomNav button { min-width: 0; display: grid; grid-template-rows: var(--space-lg) var(--space-lg); align-content: center; justify-items: center; gap: var(--space-xs); padding: var(--space-xs); color: var(--color-text-secondary); border-radius: var(--radius-s); font-size: calc(var(--text-l12-size) - var(--border-width-m)); line-height: calc(var(--text-l12-line) - var(--border-width-m)); text-align: center; }
+  .bottomNav button > svg { align-self: center; justify-self: center; }
+  .bottomNav button > span { display: flex; min-width: 0; min-height: var(--space-lg); align-items: center; justify-content: center; line-height: inherit; text-align: center; }
+  .bottomNav .bottomNavButton.bottomNavActive { color: var(--color-primary); background: var(--color-primary-tint); font-weight: var(--font-weight-semibold); }
+  .mobileActionMenu { position: fixed; right: var(--space-md); bottom: calc(var(--space-sm) + 82px + env(safe-area-inset-bottom)); z-index: 51; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-md); }
   .tabletMobileNavigation .bottomNav a,
   .teacherMobileShell .bottomNav a,
   .narrowMobileNavigation .bottomNav a,

@@ -70,8 +70,28 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
   const mobileNavigation: AppNavigationItem[] = [
     { label: "Beranda", href: "/admin", icon: <AdminIcon name="home-2-linear" size={18} />, active: pathname === "/admin" },
     { label: "Pengguna", href: "/admin/pengguna/siswa", icon: <AdminIcon name="users-group-rounded-linear" size={18} />, active: inUsers },
-    { label: "Master", href: "/admin/master-data/tahun-ajaran", icon: <AdminIcon name="book-2-linear" size={18} />, active: inMaster },
-    { label: "Laporan", href: "/admin/laporan/aktivitas", icon: <AdminIcon name="chart-square-linear" size={18} />, active: inReports },
+    {
+      label: "Master",
+      href: "/admin/master-data/tahun-ajaran",
+      icon: <AdminIcon name="book-2-linear" size={18} />,
+      active: inMaster,
+      children: masterLinks.map((item, index) => ({
+        ...item,
+        active: pathname === item.href || pathname.startsWith(`${item.href}/`),
+        icon: <AdminIcon name={["calendar-linear", "users-group-rounded-linear", "book-bookmark-linear", "user-check-linear"][index]} size={19} />,
+      })),
+    },
+    {
+      label: "Laporan",
+      href: "/admin/laporan/aktivitas",
+      icon: <AdminIcon name="chart-square-linear" size={18} />,
+      active: inReports,
+      children: reportLinks.map((item, index) => ({
+        ...item,
+        active: pathname === item.href,
+        icon: <AdminIcon name={["smartphone-linear", "chart-square-linear"][index]} size={19} />,
+      })),
+    },
     { label: "Profil", href: "/admin/profil", icon: <AdminIcon name="user-circle-linear" size={18} />, active: pathname === "/admin/profil" },
   ];
 
