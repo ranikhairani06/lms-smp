@@ -7,7 +7,7 @@ import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import { Solar } from "../siswa/_components/icon";
-import { initials } from "@/lib/auth-types";
+import { initials, type AuthUser } from "@/lib/auth-types";
 import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 
 const menu = [
@@ -25,7 +25,7 @@ const menu = [
   { label: "Profil", icon: "user-circle", href: "/orang-tua/profil" },
 ];
 
-export default function ParentShell({ children }: { children: ReactNode }) {
+export default function ParentShell({ children, user }: { children: ReactNode; user: AuthUser }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -64,9 +64,9 @@ export default function ParentShell({ children }: { children: ReactNode }) {
           title: currentTitle,
           rightSlot: <div className="parent-topbar-actions">
             <div className="parent-user-chip">
-              <span className="parent-avatar">{initials("Orang Tua")}</span>
+              <span className="parent-avatar">{initials(user.name)}</span>
               <span>
-                <strong>Orang Tua</strong>
+                <strong>{user.name}</strong>
                 <small>Orang Tua / Wali Siswa</small>
               </span>
             </div>

@@ -4,22 +4,60 @@ import { BackendError, backendRequest, requireUser, sessionToken } from "@/lib/b
 
 type RecordValue = Record<string, unknown>;
 
-export type ParentSubmissionRow = {
-  id: string;
+export type ParentCourseProgressRow = {
+  courseId: number | null;
   courseName: string;
   slug: string;
+  teacherName: string | null;
+  academicYearName: string | null;
+  materialsTotal: number;
+  materialsCompleted: number;
+  progressPercent: number;
+};
+
+export type ParentSubmissionRow = {
+  id: string;
+  courseId: number | null;
+  courseName: string;
+  slug: string;
+  teacherName: string | null;
+  academicYearName: string | null;
   assessmentName: string;
   assessmentType: string;
+  passingScore: number | null;
   score: number | null;
   gradeVisible: boolean;
+  status: string | null;
+  submittedAt: string | null;
+  assessmentEndAt: string | null;
   kktpStatus: string | null;
+};
+
+export type ParentSubjectSummary = {
+  slug: string;
+  name: string;
+  teacher: string;
+  kktp: number | null;
+  task: number | null;
+  taskCount: number;
+  formative: number | null;
+  formativeCount: number;
+  uts: number | null;
+  utsCount: number;
+  final: number | null;
+  finalCount: number;
+  average: number | null;
+  status: string;
+  submissionCount: number;
+  scoredCount: number;
 };
 
 export type ParentDashboardData = {
   student: RecordValue | null;
-  courseProgress: unknown[];
+  courseProgress: ParentCourseProgressRow[];
   submissions: ParentSubmissionRow[];
-  alerts: unknown[];
+  alerts: string[];
+  pendingGrading: number;
 };
 
 function isRecord(value: unknown): value is RecordValue {
@@ -35,11 +73,43 @@ export function text(value: unknown): string | null {
 }
 
 export function number(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
 }
 
 export function display(value: string | number | null | undefined): string {
   return value === null || value === undefined || value === "" ? "—" : String(value);
+}
+
+export function formatScore(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function formatShortDate(value: string | null | undefined): string {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeZone: "Asia/Jakarta",
+  }).format(parsed);
+}
+
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Jakarta",
+  }).format(parsed);
 }
 
 export function studentName(student: RecordValue | null): string {
@@ -53,6 +123,30 @@ export function studentNisn(student: RecordValue | null): string {
 
 export function studentClass(student: RecordValue | null): string {
   return text(record(student?.class_room).name) ?? "—";
+}
+
+export function studentAcademicYear(
+  student: RecordValue | null,
+  courseProgress: ParentCourseProgressRow[],
+  submissions: ParentSubmissionRow[],
+): string {
+  const fromClass = text(record(record(student?.class_room).academic_year).name);
+  if (fromClass) return fromClass;
+  const fromCourse = courseProgress.find((item) => item.academicYearName)?.academicYearName;
+  if (fromCourse) return fromCourse;
+  const fromSubmission = submissions.find((item) => item.academicYearName)?.academicYearName;
+  return fromSubmission ?? "—";
+}
+
+export function studentLearningStatus(student: RecordValue | null): {
+  label: string;
+  tone: "positive" | "low" | "neutral";
+} {
+  if (!student) return { label: "—", tone: "neutral" };
+  if (student.is_graduated === true) return { label: "Lulus", tone: "positive" };
+  if (student.is_active === false) return { label: "Tidak Aktif", tone: "low" };
+  if (student.is_active === true) return { label: "Aktif Belajar", tone: "positive" };
+  return { label: "—", tone: "neutral" };
 }
 
 function slugify(value: string) {
@@ -76,32 +170,81 @@ export const getParentDashboard = cache(async function getParentDashboardData():
     const response = await backendRequest<{ data?: RecordValue }>("parent/dashboard", {}, token);
     const data = record(response.data);
     const student = isRecord(data.student) ? data.student : null;
-    const courseProgress = Array.isArray(data.course_progress) ? data.course_progress : [];
+
+    const courseProgress = (Array.isArray(data.course_progress) ? data.course_progress : []).flatMap((value) => {
+      if (!isRecord(value)) return [];
+      const course = record(value.course);
+      const courseName = text(course.name);
+      if (!courseName) return [];
+      const materialsTotal = number(value.materials_total) ?? 0;
+      const materialsCompleted = number(value.materials_completed) ?? 0;
+      const progressPercent = number(value.progress_percent)
+        ?? (materialsTotal > 0 ? Math.round((materialsCompleted / materialsTotal) * 10000) / 100 : 0);
+      return [{
+        courseId: number(course.id),
+        courseName,
+        slug: slugify(courseName),
+        teacherName: text(record(record(course.teacher).user).name),
+        academicYearName: text(record(course.academic_year).name),
+        materialsTotal,
+        materialsCompleted,
+        progressPercent,
+      }];
+    });
+
     const submissions = (Array.isArray(data.submissions) ? data.submissions : []).flatMap((value, index) => {
       if (!isRecord(value)) return [];
       const assessment = record(value.assessment);
-      const course = record(value.course);
+      const section = record(assessment.section);
+      const course = isRecord(value.course) ? value.course : record(section.course);
       const courseName = text(course.name);
       const assessmentName = text(assessment.title);
       const assessmentType = text(assessment.assessment_type);
       if (!courseName || !assessmentName || !assessmentType) return [];
+      const gradeVisible = value.grade_visible !== false;
+      const score = gradeVisible ? number(value.score) : null;
+      const passingScore = number(assessment.passing_score);
+      const explicitKktp = text(value.kktp_status);
+      const kktpStatus = !gradeVisible
+        ? "menunggu_publikasi"
+        : explicitKktp
+          ?? (score !== null && passingScore !== null
+            ? (score >= passingScore ? "tuntas" : "belum_tuntas")
+            : null);
+
       return [{
         id: String(value.id ?? index),
+        courseId: number(course.id),
         courseName,
         slug: slugify(courseName),
+        teacherName: text(record(record(course.teacher).user).name),
+        academicYearName: text(record(course.academic_year).name),
         assessmentName,
         assessmentType,
-        score: number(value.score),
-        gradeVisible: value.grade_visible !== false,
-        kktpStatus: text(value.kktp_status),
+        passingScore,
+        score,
+        gradeVisible,
+        status: text(value.status),
+        submittedAt: text(value.submitted_at) ?? text(value.updated_at) ?? text(value.created_at),
+        assessmentEndAt: text(assessment.end_at),
+        kktpStatus,
       }];
     });
+
+    const rawAlerts = data.alerts;
+    const alerts = Array.isArray(rawAlerts)
+      ? rawAlerts.filter((alert): alert is string => typeof alert === "string" && Boolean(alert.trim()))
+      : [];
+    const pendingGrading = isRecord(rawAlerts)
+      ? (number(rawAlerts.pending_grading) ?? 0)
+      : submissions.filter((item) => item.status === "submitted").length;
 
     return {
       student,
       courseProgress,
       submissions,
-      alerts: Array.isArray(data.alerts) ? data.alerts : [],
+      alerts,
+      pendingGrading,
     };
   } catch (error) {
     if (error && typeof error === "object" && "digest" in error && typeof error.digest === "string" && error.digest.startsWith("NEXT_REDIRECT")) {
@@ -120,35 +263,99 @@ export const getParentDashboard = cache(async function getParentDashboardData():
   }
 });
 
-export function parentSubjects(submissions: ParentSubmissionRow[]) {
-  const grouped = new Map<string, ParentSubmissionRow[]>();
-  submissions.forEach((submission) => {
-    const entries = grouped.get(submission.slug) ?? [];
-    entries.push(submission);
-    grouped.set(submission.slug, entries);
+export function parentSubjects(
+  submissions: ParentSubmissionRow[],
+  courseProgress: ParentCourseProgressRow[] = [],
+): ParentSubjectSummary[] {
+  const grouped = new Map<string, { name: string; teacher: string | null; entries: ParentSubmissionRow[] }>();
+
+  courseProgress.forEach((course) => {
+    if (!grouped.has(course.slug)) {
+      grouped.set(course.slug, {
+        name: course.courseName,
+        teacher: course.teacherName,
+        entries: [],
+      });
+    }
   });
-  return [...grouped.entries()].map(([slug, entries]) => {
-    const scored = (category: string) => entries.map((entry) => entry.assessmentType === category ? entry.score : null).filter((score): score is number => score !== null);
-    const average = (values: number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-    const task = average(scored("practice"));
-    const formative = average(scored("daily_exam"));
-    const uts = average(scored("midterm"));
-    const final = average(scored("final"));
-    const courseName = entries[0]?.courseName ?? "";
+
+  submissions.forEach((submission) => {
+    const existing = grouped.get(submission.slug);
+    if (existing) {
+      existing.entries.push(submission);
+      if (!existing.teacher && submission.teacherName) existing.teacher = submission.teacherName;
+    } else {
+      grouped.set(submission.slug, {
+        name: submission.courseName,
+        teacher: submission.teacherName,
+        entries: [submission],
+      });
+    }
+  });
+
+  return [...grouped.entries()].map(([slug, group]) => {
+    const entries = group.entries;
+    const scoredBy = (category: string) =>
+      entries
+        .filter((entry) => entry.assessmentType === category && entry.score !== null)
+        .map((entry) => entry.score as number);
+    const average = (values: number[]) =>
+      values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+
+    const taskScores = scoredBy("practice");
+    const formativeScores = scoredBy("daily_exam");
+    const utsScores = scoredBy("midterm");
+    const finalScores = scoredBy("final");
     const allScores = entries.map((entry) => entry.score).filter((score): score is number => score !== null);
+    const subjectAverage = average(allScores);
+
+    const kktpValues = [...new Set(entries.map((entry) => entry.passingScore).filter((value): value is number => value !== null))];
+    const kktp = kktpValues.length === 1 ? kktpValues[0] : null;
     const hasUnpublished = entries.some((entry) => !entry.gradeVisible || entry.kktpStatus === "menunggu_publikasi");
+
+    let status = "Belum ada penilaian";
+    if (subjectAverage !== null && kktp !== null) {
+      status = subjectAverage >= kktp ? "Tuntas" : "Perlu Perhatian";
+    } else if (allScores.length > 0) {
+      status = "Tersedia";
+    } else if (hasUnpublished) {
+      status = "Belum dipublikasikan";
+    } else if (entries.length > 0) {
+      status = "Belum dinilai";
+    }
+
     return {
       slug,
-      name: courseName,
-      teacher: "—",
-      task,
-      formative,
-      uts,
-      final,
-      average: null as number | null,
-      status: allScores.length > 0 ? "Tersedia" : hasUnpublished ? "Belum dipublikasikan" : "—",
+      name: group.name,
+      teacher: group.teacher ?? "—",
+      kktp,
+      task: average(taskScores),
+      taskCount: taskScores.length,
+      formative: average(formativeScores),
+      formativeCount: formativeScores.length,
+      uts: average(utsScores),
+      utsCount: utsScores.length,
+      final: average(finalScores),
+      finalCount: finalScores.length,
+      average: subjectAverage,
+      status,
       submissionCount: entries.length,
       scoredCount: allScores.length,
     };
+  });
+}
+
+export function resolveCommonKktp(subjects: ParentSubjectSummary[]): number | null {
+  const values = [...new Set(subjects.map((item) => item.kktp).filter((value): value is number => value !== null))];
+  return values.length === 1 ? values[0] : null;
+}
+
+export function selectUpcomingSubmissions(submissions: ParentSubmissionRow[]): ParentSubmissionRow[] {
+  const now = Date.now();
+  return submissions.filter((item) => {
+    if (item.status === "in_progress") return true;
+    if (!item.assessmentEndAt) return false;
+    const endTime = Date.parse(item.assessmentEndAt);
+    return !Number.isNaN(endTime) && endTime > now && item.status === null;
   });
 }

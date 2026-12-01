@@ -3,7 +3,7 @@ import { ParentCard, ParentPageHeading } from "../parent-components";
 import { requireUser } from "@/lib/backend";
 import { initials } from "@/lib/auth-types";
 import { EmptyState } from "@/components/lms/state";
-import { getParentDashboard, studentClass, studentName, studentNisn } from "../parent-api";
+import { getParentDashboard, studentClass, studentLearningStatus, studentName, studentNisn } from "../parent-api";
 import ParentPhoneCard from "./parent-phone-card";
 
 export default async function ParentProfilePage() {
@@ -18,6 +18,7 @@ export default async function ParentProfilePage() {
       />
     );
   }
+  const learningStatus = studentLearningStatus(student);
   return <>
     <ParentPageHeading title="Profil Orang Tua / Wali Murid" description="Informasi data anak terhubung, kontak WhatsApp, dan pusat layanan sekolah." />
     <div className="parent-profile-grid">
@@ -25,7 +26,7 @@ export default async function ParentProfilePage() {
         <div className="parent-section-title parent-divided-heading"><h2>Siswa Terhubung</h2></div>
         <div className="parent-connected-student">
           <div className="parent-child-summary"><span className="parent-avatar">{initials(studentName(student))}</span><div><strong>{studentName(student)}</strong><p>{studentClass(student)}</p></div></div>
-          <div className="parent-child-meta"><div><span>NISN SISWA</span><strong>{studentNisn(student)}</strong></div><div><span>STATUS BELAJAR</span><p className="is-positive">—</p></div></div>
+          <div className="parent-child-meta"><div><span>NISN SISWA</span><strong>{studentNisn(student)}</strong></div><div><span>STATUS BELAJAR</span><p className={learningStatus.tone === "positive" ? "is-positive" : learningStatus.tone === "low" ? "is-low" : undefined}>{learningStatus.label}</p></div></div>
         </div>
       </ParentCard>
       <ParentCard className="parent-profile-contact">
