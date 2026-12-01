@@ -18,7 +18,11 @@ export default async function ParentSubjectDetailPage({ params }: { params: Prom
     category: assessmentCategory(submission.assessmentType),
     date: "—",
     score: submission.score,
-    status: submission.score === null ? "Belum dinilai" : "Selesai",
+    status: submission.score !== null
+      ? "Selesai"
+      : (!submission.gradeVisible || submission.kktpStatus === "menunggu_publikasi")
+        ? "Belum dipublikasikan"
+        : "Belum dinilai",
   }));
   return <>
     <ParentPageHeading title={"Detail Hasil Belajar: " + subject.name} description="Rincian nilai asesmen yang tersedia." action={{ href: "/orang-tua/hasil-belajar", label: "Kembali ke Hasil Belajar" }} />

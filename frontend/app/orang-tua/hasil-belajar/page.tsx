@@ -25,7 +25,7 @@ export default async function ParentResultsPage() {
             <td>{String(index + 1).padStart(2, "0")}</td><td><strong>{subject.name}</strong></td><td>{subject.teacher}</td>
             <td>—</td><td>{display(subject.task)}</td><td>{display(subject.formative)}</td><td>{display(subject.uts)}</td>
             <td><strong>{display(subject.average)}</strong></td>
-            <td><span className="parent-status is-neutral">—</span></td>
+            <td><span className="parent-status is-neutral">{subject.status}</span></td>
             <td><Link className="parent-detail-link" href={`/orang-tua/hasil-belajar/${subject.slug}`} aria-label={`Lihat detail nilai ${subject.name}`}>Lihat Rincian <Solar name="alt-arrow-right" /></Link></td>
           </tr>)}</tbody>
         </table></div>

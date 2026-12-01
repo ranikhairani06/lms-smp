@@ -180,6 +180,8 @@ export type StudentSubmission = {
   score: number | null;
   status: string;
   feedback: string | null;
+  grade_visible?: boolean;
+  grades_published?: boolean;
 };
 
 export type StudentSubmissionRow = {
@@ -209,6 +211,8 @@ export type StudentSubmissionRow = {
   is_passed: boolean | null;
   status: string;
   feedback: string | null;
+  grade_visible?: boolean;
+  grades_published?: boolean;
 };
 
 export type StudentSubmissionAnswer = {
@@ -270,6 +274,8 @@ export type StudentActivityItem = {
   submission_id?: number | null;
   score?: number | null;
   status?: string | null;
+  grade_visible?: boolean;
+  grades_published?: boolean;
   occurred_at: string | null;
   date: string | null;
   time: string | null;

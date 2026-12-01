@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
-import { courseForSubject, unwrapData, type TeacherAcademicYear, type TeacherCourse, type TeacherCourseProgress, type TeacherCoursesResponse, type TeacherSemester } from "./teacher-api";
+import { courseForSubject, unwrapData, type TeacherAcademicYear, type TeacherAcademicYearsResponse, type TeacherCourse, type TeacherCourseProgress, type TeacherCoursesResponse, type TeacherSemester } from "./teacher-api";
 import type { Subject } from "./data";
 
 type ResourceState<T> = {
@@ -32,6 +32,7 @@ const NUMERIC_API_FIELDS = new Set([
   "completion_percent",
   "mastery_percent",
   "progress_percent",
+  "assessment_progress_percent",
   "material_progress_percent",
   "late_penalty_per_day",
 ]);
@@ -153,11 +154,12 @@ export function useTeacherMutation<T = unknown>(
   return { run, reset, loading, error, fieldErrors, status };
 }
 
-export function useTeacherCourses(enabled = true) {
+export function useTeacherCourses(enabled = true, academicYearId?: number | null) {
   const router = useRouter();
   const [data, setData] = useState<TeacherCourse[] | null>(null);
   const [academicYear, setAcademicYear] = useState<TeacherAcademicYear | null>(null);
   const [semester, setSemester] = useState<TeacherSemester | null>(null);
+  const [selectedAcademicYearId, setSelectedAcademicYearId] = useState<number | null>(null);
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
@@ -168,16 +170,19 @@ export function useTeacherCourses(enabled = true) {
     setLoading(true);
     setError(null);
     try {
-      const response = await apiRequest<TeacherCoursesResponse | TeacherCourse[]>("teacher/courses");
+      const query = typeof academicYearId === "number" && academicYearId > 0 ? `?academic_year_id=${academicYearId}` : "";
+      const response = await apiRequest<TeacherCoursesResponse & { selected_academic_year_id?: number | null } | TeacherCourse[]>(`teacher/courses${query}`);
       if (current !== requestId.current) return;
       if (Array.isArray(response)) {
         setData(normalizeApiNumerics(response));
         setAcademicYear(null);
         setSemester(null);
+        setSelectedAcademicYearId(null);
       } else {
         setData(Array.isArray(response?.data) ? normalizeApiNumerics(response.data) : []);
         setAcademicYear(response?.academic_year ?? null);
         setSemester(response?.semester ?? null);
+        setSelectedAcademicYearId(response?.selected_academic_year_id ?? response?.academic_year?.id ?? null);
       }
     } catch (cause) {
       if (current !== requestId.current) return;
@@ -186,7 +191,7 @@ export function useTeacherCourses(enabled = true) {
     } finally {
       if (current === requestId.current) setLoading(false);
     }
-  }, [enabled, router]);
+  }, [academicYearId, enabled, router]);
 
   useEffect(() => {
     let active = true;
@@ -194,7 +199,11 @@ export function useTeacherCourses(enabled = true) {
     return () => { active = false; requestId.current += 1; };
   }, [enabled, reload]);
 
-  return { data, academicYear, semester, loading, error, empty: Array.isArray(data) && data.length === 0, reload };
+  return { data, academicYear, semester, selectedAcademicYearId, loading, error, empty: Array.isArray(data) && data.length === 0, reload };
+}
+
+export function useTeacherAcademicYears(enabled = true) {
+  return useTeacherResource<TeacherAcademicYearsResponse>("academic-years", enabled);
 }
 
 export function useTeacherCourse(subject: Subject) {

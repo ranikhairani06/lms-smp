@@ -1149,10 +1149,7 @@
 .tg-grading-question-footer { color: var(--color-text-secondary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
 .tg-grading-question-footer strong { color: var(--color-text-primary); }
 .tg-grading-static-action { color: var(--color-primary); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); white-space: nowrap; }
-.tg-grading-score-controls { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); max-height: 0; margin-top: calc(-1 * var(--space-sm)); overflow: hidden; opacity: 0; }
-.tg-grading-question:hover .tg-grading-score-controls,
-.tg-grading-question:focus-within .tg-grading-score-controls { max-height: var(--space-2xl); margin-top: 0; opacity: 1; }
-.tg-grading-question:hover .tg-grading-score-controls { max-height: var(--space-2xl); margin-top: 0; opacity: 1; }
+.tg-grading-score-controls { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); }
 .tg-grading-question:has(.tg-grading-auto-row) .tg-grading-score-controls { grid-column: 1 / -1; }
 .tg-grading-score-controls .tg-button { min-width: var(--space-lg); min-height: var(--space-lg); padding: var(--space-xs); }
 .tg-grading-score-controls .tg-grade-input { width: var(--space-2xl); min-height: var(--space-lg); padding: var(--space-xs); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }

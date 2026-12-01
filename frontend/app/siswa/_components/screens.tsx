@@ -35,13 +35,20 @@ import {
 } from "@/lib/student-api";
 const base = "/siswa/mata-pelajaran";
 
+function formatSemesterLabel(semesterName?: string | null): string | null {
+  const trimmed = semesterName?.trim();
+  if (!trimmed) return null;
+  return /^semester\b/i.test(trimmed) ? trimmed : `Semester ${trimmed}`;
+}
+
 function formatAcademicPeriodLabel(
   yearName?: string | null,
   semesterName?: string | null,
   fallback = "Tahun Ajaran Aktif",
 ) {
   const parts: string[] = [];
-  if (semesterName) parts.push(`Semester ${semesterName}`);
+  const semesterLabel = formatSemesterLabel(semesterName);
+  if (semesterLabel) parts.push(semesterLabel);
   if (yearName) parts.push(`Tahun Ajaran ${yearName}`);
   return parts.length > 0 ? parts.join(" · ") : fallback;
 }
@@ -189,7 +196,7 @@ function SubjectCard({
 
         <p>
           <Solar name="book" />
-          <span>{`${displayClassRoom} · ${materialsCount} Modul Materi`}</span>
+          <span>{displayClassRoom}</span>
         </p>
       </div>
 
@@ -262,6 +269,7 @@ export function Dashboard() {
     .slice(0, 2);
 
   const activeSemesterName = dashboard.active_semester?.name ?? academicYears?.active_semester?.name ?? null;
+  const activeSemesterLabel = formatSemesterLabel(activeSemesterName);
   const activePeriodLabel = formatAcademicPeriodLabel(academicYears?.active_year?.name, activeSemesterName, "Progres Belajar Aktif");
 
   return (
@@ -294,10 +302,10 @@ export function Dashboard() {
     </span>
   </div>
 </Card>
-     <div className="es-hero es-exam-banner">
+      <div className="es-hero es-exam-banner">
         <div className="es-exam-date">
           <span>{dashboard.class_update_required ? "KELAS" : "PERIODE"}</span>
-          <strong>{dashboard.class_update_required ? "Perbarui" : activeSemesterName ? `Semester ${activeSemesterName}` : "Aktif"}</strong>
+          <strong>{dashboard.class_update_required ? "Perbarui" : activeSemesterLabel ?? "Aktif"}</strong>
           <small>{dashboard.class_update_required ? "Rombel perlu dipilih" : academicYears?.active_year?.name ? `TA ${academicYears.active_year.name}` : "Portal Belajar Siswa"}</small>
         </div>
 
@@ -307,7 +315,7 @@ export function Dashboard() {
             {dashboard.class_update_required
               ? "Kelas yang ditetapkan berbeda dari tingkat kelas yang diharapkan. Perbarui rombongan belajar Anda di halaman Profil."
               : totalMaterials > 0
-                ? `${completedMaterials} dari ${totalMaterials} modul materi telah diselesaikan (${overallProgress}%). Lanjutkan pembelajaran pada daftar mata pelajaran.`
+                ? `${completedMaterials}/${totalMaterials} modul materi telah diselesaikan (${overallProgress}%). Lanjutkan pembelajaran pada daftar mata pelajaran.`
                 : "Pantau daftar mata pelajaran untuk melihat materi dan tugas terbaru."}
           </p>
         </div>
@@ -438,7 +446,7 @@ export function Dashboard() {
                 <div className="es-current-subject-next">
                   <Solar name="arrow-right" />
                   <p>
-                    Progres: <strong>{courseMaterialsCount > 0 ? `${courseCompletedCount} dari ${courseMaterialsCount} modul (${courseProgress}%)` : "Belum ada modul materi."}</strong>
+                    Progres: <strong>{courseMaterialsCount > 0 ? `${courseCompletedCount}/${courseMaterialsCount} modul (${courseProgress}%)` : "Belum ada modul materi."}</strong>
                   </p>
                 </div>
 
@@ -491,6 +499,7 @@ export function Dashboard() {
             <div className="es-assessments-list">
               {recentSubmissions.map((sub) => {
                 const isTask = sub.assessment_type === "practice";
+                const isGradeHidden = sub.grade_visible === false || sub.kktp_status === "menunggu_publikasi";
                 const courseSlug = sub.course_name ? studentCourseSlug(sub.course_name) : String(sub.course_id ?? "");
                 const href = sub.assessment_id && courseSlug
                   ? (isTask ? `${base}/${courseSlug}/tugas/${sub.assessment_id}` : `${base}/${courseSlug}/kuis/${sub.assessment_id}/hasil?submission=${sub.submission_id}`)
@@ -502,7 +511,7 @@ export function Dashboard() {
                         {assessmentLabel(sub.assessment_type, !isTask)}
                       </span>
                       <Badge tone={typeof sub.score === "number" ? "success" : "neutral"}>
-                        {typeof sub.score === "number" ? `Skor ${sub.score}` : "Menunggu Nilai"}
+                        {typeof sub.score === "number" ? `Skor ${sub.score}` : isGradeHidden ? "Belum Dipublikasikan" : "Menunggu Nilai"}
                       </Badge>
                     </div>
 
@@ -638,7 +647,7 @@ export function Subjects() {
             label: "RATA-RATA PROGRES BELAJAR",
             value: avgProgress !== null ? `${avgProgress}%` : "—",
             icon: "book-bookmark",
-            hint: `${completedMaterialsAll} dari ${totalMaterialsAll} modul selesai`,
+            hint: `${completedMaterialsAll}/${totalMaterialsAll} modul selesai`,
           },
           {
             label: "TOTAL PENGUMPULAN",
@@ -940,7 +949,7 @@ export function SubjectDetail() {
         value: `${materialProgress}%`,
         icon: "book-2",
         secondLine: undefined,
-        hint: `${completedMaterialsCount} dari ${materialItems.length} modul tuntas`,
+        hint: `${completedMaterialsCount}/${materialItems.length} modul tuntas`,
       },
       {
         label: "DISELESAIKAN",
@@ -1012,7 +1021,7 @@ export function SubjectDetail() {
       label: "DISIPLIN WAKTU",
       value: onTimeStats ? `${onTimeStats.percent}%` : "—",
       icon: "clock-circle",
-      hint: onTimeStats ? `${onTimeStats.onTime} dari ${onTimeStats.checked} tepat waktu` : "Belum ada pengumpulan bertenggat",
+      hint: onTimeStats ? `${onTimeStats.onTime}/${onTimeStats.checked} tepat waktu` : "Belum ada pengumpulan bertenggat",
       tone: "neutral",
     },
   ].map((item) => (
@@ -1071,7 +1080,7 @@ export function SubjectDetail() {
            <Card className="es-detail-learning-progress">
             <div className="es-detail-learning-copy">
               <h2>Progres Belajar {subject.name}</h2>
-            <p>{completedMaterialsCount} dari {materialItems.length} modul dan {completedAssessmentsCount} dari {assessments.length} tugas &amp; asesmen telah diselesaikan.</p>
+            <p>{completedMaterialsCount}/{materialItems.length} modul dan {completedAssessmentsCount}/{assessments.length} tugas &amp; asesmen telah diselesaikan.</p>
             </div>
 
             <div className="es-detail-learning-meter">
@@ -1156,7 +1165,7 @@ export function SubjectDetail() {
                 const sectionStatus = sectionMats.length > 0 && doneInSection === sectionMats.length ? "done" : "active";
                 const item = {
                   title: section.title,
-                  description: `${doneInSection} dari ${sectionMats.length} modul selesai · ${section.assessments.length} asesmen`,
+                  description: `${doneInSection}/${sectionMats.length} modul selesai · ${section.assessments.length} asesmen`,
                   status: sectionStatus,
                 };
                 const materialId = section.materials[0]?.id;
@@ -1441,7 +1450,9 @@ export function SubjectDetail() {
                                   {upcomingSub
                                     ? typeof upcomingSub.score === "number"
                                       ? `Sudah Dinilai (${upcomingSub.score})`
-                                      : "Sudah Dikumpulkan"
+                                      : (upcomingSub.grade_visible === false || upcomingSub.kktp_status === "menunggu_publikasi")
+                                        ? "Nilai Belum Dipublikasikan"
+                                        : "Sudah Dikumpulkan"
                                     : "Belum Dikumpulkan"}
                                 </p>
                               </div>
@@ -1503,7 +1514,9 @@ export function SubjectDetail() {
                 const badge = sub
                   ? typeof sub.score === "number"
                     ? `Dinilai · Skor ${sub.score}`
-                    : "Sudah Dikumpulkan"
+                    : (sub.grade_visible === false || sub.kktp_status === "menunggu_publikasi")
+                      ? "Nilai Belum Dipublikasikan"
+                      : "Sudah Dikumpulkan"
                   : "Belum Dikumpulkan";
                 return {
                   id: assessment.id,
@@ -1577,8 +1590,7 @@ export function Material() {
     const index = allMaterials.findIndex((item) => item.id === materialId);
     const material = allMaterials[index];
     if (!material) throw new ApiError("Materi tidak ditemukan.", 404);
-    const section = course.sections.find((item) => item.id === material.section_id);
-    return { course, material, section, allMaterials, materialIndex: index };
+    return { course, material, allMaterials, materialIndex: index };
   }, [slug, materialId]);
   const resource = useStudentResource(loadMaterial);
   const [finished, setFinished] = useState(false);
@@ -1634,11 +1646,10 @@ export function Material() {
   if (resource.status === "loading") return <StudentLoading title="Memuat materi..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Materi belum tersedia." />;
-  const { course, material, section, allMaterials, materialIndex } = resource.data;
+  const { course, material, allMaterials, materialIndex } = resource.data;
   const completedIds = new Set(course.completed_material_ids ?? []);
   const isCompleted = Boolean(finished || material.is_completed || completedIds.has(material.id));
   const b = `${base}/${studentCourseSlug(course.name)}`;
-  const relatedAssessment = section?.assessments[0];
   const previousMaterial = allMaterials[materialIndex - 1];
   const previousCompleted = Boolean(previousMaterial && (previousMaterial.is_completed || completedIds.has(previousMaterial.id)));
   const nextMaterial = allMaterials[materialIndex + 1];
@@ -1714,7 +1725,6 @@ export function Material() {
             { icon: "document-text", label: `Tipe: ${material.type.toUpperCase()}` },
             { icon: "book-2", label: material.body ? "Konten bacaan tersedia" : "Tanpa catatan bacaan" },
             { icon: "link", label: hasFile ? "1 Berkas Lampiran" : "Tanpa berkas lampiran" },
-            { icon: "pen-new-square", label: relatedAssessment ? "1 Asesmen tersedia" : "Tidak ada asesmen terkait" },
           ].map((item) => (
             <div key={item.label}>
               <span>
@@ -1810,36 +1820,6 @@ export function Material() {
         </div>
 
         <div className="es-material-detail-aside">
-          <Card className="es-md-quiz-card">
-            <h2>{relatedAssessment?.title ?? "Asesmen tidak tersedia"}</h2>
-
-          <div className="es-md-quiz-info">
-            <p>
-              <span>
-                <Solar name="clock-circle" />
-                Batas Waktu:
-              </span>
-              <strong>{relatedAssessment?.end_at ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(relatedAssessment.end_at)) : "Jadwal tidak tersedia"}</strong>
-            </p>
-
-            <p>
-              <span>
-                <Solar name="target" />
-                Nilai KKM Minimal:
-              </span>
-              <strong>{relatedAssessment?.passing_score ?? "—"} Poin</strong>
-            </p>
-          </div>
-
-            <ButtonLink
-              href={relatedAssessment ? assessmentHref(studentCourseSlug(course.name), relatedAssessment) : `${b}?tab=asesmen`}
-              className="es-md-quiz-button"
-            >
-              {relatedAssessment ? "Mulai Asesmen" : "Lihat Asesmen"}
-              <Solar name="arrow-right" />
-            </ButtonLink>
-          </Card>
-
           <Card className="es-md-navigation-card">
             <div className="es-md-section-heading">
               <h2>Navigasi Topik Bab</h2>
@@ -2179,10 +2159,16 @@ export function Assignment() {
                 {latestSub
                   ? typeof latestSub.score === "number"
                     ? `Dinilai (${latestSub.score})`
-                    : "Sudah Dikumpulkan"
+                    : (latestSub.grade_visible === false || latestSub.kktp_status === "menunggu_publikasi")
+                      ? "Nilai Belum Dipublikasikan"
+                      : "Sudah Dikumpulkan"
                   : "Belum Dikumpulkan"}
               </span>
             </div>
+
+            {latestSub && (latestSub.grade_visible === false || latestSub.kktp_status === "menunggu_publikasi") && (
+              <p className="es-small" style={{ marginTop: "var(--space-sm)" }}>Nilai belum dipublikasikan guru.</p>
+            )}
 
             <div className="es-ad-countdown">
               <span>BATAS WAKTU PENGERJAAN</span>
@@ -2272,7 +2258,7 @@ export function LearningProgress() {
   const passedCount = gradeReport?.summary.passed_count ?? submittedIds.size;
 
   const summary = [
-    { label: "Progres Keseluruhan", value: `${overallProgress}%`, suffix: "", icon: "document-text", tone: "blue", hint: `${completedMaterialsAll} dari ${totalMaterialsAll} modul diselesaikan` },
+    { label: "Progres Keseluruhan", value: `${overallProgress}%`, suffix: "", icon: "document-text", tone: "blue", hint: `${completedMaterialsAll}/${totalMaterialsAll} modul diselesaikan` },
     { label: "Materi Selesai", value: String(completedMaterialsAll), suffix: `/ ${totalMaterialsAll}`, icon: "documents", tone: "blue", hint: "Akumulasi seluruh mata pelajaran" },
     { label: "Asesmen Tuntas", value: String(passedCount), suffix: "", icon: "check-circle", tone: "green", hint: `${gradeReport?.summary.total_submissions ?? submissions.length} total pengumpulan` },
     { label: "Rata-rata Nilai", value: typeof overallAverage === "number" ? overallAverage.toFixed(1) : "—", suffix: typeof overallAverage === "number" ? "/ 100" : "", icon: "cup", tone: "yellow", hint: gradeReport?.summary.graded_count ? `Dari ${gradeReport.summary.graded_count} nilai dinilai` : "Belum ada nilai dinilai" },
@@ -2285,9 +2271,11 @@ export function LearningProgress() {
       ? "Tuntas"
       : sub.kktp_status === "belum_tuntas"
         ? "Belum Tuntas"
-        : typeof sub.score === "number"
-          ? "Dinilai"
-          : "Menunggu Nilai";
+        : sub.kktp_status === "menunggu_publikasi" || sub.grade_visible === false
+          ? "Belum Dipublikasikan"
+          : typeof sub.score === "number"
+            ? "Dinilai"
+            : "Menunggu Nilai";
     return {
       id: sub.submission_id,
       type: isTask ? "assignment" : "quiz",
@@ -2507,7 +2495,6 @@ export function LearningProgress() {
                   <td>
                     <div className="es-lp-result-score">
                       <strong>{row.score !== null ? row.score : "—"}</strong>
-                      {row.kktp !== null && <span>KKTP: {row.kktp}</span>}
                     </div>
                   </td>
 
@@ -2793,9 +2780,11 @@ function AssessmentHistory({
       ? "Tuntas"
       : sub.kktp_status === "belum_tuntas"
         ? "Belum Tuntas"
-        : typeof sub.score === "number"
-          ? "Dinilai"
-          : "Menunggu Nilai";
+        : sub.kktp_status === "menunggu_publikasi" || sub.grade_visible === false
+          ? "Belum Dipublikasikan"
+          : typeof sub.score === "number"
+            ? "Dinilai"
+            : "Menunggu Nilai";
     return {
       id: sub.submission_id,
       subjectId,
@@ -3005,7 +2994,6 @@ function AssessmentHistory({
                       <strong>{row.score !== null ? row.score : "—"}</strong>
                       {row.score !== null && <span>/ 100</span>}
                     </div>
-                    {row.kktp !== null && <p>KKTP: {row.kktp}</p>}
                   </td>
 
                   <td className="es-ah-status-cell">
@@ -3088,7 +3076,7 @@ export function Profile() {
 
   const academic = [
     ["Tahun Ajaran Aktif", activeYearName],
-    ["Semester Aktif", activeSemesterName ? `Semester ${activeSemesterName}` : "—"],
+    ["Semester Aktif", formatSemesterLabel(activeSemesterName) ?? "—"],
     ["Tingkat & Kelas", `Kelas ${className}`],
     ["Angkatan", String(studentRecord.cohort_year)],
     ["Status Keaktifan", studentRecord.is_active ? "Aktif" : "Tidak aktif"],

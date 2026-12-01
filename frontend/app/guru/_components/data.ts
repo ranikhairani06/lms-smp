@@ -1,3 +1,5 @@
+import * as XLSX from "xlsx";
+
 export const subjects = [
   { id: "informatika-8", code: "INF-08", name: "Informatika Kelas VIII", description: "Sistem Komputer, Algoritma Pemrograman & Analisis Data", classes: ["8A", "8B", "8C"], students: 98, sessions: 3, progress: 68, target: 75 },
   { id: "informatika-7", code: "INF-07", name: "Informatika Kelas VII", description: "Berpikir Komputasional, Perangkat TIK & Jaringan Dasar", classes: ["7A", "7B"], students: 70, sessions: 2, progress: 55, target: 75 },
@@ -36,4 +38,19 @@ export function exportCsv(name: string, rows: (string | number)[][]) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a"); anchor.href = url; anchor.download = name + ".csv";
   document.body.append(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export function exportXlsx(name: string, rows: (string | number)[][], sheetName = "Rekap") {
+  const worksheet = XLSX.utils.aoa_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName.slice(0, 31) || "Rekap");
+  const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+  const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name.endsWith(".xlsx") ? name : `${name}.xlsx`;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

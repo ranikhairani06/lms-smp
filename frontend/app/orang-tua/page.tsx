@@ -65,7 +65,7 @@ export default async function ParentDashboard() {
             <tbody>{subjects.map((subject) => <tr key={subject.slug}>
               <td><strong>{subject.slug === "ipa" ? "IPA" : subject.name}</strong></td><td>{subject.teacher}</td><td><strong>{display(subject.task)}</strong></td><td><strong>{display(subject.formative)}</strong></td>
               <td><strong>{display(subject.uts)}</strong></td>
-              <td><span className="parent-status is-neutral">—</span></td>
+              <td><span className="parent-status is-neutral">{subject.status}</span></td>
             </tr>)}{!subjects.length && <tr><td colSpan={6} className="parent-empty-state">Belum ada hasil belajar.</td></tr>}</tbody>
           </table></div>
           <div className="parent-table-footer"><span>Menampilkan {subjects.length} mata pelajaran terdaftar</span><Link className="parent-table-footer-link" href="/orang-tua/hasil-belajar">Lihat Semua Hasil Belajar <Solar name="arrow-right" /></Link></div>

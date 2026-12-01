@@ -176,14 +176,6 @@ export function QuizIntro() {
             tone: "sky",
           },
           {
-            label: "STANDAR KKTP",
-            value: assessment.passing_score?.toString() ?? "—",
-            suffix: assessment.passing_score !== null ? "/100 Poin" : undefined,
-            icon: "medal-star",
-            hint: assessment.passing_score !== null ? "Ambang ketuntasan asesmen" : "Tidak ditetapkan KKTP khusus",
-            tone: "yellow",
-          },
-          {
             label: "PERCOBAAN",
             value: assessment.maximum_attempt >= 999 ? `${usedAttempts}x / Bebas` : `${usedAttempts} / ${assessment.maximum_attempt}x`,
             icon: "restart",
@@ -206,7 +198,6 @@ export function QuizIntro() {
 
             <div className="es-qi-stat-value">
               <strong>{item.value}</strong>
-              {item.suffix && <span>{item.suffix}</span>}
             </div>
 
             <p>{item.hint}</p>
@@ -1091,8 +1082,7 @@ export function QuizResult() {
   }
 
   const score = submissionDetail.score ?? null;
-  const passingScore = submissionDetail.kktp ?? assessment?.passing_score ?? null;
-  const passed = submissionDetail.is_passed ?? (score !== null && passingScore !== null && score >= passingScore);
+  const gradeHidden = submissionDetail.grade_visible === false || submissionDetail.kktp_status === "menunggu_publikasi";
   const teacherName = submissionDetail.teacher_name ?? null;
   const feedback = submissionDetail.feedback ?? null;
   const submittedAtText = submissionDetail.submitted_at
@@ -1121,7 +1111,7 @@ export function QuizResult() {
     ["semua", `Semua (${answers.length})`],
     ["benar", `Benar (${correctCount})`],
     ["salah", `Salah (${wrongCount})`],
-    ...(pendingCount > 0 ? [["menunggu", `Menunggu Nilai (${pendingCount})`] as ["menunggu", string]] : []),
+    ...(pendingCount > 0 ? [["menunggu", gradeHidden ? `Belum Dipublikasikan (${pendingCount})` : `Menunggu Nilai (${pendingCount})`] as ["menunggu", string]] : []),
   ];
 
   function formatStudentAnswer(answer: StudentSubmissionDetail["answers"][number]): string {
@@ -1203,24 +1193,25 @@ export function QuizResult() {
             className={`es-qr-result-status ${
               score === null
                 ? "is-neutral"
-                : passingScore === null
-                  ? "is-passed"
-                  : passed
-                    ? "is-passed"
-                    : "is-failed"
+                : "is-passed"
             }`}
           >
             <Solar name="shield-check" />
 
-            {score === null
-              ? "MENUNGGU PENILAIAN"
-              : passingScore === null
-                ? "SUDAH DINILAI"
-                : passed
-                  ? "TUNTAS MELAMPAUI KKTP"
-                  : "BELUM MENCAPAI KKTP"}
+            {gradeHidden
+              ? "NILAI BELUM DIPUBLIKASIKAN"
+              : score === null
+                ? "MENUNGGU PENILAIAN"
+                : "SUDAH DINILAI"}
           </span>
         </div>
+
+        {gradeHidden && (
+          <div style={{ marginTop: "var(--space-md)", padding: "var(--space-md)", borderRadius: "var(--radius-m)", background: "var(--es-soft, var(--color-background))" }}>
+            <strong>Nilai belum dipublikasikan guru.</strong>
+            <p style={{ margin: "var(--space-xs) 0 0" }}>Skor dan rincian penilaian akan tampil setelah guru mempublikasikan nilai asesmen ini.</p>
+          </div>
+        )}
 
         {feedback && (
           <div style={{ marginTop: "14px", padding: "12px 14px", borderRadius: "10px", background: "var(--es-soft, #f8fafc)" }}>
@@ -1242,19 +1233,11 @@ export function QuizResult() {
           },
           {
             label: "JAWABAN BENAR",
-            value: `${correctCount}`,
+            value: gradeHidden ? "—" : `${correctCount}`,
             suffix: `/ ${answers.length}`,
             icon: "clipboard-check",
             tone: "blue",
-            hint: wrongCount > 0 ? `${wrongCount} salah${pendingCount > 0 ? `, ${pendingCount} menunggu nilai` : ""}` : pendingCount > 0 ? `${pendingCount} menunggu penilaian guru` : "Seluruh jawaban tercatat",
-          },
-          {
-            label: "STANDAR KKTP",
-            value: passingScore !== null ? String(passingScore) : "—",
-            suffix: passingScore !== null ? "/ 100" : undefined,
-            icon: "medal-star",
-            tone: "sky",
-            hint: passingScore !== null ? "Ambang ketuntasan asesmen" : "Tidak ada ambang KKTP khusus",
+            hint: gradeHidden ? "Menunggu publikasi nilai guru" : wrongCount > 0 ? `${wrongCount} salah${pendingCount > 0 ? `, ${pendingCount} menunggu nilai` : ""}` : pendingCount > 0 ? `${pendingCount} menunggu penilaian guru` : "Seluruh jawaban tercatat",
           },
         ].map((item) => (
           <Card className="es-qr-stat" key={item.label}>
@@ -1323,7 +1306,9 @@ export function QuizResult() {
                   ? "BENAR"
                   : answer.is_correct === false
                     ? "SALAH"
-                    : "MENUNGGU PENILAIAN";
+                    : gradeHidden
+                      ? "MENUNGGU PUBLIKASI"
+                      : "MENUNGGU PENILAIAN";
               const pointsText =
                 answer.points_awarded !== null
                   ? `Poin: ${answer.points_awarded} / ${answer.question_points}`

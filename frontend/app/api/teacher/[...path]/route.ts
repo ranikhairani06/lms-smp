@@ -8,6 +8,8 @@ type Endpoint = { pattern: RegExp; methods: string[]; upload?: boolean; optional
 
 const endpoints: Endpoint[] = [
   { pattern: /^dashboard$/, methods: ["GET"] },
+  { pattern: /^academic-years$/, methods: ["GET"] },
+  { pattern: /^activities$/, methods: ["GET"] },
   { pattern: /^exams$/, methods: ["GET"] },
   { pattern: /^courses$/, methods: ["GET", "POST"] },
   { pattern: /^courses\/\d+$/, methods: ["GET", "PUT", "PATCH", "DELETE"] },
@@ -16,6 +18,7 @@ const endpoints: Endpoint[] = [
   { pattern: /^courses\/\d+\/learning-objectives$/, methods: ["POST"] },
   { pattern: /^learning-objectives\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
   { pattern: /^courses\/\d+\/grade-ledger$/, methods: ["GET", "PUT", "PATCH"] },
+  { pattern: /^courses\/\d+\/grade-ledger\/export$/, methods: ["GET"] },
   { pattern: /^courses\/\d+\/diagnostics$/, methods: ["GET"] },
   { pattern: /^courses\/\d+\/remind$/, methods: ["POST"] },
   { pattern: /^classes$/, methods: ["GET"] },
@@ -123,7 +126,7 @@ async function handle(request: NextRequest, context: Context) {
     }, token);
     if (response.status === 204) return new NextResponse(null, { status: 204, headers: noStore });
     if (response.status >= 500) return jsonError("Terjadi gangguan pada server. Silakan coba lagi.", 502);
-    if ((endpoint === "grades/export" || endpoint === "schedules/export") && response.ok) {
+    if ((endpoint === "grades/export" || endpoint === "schedules/export" || /^courses\/\d+\/grade-ledger\/export$/.test(endpoint)) && response.ok) {
       const exportHeaders = new Headers(noStore);
       const exportType = response.headers.get("content-type");
       const exportDisposition = response.headers.get("content-disposition");

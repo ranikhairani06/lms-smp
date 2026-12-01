@@ -11,6 +11,8 @@ export type ParentSubmissionRow = {
   assessmentName: string;
   assessmentType: string;
   score: number | null;
+  gradeVisible: boolean;
+  kktpStatus: string | null;
 };
 
 export type ParentDashboardData = {
@@ -90,6 +92,8 @@ export const getParentDashboard = cache(async function getParentDashboardData():
         assessmentName,
         assessmentType,
         score: number(value.score),
+        gradeVisible: value.grade_visible !== false,
+        kktpStatus: text(value.kktp_status),
       }];
     });
 
@@ -132,6 +136,7 @@ export function parentSubjects(submissions: ParentSubmissionRow[]) {
     const final = average(scored("final"));
     const courseName = entries[0]?.courseName ?? "";
     const allScores = entries.map((entry) => entry.score).filter((score): score is number => score !== null);
+    const hasUnpublished = entries.some((entry) => !entry.gradeVisible || entry.kktpStatus === "menunggu_publikasi");
     return {
       slug,
       name: courseName,
@@ -141,7 +146,7 @@ export function parentSubjects(submissions: ParentSubmissionRow[]) {
       uts,
       final,
       average: null as number | null,
-      status: "—",
+      status: allScores.length > 0 ? "Tersedia" : hasUnpublished ? "Belum dipublikasikan" : "—",
       submissionCount: entries.length,
       scoredCount: allScores.length,
     };

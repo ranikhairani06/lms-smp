@@ -5,38 +5,46 @@ import { useEffect, useState } from "react";
 import { Card, Heading, Badge, Stats, Action, Button, Dialog, Notice } from "./ui";
 import { subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
-import { useTeacherMutation, useTeacherResource } from "./useTeacherApi";
+import { useTeacherAcademicYears, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { courseAllIds, courseClassName, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, formatAcademicPeriod, normalizeClassLabel, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherDashboardData, type TeacherGradeReport, type TeacherScheduledExam, type TeacherSubmission } from "./teacher-api";
 import { apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 export default function Dashboard({ name }: { name: string }) {
-  const dashboard = useTeacherResource<TeacherDashboardData>("dashboard");
+  const academicYearsRes = useTeacherAcademicYears();
+  const [selectedYearId, setSelectedYearId] = useState<number | null>(null);
+  const yearQuery = selectedYearId ? `?academic_year_id=${selectedYearId}` : "";
+  const dashboard = useTeacherResource<TeacherDashboardData>(`dashboard${yearQuery}`);
   const submissions = useTeacherResource<TeacherSubmission[]>("submissions");
   const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
-  const [courseDetails, setCourseDetails] = useState<TeacherCourse[]>([]);
+  const [fetchedCourseDetails, setFetchedCourseDetails] = useState<TeacherCourse[]>([]);
+  const [detailsRefresh, setDetailsRefresh] = useState(0);
   const [closing, setClosing] = useState<{ id: number; assessment: TeacherAssessment } | null>(null);
   const [message, setMessage] = useState("");
   useAutoDismiss(message, () => setMessage(""));
   const closeMutation = useTeacherMutation("PUT", "assessments/0", async () => {
     setMessage("Asesmen berhasil ditutup.");
     setClosing(null);
+    setDetailsRefresh(n => n + 1);
     await dashboard.reload();
   });
 
-  const courseIdsKey = [...new Set((dashboard.data?.courses || []).flatMap(course => courseAllIds(course)))].sort((a, b) => a - b).join(",");
+  const repCourseIdsKey = [...new Set((dashboard.data?.courses || []).filter(course => !Array.isArray(course.sections)).map(course => course.id).filter(Boolean))].sort((a, b) => a - b).join(",");
   useEffect(() => {
-    const ids = courseIdsKey ? courseIdsKey.split(",").map(Number).filter(Boolean) : [];
+    const idsToFetch = repCourseIdsKey ? repCourseIdsKey.split(",").map(Number).filter(Boolean) : [];
+    if (!idsToFetch.length) return;
     let active = true;
     void Promise.all(
-      ids.map(async id => unwrapData<TeacherCourse>(await apiRequest<unknown>(`teacher/courses/${id}`))),
+      idsToFetch.map(async id => unwrapData<TeacherCourse>(await apiRequest<unknown>(`teacher/courses/${id}`))),
     ).then(results => {
-      if (active) setCourseDetails(results);
+      if (active) setFetchedCourseDetails(results);
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [courseIdsKey]);
+  }, [repCourseIdsKey, detailsRefresh]);
 
   const courses = dashboard.data?.courses || [];
+  const fetchedById = new Map(fetchedCourseDetails.map(course => [course.id, course]));
+  const courseDetails = courses.map(course => Array.isArray(course.sections) ? course : fetchedById.get(course.id)).filter((course): course is TeacherCourse => Boolean(course));
   const base = courses[0] ? subjectUrl(String(courses[0].id)) : "/guru/mata-pelajaran";
   const courseCount = dashboard.data?.courses?.length;
   const courseClassIds = new Set(courses.flatMap(course => courseClassRoomIds(course)));
@@ -50,13 +58,21 @@ export default function Dashboard({ name }: { name: string }) {
     return course?.id ? subjectUrl(String(course.id)) : base;
   };
 
+  const seenAssessmentIds = new Set<number>();
   const allAssessments = courseDetails.flatMap(course => {
     const summaryCourse = courses.find(item => item.id === course.id || courseAllIds(item).includes(course.id)) || course;
     const singleClass = courseSingleClassName(course);
-    const studentsCount = course.students_count ?? courseStudentsCountForClass(summaryCourse, singleClass) ?? summaryCourse.students_count ?? 0;
+    const fallbackStudentsCount = course.students_count ?? courseStudentsCountForClass(summaryCourse, singleClass) ?? summaryCourse.students_count ?? 0;
     const courseBase = subjectPathForCourse(course);
     return (course.sections || []).flatMap(section =>
-      (section.assessments || []).map(assessment => ({ assessment, course: summaryCourse, detailCourse: course, studentsCount, courseBase })),
+      (section.assessments || []).flatMap(assessment => {
+        if (seenAssessmentIds.has(assessment.id)) return [];
+        seenAssessmentIds.add(assessment.id);
+        const studentsCount = typeof assessment.audience_students_count === "number"
+          ? assessment.audience_students_count
+          : fallbackStudentsCount;
+        return [{ assessment, course: summaryCourse, detailCourse: course, studentsCount, courseBase }];
+      }),
     );
   });
 
@@ -65,13 +81,21 @@ export default function Dashboard({ name }: { name: string }) {
     .filter(({ assessment }) => assessment.is_published)
     .slice(0, 5)
     .map(({ assessment, course, detailCourse, studentsCount, courseBase }) => {
-      const count = submissionRows.filter(item => item.assessment?.id === assessment.id).length;
+      const submittedStudents = new Set(
+        submissionRows
+          .filter(item => item.assessment?.id === assessment.id && item.status !== "in_progress")
+          .map(item => item.student?.id ?? item.id),
+      );
+      const count = submittedStudents.size;
       const percent = studentsCount > 0 ? Math.min(100, Math.round(count / studentsCount * 100)) : 0;
+      const audienceClasses = Array.isArray(assessment.audience_class_room_names) && assessment.audience_class_room_names.length > 0
+        ? assessment.audience_class_room_names.map(normalizeClassLabel).filter(Boolean).join(", ")
+        : "";
       return {
         id: assessment.id,
         assessment,
         name: assessment.title,
-        group: courseSingleClassName(detailCourse) || courseClassName(course) || `K${assessment.target_grade}`,
+        group: audienceClasses || courseSingleClassName(detailCourse) || courseClassName(course) || `K${assessment.target_grade}`,
         subject: course.teaching_assignment?.subject?.code ? `${course.teaching_assignment.subject.code} · ${course.name}` : course.name,
         percent,
         count: studentsCount > 0 ? `${count} / ${studentsCount} Siswa` : `${count} Pengumpulan`,
@@ -82,7 +106,7 @@ export default function Dashboard({ name }: { name: string }) {
 
   const pendingMap = new Map<number, { id: number; title: string; files: number; href: string }>();
   submissionRows
-    .filter(item => item.status === "submitted" || typeof item.score !== "number")
+    .filter(item => item.status !== "in_progress" && item.status !== "graded" && (item.status === "submitted" || item.status === "auto_submitted" || Boolean(item.is_draft_grade) || typeof item.score !== "number"))
     .forEach(item => {
       const assessmentId = item.assessment?.id;
       if (!assessmentId) return;
@@ -141,7 +165,16 @@ export default function Dashboard({ name }: { name: string }) {
       description: assessment.description ?? null,
       assessment_type: assessment.assessment_type,
       target_grade: assessment.target_grade,
+      target_classes: assessment.target_classes ?? null,
       is_exam: Boolean(assessment.is_exam),
+      require_fullscreen: Boolean(assessment.require_fullscreen),
+      anti_copy_paste: Boolean(assessment.anti_copy_paste),
+      allow_late_submission: Boolean(assessment.allow_late_submission),
+      late_penalty_per_day: assessment.late_penalty_per_day ?? 0,
+      grades_published: Boolean(assessment.grades_published),
+      show_explanation_after_submission: Boolean(assessment.show_explanation_after_submission),
+      shuffle_questions: Boolean(assessment.shuffle_questions),
+      shuffle_options: Boolean(assessment.shuffle_options),
       is_published: false,
       duration_minutes: assessment.duration_minutes,
       start_at: assessment.start_at ?? null,
@@ -152,9 +185,18 @@ export default function Dashboard({ name }: { name: string }) {
   }
 
   const hasPeriod = Boolean(dashboard.data?.academic_year || dashboard.data?.semester);
+  const academicYears = academicYearsRes.data?.academic_years || [];
+  const activeAcademicYearId = selectedYearId ?? dashboard.data?.academic_year?.id ?? academicYearsRes.data?.active_academic_year_id ?? undefined;
 
   return <div className="tg-dashboard">
-    <Heading hero title={`Selamat datang, ${name}!`} description="Kelola pembelajaran dan asesmen siswa" action={hasPeriod ? <Badge><Solar name="calendar" />{formatAcademicPeriod(dashboard.data?.academic_year, dashboard.data?.semester)}</Badge> : undefined} />
+    <Heading hero title={`Selamat datang, ${name}!`} description="Kelola pembelajaran dan asesmen siswa" action={<div className="tg-inline">
+      {academicYears.length > 1 && (
+        <select aria-label="Pilih Tahun Ajaran" value={activeAcademicYearId ?? ""} onChange={event => setSelectedYearId(event.target.value ? Number(event.target.value) : null)}>
+          {academicYears.map(year => <option key={year.id} value={year.id}>{year.name}{year.is_active ? " (Aktif)" : ""}</option>)}
+        </select>
+      )}
+      {hasPeriod && <Badge><Solar name="calendar" />{formatAcademicPeriod(dashboard.data?.academic_year, dashboard.data?.semester)}</Badge>}
+    </div>} />
 
     <Stats items={[
       { label: "Mata Pelajaran Diampu", value: courseCount ?? "—", note: "", icon: "book-2" },

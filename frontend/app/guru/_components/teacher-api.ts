@@ -50,6 +50,8 @@ export type TeacherAssessment = {
   show_explanation_after_submission?: boolean;
   shuffle_questions?: boolean;
   shuffle_options?: boolean;
+  audience_students_count?: number | null;
+  audience_class_room_names?: string[] | null;
   questions?: TeacherQuestion[];
   course?: { id?: number; name?: string };
 };
@@ -59,12 +61,42 @@ export type TeacherAcademicYear = {
   name: string;
   start_year?: number | null;
   is_active?: boolean;
+  courses_count?: number;
+  semesters?: TeacherSemester[];
 };
 export type TeacherSemester = {
   id: number;
   semester_number?: number | null;
   name: string;
+  start_date?: string | null;
+  end_date?: string | null;
   is_active?: boolean;
+};
+export type TeacherAcademicYearsResponse = {
+  active_academic_year_id?: number | null;
+  active_semester?: TeacherSemester | null;
+  academic_years: TeacherAcademicYear[];
+};
+export type TeacherActivityItem = {
+  id: number;
+  event: string;
+  module: string;
+  module_label?: string | null;
+  status?: string | null;
+  status_label?: string | null;
+  description?: string | null;
+  entity_type?: string | null;
+  entity_id?: number | null;
+  occurred_at?: string | null;
+};
+export type TeacherActivitiesResponse = {
+  data: TeacherActivityItem[];
+  meta?: {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+  };
 };
 export type TeacherClassRoom = {
   id: number;
@@ -107,6 +139,8 @@ export type TeacherSchedule = {
   notes?: string | null;
   course_name?: string | null;
   class_room_name?: string | null;
+  subject_name?: string | null;
+  subject_code?: string | null;
 };
 export type TeacherClassAgenda = {
   id: number;
@@ -135,6 +169,12 @@ export type TeacherGradeLedgerComponent = {
   key: string;
   label: string;
 };
+export type TeacherGradeLedgerComponentDetail = {
+  component_key?: string;
+  component_label?: string;
+  score?: number | null;
+  notes?: string | null;
+};
 export type TeacherGradeLedgerStudent = {
   student_id: number;
   attendance_number?: number | string | null;
@@ -143,12 +183,15 @@ export type TeacherGradeLedgerStudent = {
   gender?: string | null;
   class_room_name?: string | null;
   components?: Record<string, number | null>;
+  component_details?: Record<string, TeacherGradeLedgerComponentDetail>;
   average_score?: number | null;
   predicate?: string | null;
 };
 export type TeacherGradeLedger = {
   course_id: number;
   course_name?: string | null;
+  class_room_name?: string | null;
+  kktp?: number | null;
   components: (TeacherGradeLedgerComponent | string)[];
   students: TeacherGradeLedgerStudent[];
 };
@@ -176,6 +219,7 @@ export type TeacherAssessmentQuestionDiagnostic = {
   points?: number;
   total_answered?: number;
   correct_count?: number;
+  ungraded_count?: number;
   average_score?: number | null;
   mastery_percent?: number | null;
   difficulty_level?: string | null;
@@ -274,6 +318,7 @@ export type TeacherSubmissionAnswer = {
   question_id: number;
   answer_text?: string | null;
   file_path?: string | null;
+  file_url?: string | null;
   is_correct?: boolean | null;
   points_awarded?: number | null;
   question?: TeacherQuestion | null;
@@ -315,7 +360,9 @@ export type TeacherCourseProgressStudent = {
   materials_completed: number;
   progress_percent: number;
   submissions_count: number;
+  attempts_count?: number;
   graded_count: number;
+  assessment_progress_percent?: number;
 };
 export type TeacherCourseProgress = {
   course_id: number;
@@ -330,6 +377,7 @@ export type TeacherGradeReportClassRecap = {
   grade_level: number | null;
   total_submissions: number;
   graded_count: number;
+  draft_count?: number;
   pending_grading_count: number;
   average_score: number | null;
   highest_score: number | null;
@@ -351,6 +399,7 @@ export type TeacherGradeReportRow = {
   subject_id: number | null;
   subject_name: string | null;
   course_id: number | null;
+  owner_course_id?: number | null;
   course_name: string | null;
   teacher_id: number | null;
   teacher_name: string | null;
@@ -360,6 +409,7 @@ export type TeacherGradeReportRow = {
   attempt_no: number | null;
   submitted_at: string | null;
   score: number | null;
+  is_draft_grade?: boolean;
   kktp: number | null;
   kktp_status: string;
   is_passed: boolean | null;
@@ -370,6 +420,7 @@ export type TeacherGradeReport = {
   summary: {
     total_submissions: number;
     graded_count: number;
+    draft_count?: number;
     passed_count: number;
     failed_count: number;
   };
@@ -640,20 +691,17 @@ export function displayDate(value?: string | null) {
   return Number.isNaN(date.getTime()) ? "—" : new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
-export async function downloadTeacherGradesExport(filters: Record<string, string | number | undefined> = {}, fallbackFilename = "rekap_nilai.xlsx") {
-  const query = new URLSearchParams();
-  Object.entries(filters).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && String(value) !== "") query.set(key, String(value));
-  });
-  const suffix = query.toString() ? `?${query.toString()}` : "";
-  const response = await fetch(`/api/teacher/grades/export${suffix}`, {
+export type TeacherGradesExportFilterValue = string | number | (string | number)[] | undefined;
+
+async function downloadTeacherBinaryExcel(urlPath: string, fallbackFilename: string, fallbackErrorMessage: string) {
+  const response = await fetch(urlPath, {
     method: "GET",
     credentials: "same-origin",
     cache: "no-store",
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { message?: string } | null;
-    throw new Error(payload?.message || "Rekap nilai Excel belum dapat diunduh.");
+    throw new Error(payload?.message || fallbackErrorMessage);
   }
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") || "";
@@ -669,26 +717,26 @@ export async function downloadTeacherGradesExport(filters: Record<string, string
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function downloadTeacherSchedulesExport(fallbackFilename = "rekap_jadwal_mengajar.xlsx") {
-  const response = await fetch("/api/teacher/schedules/export", {
-    method: "GET",
-    credentials: "same-origin",
-    cache: "no-store",
+export async function downloadTeacherGradesExport(filters: Record<string, TeacherGradesExportFilterValue> = {}, fallbackFilename = "rekap_nilai.xlsx") {
+  const query = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (Array.isArray(value)) {
+      const paramKey = key.endsWith("[]") ? key : `${key}[]`;
+      value.forEach(item => {
+        if (item !== undefined && item !== null && String(item) !== "") query.append(paramKey, String(item));
+      });
+    } else if (value !== undefined && value !== null && String(value) !== "") {
+      query.set(key, String(value));
+    }
   });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { message?: string } | null;
-    throw new Error(payload?.message || "Rekap jadwal mengajar Excel belum dapat diunduh.");
-  }
-  const blob = await response.blob();
-  const disposition = response.headers.get("content-disposition") || "";
-  const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
-  const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename;
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  await downloadTeacherBinaryExcel(`/api/teacher/grades/export${suffix}`, fallbackFilename, "Rekap nilai Excel belum dapat diunduh.");
+}
+
+export async function downloadTeacherGradeLedgerExport(courseId: number, fallbackFilename = "buku_nilai.xlsx") {
+  await downloadTeacherBinaryExcel(`/api/teacher/courses/${courseId}/grade-ledger/export`, fallbackFilename, "Buku nilai Excel belum dapat diunduh.");
+}
+
+export async function downloadTeacherSchedulesExport(fallbackFilename = "rekap_jadwal_mengajar.xlsx") {
+  await downloadTeacherBinaryExcel("/api/teacher/schedules/export", fallbackFilename, "Rekap jadwal mengajar Excel belum dapat diunduh.");
 }

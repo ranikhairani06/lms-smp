@@ -27,6 +27,7 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
   const searchParams = useSearchParams();
   const dashboardRoute = path === "/guru";
   const notificationRoute = path === "/guru/notifikasi";
+  const activityRoute = path === "/guru/aktivitas";
   const [logout, setLogout] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
@@ -52,10 +53,10 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
       window.removeEventListener("teacher-notifications-updated", handler);
     };
   }, [path]);
-  const active = menu.slice(1).find(item => path.startsWith(item.href)) || menu[0];
-  const title = notificationRoute ? "Notifikasi" : active.label;
+  const active = menu.slice(1).find(item => path.startsWith(item.href)) || (activityRoute ? menu[3] : menu[0]);
+  const title = notificationRoute ? "Notifikasi" : activityRoute ? "Riwayat Aktivitas" : active.label;
   const parts = path.split("/").filter(Boolean);
-  const crumbs = [{ label: "LMS", href: "/guru" }, { label: title, href: notificationRoute ? path : active.href }];
+  const crumbs = [{ label: "LMS", href: "/guru" }, { label: title, href: notificationRoute || activityRoute ? path : active.href }];
   const subjectIdPart = parts[1] === "mata-pelajaran" ? parts[2] : undefined;
   const legacySubject = subjectIdPart ? subjects.find(item => item.id === subjectIdPart) : undefined;
   const dynamicCourse = subjectIdPart && /^\d+$/.test(subjectIdPart)

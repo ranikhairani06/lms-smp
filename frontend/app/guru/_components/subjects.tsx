@@ -4,14 +4,16 @@ import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
 import { subjectUrl, subjectClassUrl, exportCsv, mean, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
-import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
-import { courseAllIds, courseClassName, courseClassNames, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, subjectFromCourse, submissionClassName, type TeacherAssessment, type TeacherGradeReport, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
+import { useTeacherAcademicYears, useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
+import { courseAllIds, courseClassName, courseClassNames, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, fieldErrorMessage, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, subjectFromCourse, submissionClassName, type TeacherAssessment, type TeacherGradeReport, type TeacherLearningObjective, type TeacherMaterial, type TeacherSection, type TeacherSubmission, type TeacherSyllabusResponse } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
 
 export function SubjectList() {
-  const [search, setSearch] = useState(""); const [grade, setGrade] = useState("");
-  const resource = useTeacherCourses();
+  const [search, setSearch] = useState(""); const [grade, setGrade] = useState(""); const [selectedYearId, setSelectedYearId] = useState<number | null>(null);
+  const academicYearsRes = useTeacherAcademicYears();
+  const resource = useTeacherCourses(true, selectedYearId);
   const allCourses = resource.data || [];
   const rows = allCourses.map(course => {
     const mapped = subjectFromCourse(course);
@@ -20,9 +22,18 @@ export function SubjectList() {
   const totalClassIds = new Set(allCourses.flatMap(course => courseClassRoomIds(course)));
   const totalStudents = allCourses.length ? allCourses.reduce((sum, course) => sum + (course.students_count ?? 0), 0) : null;
   const academicYearName = resource.academicYear?.name || allCourses[0]?.academic_year?.name || "—";
+  const academicYears = academicYearsRes.data?.academic_years || [];
+  const activeAcademicYearId = selectedYearId ?? resource.selectedAcademicYearId ?? academicYearsRes.data?.active_academic_year_id ?? undefined;
 
   return <div className="tg-subject-list">
-    <Heading hero title="Mata Pelajaran" description={`Daftar mata pelajaran yang diampu pada Tahun Ajaran ${academicYearName}`} action={<Badge><Solar name="calendar" />{formatAcademicPeriod(resource.academicYear || allCourses[0]?.academic_year, resource.semester)}</Badge>} />
+    <Heading hero title="Mata Pelajaran" description={`Daftar mata pelajaran yang diampu pada Tahun Ajaran ${academicYearName}`} action={<div className="tg-inline">
+      {academicYears.length > 1 && (
+        <select aria-label="Pilih Tahun Ajaran" value={activeAcademicYearId ?? ""} onChange={event => setSelectedYearId(event.target.value ? Number(event.target.value) : null)}>
+          {academicYears.map(year => <option key={year.id} value={year.id}>{year.name}{year.is_active ? " (Aktif)" : ""}</option>)}
+        </select>
+      )}
+      <Badge><Solar name="calendar" />{formatAcademicPeriod(resource.academicYear || allCourses[0]?.academic_year, resource.semester)}</Badge>
+    </div>} />
     <Stats items={[
       { label: "TOTAL MAPEL DIAMPU", value: <><span className="tg-subject-stat-number">{resource.data?.length ?? "—"}</span><span className="tg-subject-stat-title">Mata Pelajaran Terdaftar</span></>, note: "", icon: "book-2" },
       { label: "TOTAL ROMBEL MENGAJAR", value: <><span className="tg-subject-stat-number">{totalClassIds.size || "—"}</span><span className="tg-subject-stat-title">Kelas Aktif</span></>, note: "", icon: "users-group-rounded" },
@@ -64,9 +75,47 @@ export function SubjectTabs({ subject, tab = "" }: { subject: Subject; tab?: str
 export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher: string }) {
   const base = subjectUrl(subject.id);
   const courseState = useTeacherCourse(subject);
-  const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
-  const submissionsState = useTeacherResource<TeacherSubmission[]>("submissions");
   const apiCourse = courseState.course;
+  const courseIdsList = courseAllIds(apiCourse);
+  const courseFilterQuery = courseIdsList.map(id => `course_ids[]=${id}`).join("&");
+  const gradeReport = useTeacherResource<TeacherGradeReport>(courseFilterQuery ? `grades/report?${courseFilterQuery}` : "grades/report", Boolean(apiCourse));
+  const submissionsState = useTeacherResource<TeacherSubmission[]>(courseFilterQuery ? `submissions?${courseFilterQuery}` : "submissions", Boolean(apiCourse));
+  const syllabusRes = useTeacherResource<TeacherSyllabusResponse>(`courses/${apiCourse?.id ?? 0}/syllabus`, Boolean(apiCourse?.id));
+  const [cpOpen, setCpOpen] = useState(false);
+  const [cpCode, setCpCode] = useState("");
+  const [cpPhase, setCpPhase] = useState("Fase D");
+  const [cpDescription, setCpDescription] = useState("");
+  const [atpOpen, setAtpOpen] = useState(false);
+  const [editingAtp, setEditingAtp] = useState<TeacherLearningObjective | null>(null);
+  const [atpCode, setAtpCode] = useState("");
+  const [atpTitle, setAtpTitle] = useState("");
+  const [atpDescription, setAtpDescription] = useState("");
+  const [atpJp, setAtpJp] = useState("2");
+  const [atpSemester, setAtpSemester] = useState("1");
+  const [atpStatus, setAtpStatus] = useState("planned");
+  const [syllabusNotice, setSyllabusNotice] = useState("");
+  useAutoDismiss(syllabusNotice, () => setSyllabusNotice(""));
+  const saveSyllabus = useTeacherMutation("PUT", `courses/${apiCourse?.id ?? 0}/syllabus`, async () => {
+    setCpOpen(false);
+    setSyllabusNotice("Capaian Pembelajaran (CP) berhasil disimpan.");
+    await syllabusRes.reload();
+  });
+  const createAtp = useTeacherMutation("POST", `courses/${apiCourse?.id ?? 0}/learning-objectives`, async () => {
+    setAtpOpen(false);
+    setEditingAtp(null);
+    setSyllabusNotice("Tujuan Pembelajaran (ATP) berhasil ditambahkan.");
+    await syllabusRes.reload();
+  });
+  const updateAtp = useTeacherMutation("PUT", "learning-objectives/0", async () => {
+    setAtpOpen(false);
+    setEditingAtp(null);
+    setSyllabusNotice("Tujuan Pembelajaran (ATP) berhasil diperbarui.");
+    await syllabusRes.reload();
+  });
+  const deleteAtp = useTeacherMutation("DELETE", "learning-objectives/0", async () => {
+    setSyllabusNotice("Tujuan Pembelajaran (ATP) berhasil dihapus.");
+    await syllabusRes.reload();
+  });
   const courseSections = (apiCourse?.sections || []) as TeacherSection[];
   const apiAssessments = courseSections.flatMap(section => section.assessments || []) as TeacherAssessment[];
   const apiMaterials = courseSections.flatMap(section => section.materials || []) as TeacherMaterial[];
@@ -81,9 +130,9 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
     : apiCourse?.students_count;
   const fallbackClassNames = courseClassNames(apiCourse);
 
-  const courseIdSet = new Set(courseAllIds(apiCourse));
+  const courseIdSet = new Set(courseIdsList);
   const reportRows = (gradeReport.data?.submissions || []).filter(row => row.course_id !== null && courseIdSet.has(row.course_id));
-  const gradedRows = reportRows.filter(row => typeof row.score === "number");
+  const gradedRows = reportRows.filter(row => !row.is_draft_grade && typeof row.score === "number");
   const scores = gradedRows.map(row => row.score as number);
   const averageScore = scores.length ? mean(scores) : null;
   const withKktp = gradedRows.filter(row => row.kktp !== null);
@@ -96,11 +145,14 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
   });
 
   const activeSubmissions = activeAssessment
-    ? (submissionsState.data || []).filter(item => item.assessment?.id === activeAssessment.id)
+    ? (submissionsState.data || []).filter(item => item.assessment?.id === activeAssessment.id && item.status !== "in_progress")
     : [];
-  const activeStudentsTotal = totalGroupStudents ?? apiCourse?.students_count ?? 0;
+  const activeSubmittedStudentsCount = new Set(activeSubmissions.map(item => item.student?.id ?? item.id)).size;
+  const activeStudentsTotal = typeof activeAssessment?.audience_students_count === "number"
+    ? activeAssessment.audience_students_count
+    : (totalGroupStudents ?? apiCourse?.students_count ?? 0);
   const activePercent = activeStudentsTotal > 0
-    ? Math.min(100, Math.round((activeSubmissions.length / activeStudentsTotal) * 100))
+    ? Math.min(100, Math.round((activeSubmittedStudentsCount / activeStudentsTotal) * 100))
     : 0;
 
   return <div className="tg-subject-summary">
@@ -121,7 +173,7 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
             <p className="tg-summary-deadline"><Solar name="clock-circle" />{displayDate(activeAssessment?.end_at)}</p>
             <h3>{activeAssessment?.title || "—"}</h3><p className="tg-small">{activeAssessment?.description || "—"}</p>
             <div className="tg-summary-collection">
-              <div className="tg-between tg-small"><span>Progres Pengumpulan</span><strong>{activeAssessment ? (activeStudentsTotal > 0 ? `${activeSubmissions.length} / ${activeStudentsTotal} Siswa Terkumpul` : `${activeSubmissions.length} Pengumpulan`) : "— / — Siswa Terkumpul"}</strong></div>
+              <div className="tg-between tg-small"><span>Progres Pengumpulan</span><strong>{activeAssessment ? (activeStudentsTotal > 0 ? `${activeSubmittedStudentsCount} / ${activeStudentsTotal} Siswa Terkumpul` : `${activeSubmittedStudentsCount} Pengumpulan`) : "— / — Siswa Terkumpul"}</strong></div>
               <div className="tg-track" role="progressbar" aria-label="Progres Pengumpulan" aria-valuenow={activePercent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${activePercent}%` }} /></div>
               <div className="tg-between tg-small"><span /><strong>{activeAssessment && activeStudentsTotal > 0 ? `${activePercent}%` : "—"}</strong></div>
             </div>
@@ -173,15 +225,159 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
         </Card>
       </aside>
     </div>
+    {(() => {
+      const syllabus = syllabusRes.data?.syllabus ?? apiCourse?.syllabus;
+      const objectives = syllabusRes.data?.learning_objectives ?? apiCourse?.learning_objectives ?? [];
+      const atpStatusLabel = (value?: string) => value === "completed" ? "Selesai" : value === "in_progress" ? "Berjalan" : "Direncanakan";
+      const atpStatusTone = (value?: string) => value === "completed" ? "success" : value === "in_progress" ? "warning" : "muted";
+      return (
+        <Card
+          title="Capaian Pembelajaran (CP) & Alur Tujuan Pembelajaran (ATP)"
+          description="Kelola rumusan CP fase dan daftar tujuan pembelajaran mata pelajaran ini"
+          action={<div className="tg-inline">
+            <Button type="button" tone="outline" disabled={!apiCourse?.id} onClick={() => {
+              setCpCode(syllabus?.cp_code || "");
+              setCpPhase(syllabus?.phase || "Fase D");
+              setCpDescription(syllabus?.cp_description || "");
+              setCpOpen(true);
+            }}>Edit CP</Button>
+            <Button type="button" disabled={!apiCourse?.id} onClick={() => {
+              setEditingAtp(null);
+              setAtpCode(`TP-${String(objectives.length + 1).padStart(2, "0")}`);
+              setAtpTitle("");
+              setAtpDescription("");
+              setAtpJp("2");
+              setAtpSemester("1");
+              setAtpStatus("planned");
+              setAtpOpen(true);
+            }}>+ Tambah ATP</Button>
+          </div>}
+        >
+          {(syllabusNotice || syllabusRes.error || saveSyllabus.error || createAtp.error || updateAtp.error || deleteAtp.error) && (
+            <Notice tone={syllabusRes.error || saveSyllabus.error || createAtp.error || updateAtp.error || deleteAtp.error ? "error" : "success"}>
+              {syllabusRes.error || fieldErrorMessage(saveSyllabus.fieldErrors) || saveSyllabus.error || fieldErrorMessage(createAtp.fieldErrors) || createAtp.error || fieldErrorMessage(updateAtp.fieldErrors) || updateAtp.error || deleteAtp.error || syllabusNotice}
+            </Notice>
+          )}
+          <div className="tg-stack">
+            <div className="tg-subcard tg-soft">
+              <div className="tg-between">
+                <strong>{syllabus?.cp_code ? `${syllabus.cp_code} · ${syllabus.phase || "Fase D"}` : (syllabus?.phase || "Capaian Pembelajaran")}</strong>
+                {syllabus?.phase && <Badge tone="primary">{syllabus.phase}</Badge>}
+              </div>
+              <p className="tg-small">{syllabus?.cp_description || "Belum ada deskripsi Capaian Pembelajaran. Klik Edit CP untuk mengisi."}</p>
+            </div>
+            {objectives.length > 0 ? (
+              <Table headers={["Kode", "Tujuan Pembelajaran", "JP", "Semester", "Status", "Aksi"]} label="Daftar Alur Tujuan Pembelajaran">
+                {objectives.map(obj => (
+                  <tr key={obj.id}>
+                    <td><Badge>{obj.code}</Badge></td>
+                    <td><strong>{obj.title}</strong>{obj.description && <small style={{ display: "block" }}>{obj.description}</small>}</td>
+                    <td>{obj.jp_hours ? `${obj.jp_hours} JP` : "—"}</td>
+                    <td>{obj.semester_number ? `Sem. ${obj.semester_number}` : "—"}</td>
+                    <td><Badge tone={atpStatusTone(obj.status)}>{atpStatusLabel(obj.status)}</Badge></td>
+                    <td>
+                      <div className="tg-inline">
+                        <Button type="button" tone="ghost" onClick={() => {
+                          setEditingAtp(obj);
+                          setAtpCode(obj.code);
+                          setAtpTitle(obj.title);
+                          setAtpDescription(obj.description || "");
+                          setAtpJp(obj.jp_hours ? String(obj.jp_hours) : "2");
+                          setAtpSemester(obj.semester_number ? String(obj.semester_number) : "1");
+                          setAtpStatus(obj.status || "planned");
+                          setAtpOpen(true);
+                        }}>Edit</Button>
+                        <Button type="button" tone="ghost" disabled={deleteAtp.loading} onClick={() => void deleteAtp.run(undefined, `learning-objectives/${obj.id}`)}>Hapus</Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            ) : (
+              <p className="tg-small">{syllabusRes.loading ? "Memuat silabus & ATP..." : "Belum ada Alur Tujuan Pembelajaran (ATP) tercatat."}</p>
+            )}
+          </div>
+        </Card>
+      );
+    })()}
+    {cpOpen && apiCourse?.id && (
+      <Dialog title="Edit Capaian Pembelajaran (CP)" onClose={() => setCpOpen(false)}>
+        <form className="tg-stack tg-divider" onSubmit={event => {
+          event.preventDefault();
+          void saveSyllabus.run({
+            cp_code: cpCode.trim() || null,
+            phase: cpPhase.trim() || null,
+            cp_description: cpDescription.trim() || null,
+          }, `courses/${apiCourse.id}/syllabus`);
+        }}>
+          <div className="tg-form-grid">
+            <label className="tg-field"><span>Kode CP</span><input value={cpCode} onChange={event => setCpCode(event.target.value)} placeholder="Contoh: CP-INF-D" /></label>
+            <label className="tg-field"><span>Fase</span><input value={cpPhase} onChange={event => setCpPhase(event.target.value)} placeholder="Contoh: Fase D" /></label>
+          </div>
+          <label className="tg-field"><span>Deskripsi Capaian Pembelajaran</span><textarea rows={4} value={cpDescription} onChange={event => setCpDescription(event.target.value)} placeholder="Tuliskan rumusan capaian pembelajaran..." /></label>
+          {(saveSyllabus.error || Object.keys(saveSyllabus.fieldErrors).length > 0) && (
+            <Notice tone="error">{fieldErrorMessage(saveSyllabus.fieldErrors) || saveSyllabus.error}</Notice>
+          )}
+          <div className="tg-actions">
+            <Button type="button" tone="outline" onClick={() => setCpOpen(false)}>Batal</Button>
+            <Button type="submit" disabled={saveSyllabus.loading}>{saveSyllabus.loading ? "Menyimpan..." : "Simpan CP"}</Button>
+          </div>
+        </form>
+      </Dialog>
+    )}
+    {atpOpen && apiCourse?.id && (
+      <Dialog title={editingAtp ? "Edit Tujuan Pembelajaran (ATP)" : "Tambah Tujuan Pembelajaran (ATP)"} onClose={() => { setAtpOpen(false); setEditingAtp(null); }}>
+        <form className="tg-stack tg-divider" onSubmit={event => {
+          event.preventDefault();
+          const payload = {
+            code: atpCode.trim(),
+            title: atpTitle.trim(),
+            description: atpDescription.trim() || null,
+            jp_hours: atpJp.trim() ? Number(atpJp) : null,
+            semester_number: atpSemester ? Number(atpSemester) : null,
+            status: atpStatus,
+          };
+          if (editingAtp) {
+            void updateAtp.run(payload, `learning-objectives/${editingAtp.id}`);
+          } else {
+            void createAtp.run(payload, `courses/${apiCourse.id}/learning-objectives`);
+          }
+        }}>
+          <div className="tg-form-grid">
+            <label className="tg-field"><span>Kode TP *</span><input required value={atpCode} onChange={event => setAtpCode(event.target.value)} placeholder="Contoh: TP-01" /></label>
+            <label className="tg-field"><span>Alokasi Jam Pelajaran (JP)</span><input type="number" min={1} max={100} value={atpJp} onChange={event => setAtpJp(event.target.value)} /></label>
+          </div>
+          <label className="tg-field"><span>Judul Tujuan Pembelajaran *</span><input required value={atpTitle} onChange={event => setAtpTitle(event.target.value)} placeholder="Contoh: Menerapkan berpikir komputasional" /></label>
+          <div className="tg-form-grid">
+            <label className="tg-field"><span>Semester</span><select value={atpSemester} onChange={event => setAtpSemester(event.target.value)}><option value="1">Semester 1 (Ganjil)</option><option value="2">Semester 2 (Genap)</option></select></label>
+            <label className="tg-field"><span>Status</span><select value={atpStatus} onChange={event => setAtpStatus(event.target.value)}><option value="planned">Direncanakan</option><option value="in_progress">Berjalan</option><option value="completed">Selesai</option></select></label>
+          </div>
+          <label className="tg-field"><span>Deskripsi (Opsional)</span><textarea rows={2} value={atpDescription} onChange={event => setAtpDescription(event.target.value)} /></label>
+          {(createAtp.error || updateAtp.error || Object.keys(createAtp.fieldErrors).length > 0 || Object.keys(updateAtp.fieldErrors).length > 0) && (
+            <Notice tone="error">{fieldErrorMessage(createAtp.fieldErrors) || createAtp.error || fieldErrorMessage(updateAtp.fieldErrors) || updateAtp.error}</Notice>
+          )}
+          <div className="tg-actions">
+            <Button type="button" tone="outline" onClick={() => { setAtpOpen(false); setEditingAtp(null); }}>Batal</Button>
+            <Button type="submit" disabled={createAtp.loading || updateAtp.loading}>{createAtp.loading || updateAtp.loading ? "Menyimpan..." : "Simpan ATP"}</Button>
+          </div>
+        </form>
+      </Dialog>
+    )}
   </div>;
 }
 export function MaterialList({ subject }: { subject: Subject }) {
-  const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const [search, setSearch] = useState(""); const [status, setStatus] = useState(""); const [deletingId, setDeletingId] = useState<string | null>(null);
+  const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const [search, setSearch] = useState(""); const [status, setStatus] = useState(""); const [sort, setSort] = useState("newest"); const [page, setPage] = useState(1); const [deletingId, setDeletingId] = useState<string | null>(null);
   const deleteMaterial = useTeacherMutation("DELETE", "materials/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
-  const list = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.materials || []) as TeacherMaterial[]).map(item => ({ id: String(item.id), title: item.title, description: item.description || "", progress: null as number | null, file: formatMaterialFileLabel(item), date: displayDate(item.created_at), status: item.is_published === false ? "Draf" : "Diterbitkan", content: item.body || "", files: item.file_path ? [item.file_path] : [], targetClasses: Array.isArray(item.target_classes) && item.target_classes.length ? item.target_classes : null }));
+  const list = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.materials || []) as TeacherMaterial[]).map(item => ({ id: String(item.id), title: item.title, description: item.description || "", progress: null as number | null, file: formatMaterialFileLabel(item), createdAt: item.created_at || "", date: displayDate(item.created_at), status: item.is_published === false ? "Draf" : "Diterbitkan", content: item.body || "", files: item.file_path ? [item.file_path] : [], targetClasses: Array.isArray(item.target_classes) && item.target_classes.length ? item.target_classes : null }));
   const activeClassLabel = courseSingleClassName(courseState.course);
   const availableGroups: string[] = activeClassLabel ? [activeClassLabel] : courseClassNames(courseState.course);
-  const rows = list.filter(item => `${item.title} ${item.description}`.toLowerCase().includes(search.toLowerCase()) && (!status || item.status === status));
+  const rows = list
+    .filter(item => `${item.title} ${item.description}`.toLowerCase().includes(search.toLowerCase()) && (!status || item.status === status))
+    .sort((a, b) => sort === "title" ? a.title.localeCompare(b.title, "id") : sort === "oldest" ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt));
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pagedRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const published = courseState.loading && !courseState.course ? "—" : list.filter(item => item.status === "Diterbitkan").length;
   const draftCount = courseState.loading && !courseState.course ? "—" : list.filter(item => item.status === "Draf").length;
   const draft = list.find(item => item.status === "Draf");
@@ -198,13 +394,14 @@ export function MaterialList({ subject }: { subject: Subject }) {
       { label: "DRAF BELUM RILIS", value: <><span>{draftCount}</span><small>Modul Disiapkan</small></>, note: "", icon: "calendar", warning: true },
     ]} />
     <Card className="tg-material-filter-card"><div className="tg-toolbar">
-      <Search value={search} onChange={setSearch} placeholder="Cari nama mata pelajaran..." />
-      <select aria-label="Filter status materi" value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option value="Diterbitkan">Diterbitkan</option><option value="Draf">Draf</option></select>
-      <Button tone="outline" onClick={() => exportCsv("daftar-materi", [["Judul", "Status"], ...rows.map(row => [row.title, row.status])])}>Ekspor CSV</Button>
+      <Search value={search} onChange={value => { setSearch(value); setPage(1); }} placeholder="Cari judul atau deskripsi materi..." />
+      <select aria-label="Filter status materi" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}><option value="">Semua Status</option><option value="Diterbitkan">Diterbitkan</option><option value="Draf">Draf</option></select>
+      <select aria-label="Urutkan materi" value={sort} onChange={event => { setSort(event.target.value); setPage(1); }}><option value="newest">Terbaru</option><option value="oldest">Terlama</option><option value="title">Judul A–Z</option></select>
+      <Button tone="outline" onClick={() => exportCsv("daftar-materi", [["Judul Materi", "Berkas Digital", "Sasaran Rombel", "Status"], ...rows.map(row => [row.title, row.file, (row.targetClasses || availableGroups).join(", ") || "—", row.status])])}>Ekspor CSV</Button>
     </div></Card>
     <Card className="tg-material-table-card" title="Daftar Materi Pokok & Modul Ajar">
       <Table label="Daftar materi dan modul ajar" headers={["Judul Materi", "Berkas Digital", "Sasaran Rombel", "Status", "Aksi Guru"]}>
-        {rows.map(item => <tr key={item.id} className={item.status === "Draf" ? "is-warning" : ""}>
+        {pagedRows.map(item => <tr key={item.id} className={item.status === "Draf" ? "is-warning" : ""}>
           <td><strong>{item.title}</strong><small>{item.description}</small></td>
           <td><strong>{item.file}</strong><small>{item.date}</small></td>
           <td><div className="tg-material-groups">{(item.targetClasses || availableGroups).map(group => <span key={group}>{group}</span>)}</div></td>
@@ -213,10 +410,11 @@ export function MaterialList({ subject }: { subject: Subject }) {
         </tr>)}
       </Table>
       {deleteMaterial.error && <Notice tone="error">{deleteMaterial.error}</Notice>}
-      {!rows.length && <Empty text={courseState.error || (courseState.loading ? "Memuat materi..." : undefined)} isError={Boolean(courseState.error)} reset={() => { setSearch(""); setStatus(""); void courseState.reload(); }} />}
-      <div className="tg-table-foot"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length} Modul</strong></span><div className="tg-pages" aria-label="Halaman daftar materi">
-        {/* TODO-DATA: kontrol halaman mengikuti tampilan Figma; pagination belum tersedia. */}
-        <span aria-hidden="true">‹</span><span aria-current="page">1</span><span aria-hidden="true">›</span>
+      {!rows.length && <Empty text={courseState.error || (courseState.loading ? "Memuat materi..." : undefined)} isError={Boolean(courseState.error)} reset={() => { setSearch(""); setStatus(""); setPage(1); void courseState.reload(); }} />}
+      <div className="tg-table-foot"><span>Menampilkan <strong>{pagedRows.length}</strong> dari <strong>{rows.length} Modul</strong></span><div className="tg-pages" aria-label="Halaman daftar materi">
+        <button type="button" disabled={currentPage <= 1} aria-label="Halaman sebelumnya" onClick={() => setPage(currentPage - 1)}>‹</button>
+        <span aria-current="page">{currentPage}</span>
+        <button type="button" disabled={currentPage >= totalPages} aria-label="Halaman berikutnya" onClick={() => setPage(currentPage + 1)}>›</button>
       </div></div>
     </Card>
     {deletingId && <Dialog title="Hapus materi ini?" onClose={() => setDeletingId(null)}><p>Materi yang dihapus tidak dapat dikembalikan.</p>{deleteMaterial.error && <Notice tone="error">{deleteMaterial.error}</Notice>}<div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteMaterial.loading} onClick={() => { void deleteMaterial.run(undefined, `materials/${deletingId}`); }}>Hapus Materi</Button></div></Dialog>}
@@ -229,8 +427,11 @@ function assessmentTypeLabel(type: TeacherAssessment["assessment_type"]) {
   return "Asesmen / Kuis";
 }
 export function AssessmentList({ subject }: { subject: Subject }) {
-  const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const submissionsState = useTeacherResource<TeacherSubmission[]>("submissions");
-  const [search, setSearch] = useState(""); const [timeFilter, setTimeFilter] = useState(""); const [type, setType] = useState(""); const [status, setStatus] = useState(""); const [deletingId, setDeletingId] = useState<string | null>(null);
+  const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject);
+  const courseIdsList = courseAllIds(courseState.course);
+  const courseFilterQuery = courseIdsList.map(id => `course_ids[]=${id}`).join("&");
+  const submissionsState = useTeacherResource<TeacherSubmission[]>(courseFilterQuery ? `submissions?${courseFilterQuery}` : "submissions", Boolean(courseState.course));
+  const [search, setSearch] = useState(""); const [timeFilter, setTimeFilter] = useState(""); const [type, setType] = useState(""); const [status, setStatus] = useState(""); const [sort, setSort] = useState("deadline-desc"); const [page, setPage] = useState(1); const [deletingId, setDeletingId] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
   const deleteAssessment = useTeacherMutation("DELETE", "assessments/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
   const assessments = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.assessments || []) as TeacherAssessment[]);
@@ -255,7 +456,15 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       }
     }
     return true;
+  }).sort((a, b) => {
+    if (sort === "title") return a.title.localeCompare(b.title, "id");
+    if (sort === "deadline-asc") return (a.end_at || "9999").localeCompare(b.end_at || "9999");
+    return (b.end_at || "").localeCompare(a.end_at || "");
   });
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pagedRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const courseGroups = courseClassNames(courseState.course);
   const activeClassLabel = courseSingleClassName(courseState.course) || courseGroups[0] || subject.classes[0];
   const gradebookHref = activeClassLabel
@@ -271,27 +480,32 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon tg-assessment-summary-scheduled"><Solar name="calendar" /></span><span>TERJADWAL</span></div><strong>{list.filter(item => item.start_at).length} Item</strong></Card>
     </div>
     <Card className="tg-assessment-filter-card"><div className="tg-toolbar">
-      <Search value={search} onChange={setSearch} placeholder="Cari judul tugas atau asesmen..." />
+      <Search value={search} onChange={value => { setSearch(value); setPage(1); }} placeholder="Cari judul tugas atau asesmen..." />
       <span className="tg-assessment-sort-label">Filter:</span>
-      <select aria-label="Filter waktu" value={timeFilter} onChange={event => setTimeFilter(event.target.value)}>
+      <select aria-label="Filter waktu" value={timeFilter} onChange={event => { setTimeFilter(event.target.value); setPage(1); }}>
         <option value="">Semua Waktu</option>
         <option value="minggu-ini">7 Hari ke Depan</option>
         <option value="bulan-ini">Bulan Ini</option>
         <option value="mendatang">Akan Datang</option>
         <option value="berakhir">Sudah Berakhir</option>
       </select>
-      <select aria-label="Kategori tugas atau asesmen" value={type} onChange={event => setType(event.target.value)}>
+      <select aria-label="Kategori tugas atau asesmen" value={type} onChange={event => { setType(event.target.value); setPage(1); }}>
         <option value="">Semua Kategori</option>
         <option value="tugas">Tugas</option>
         <option value="asesmen">Asesmen</option>
       </select>
-      <select className="tg-assessment-status-filter" aria-label="Status tugas atau asesmen" value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option>Diterbitkan</option><option>Draf</option></select>
+      <select className="tg-assessment-status-filter" aria-label="Status tugas atau asesmen" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}><option value="">Semua Status</option><option>Diterbitkan</option><option>Draf</option></select>
+      <select aria-label="Urutkan asesmen" value={sort} onChange={event => { setSort(event.target.value); setPage(1); }}>
+        <option value="deadline-desc">Tenggat Terbaru</option>
+        <option value="deadline-asc">Tenggat Terdekat</option>
+        <option value="title">Judul A–Z</option>
+      </select>
     </div></Card>
-    {rows.map(item => {
+    {pagedRows.map(item => {
       const routeId = item.routeId;
       const taskRecord = item.assessment_type === "practice";
-      const itemSubmissions = (submissionsState.data || []).filter(submission => String(submission.assessment?.id) === String(item.id));
-      const itemScores = itemSubmissions.filter(submission => typeof submission.score === "number").map(submission => submission.score as number);
+      const itemSubmissions = (submissionsState.data || []).filter(submission => String(submission.assessment?.id) === String(item.id) && submission.status !== "in_progress");
+      const itemScores = itemSubmissions.filter(submission => !submission.is_draft_grade && typeof submission.score === "number").map(submission => submission.score as number);
       const itemGraded = itemScores.length;
       const itemWaiting = itemSubmissions.length - itemGraded;
       const passingScore = typeof item.passing_score === "number" ? item.passing_score : null;
@@ -304,14 +518,21 @@ export function AssessmentList({ subject }: { subject: Subject }) {
         { label: "Nilai Terendah Sementara", value: itemScores.length ? String(Math.min(...itemScores)) : "—", note: "", tone: "lowest" },
         { label: "Perlu Tindak Lanjut", value: itemSubmissions.length ? `${followUpCount} Siswa` : "—", note: passingScore !== null ? `Di bawah KKTP ${passingScore}` : "Menunggu koreksi", tone: "follow-up" },
       ];
-      const itemGroups = [...new Set([
-        ...(Array.isArray(item.target_classes) ? item.target_classes.map(normalizeClassLabel).filter(Boolean) : []),
-        ...courseGroups,
-        ...itemSubmissions.map(submissionClassName).filter(Boolean),
-      ])];
+      const explicitAudience = Array.isArray(item.audience_class_room_names) && item.audience_class_room_names.length > 0
+        ? item.audience_class_room_names.map(normalizeClassLabel).filter(Boolean)
+        : Array.isArray(item.target_classes) && item.target_classes.length > 0
+          ? item.target_classes.map(normalizeClassLabel).filter(Boolean)
+          : [];
+      const fallbackOwnerGroup = courseSingleClassName(courseState.course) || courseGroups[0];
+      const itemGroups = explicitAudience.length > 0
+        ? explicitAudience
+        : [...new Set([
+            ...(fallbackOwnerGroup ? [fallbackOwnerGroup] : []),
+            ...itemSubmissions.map(submissionClassName).filter(Boolean),
+          ])];
       const itemGroupPending = itemGroups.map(group => {
         const groupSubs = itemSubmissions.filter(submission => submissionClassName(submission) === group);
-        const completed = groupSubs.filter(submission => typeof submission.score === "number").length;
+        const completed = groupSubs.filter(submission => !submission.is_draft_grade && typeof submission.score === "number").length;
         const pending = groupSubs.length - completed;
         const students = courseStudentsCountForClass(courseState.course, group) ?? (itemGroups.length === 1 ? (courseState.course?.students_count ?? groupSubs.length) : groupSubs.length);
         const missing = Math.max(0, students - groupSubs.length);
@@ -319,17 +540,22 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       });
       const taskDistribution = [{ label: "Sudah Dinilai", count: itemGraded, tone: "graded" }, { label: "Menunggu Koreksi", count: itemWaiting, tone: "pending" }];
       const itemPercent = itemSubmissions.length ? Math.round(itemGraded / itemSubmissions.length * 100) : 0;
-      const totalCourseStudents = courseState.course?.students_count;
+      const audienceStudentsTotal = typeof item.audience_students_count === "number"
+        ? item.audience_students_count
+        : (itemGroupPending.length > 0
+          ? itemGroupPending.reduce((sum, g) => sum + g.students, 0)
+          : courseState.course?.students_count);
+      const audienceLabel = itemGroups.length > 0 ? itemGroups.join(", ") : (courseSingleClassName(courseState.course) || courseClassName(courseState.course) || "—");
       return <Card key={item.id} className={`tg-assessment-card tg-assessment-record ${taskRecord ? "tg-task-record" : item.status === "Berjalan" ? "tg-quiz-state-running" : item.status === "Telah Ditutup" ? "tg-quiz-state-closed" : ""}`}>
         <div className="tg-assessment-record-content">
           <div className="tg-assessment-record-heading">
-            <div className="tg-assessment-record-meta"><Badge tone={taskRecord ? "primary" : "info"}>{assessmentTypeLabel(item.assessment_type)}</Badge>{taskRecord ? <Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas {courseSingleClassName(courseState.course) || courseClassName(courseState.course) || "—"} ({totalCourseStudents ?? "—"} siswa)</Badge></div>
+            <div className="tg-assessment-record-meta"><Badge tone={taskRecord ? "primary" : "info"}>{assessmentTypeLabel(item.assessment_type)}</Badge>{taskRecord ? <Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}><Solar name="clipboard-check" />{item.status}</Badge> : <Badge tone={item.status === "Diterbitkan" ? "info" : "warning"}><Solar name="smartphone" />{item.status}</Badge>}<Badge tone="muted">Kelas {audienceLabel} ({audienceStudentsTotal ?? "—"} siswa)</Badge></div>
             <div className={`tg-assessment-deadline ${taskRecord ? "" : "tg-assessment-finished"}`}><span>{taskRecord ? "Tenggat Pengumpulan" : "Selesai Pada"}</span><strong>{displayDate(item.end_at)}</strong></div>
           </div>
           <h2>{item.title}</h2>
           {taskRecord ? <>
             <div className="tg-assessment-progress-card">
-              <div className="tg-assessment-progress-heading"><strong>Progres Pengoreksian Seluruh Rombel ({totalCourseStudents ?? "—"} Siswa)</strong><span>{itemSubmissions.length} pengumpulan dari {totalCourseStudents ?? "—"} siswa</span></div>
+              <div className="tg-assessment-progress-heading"><strong>Progres Pengoreksian Rombel Target ({audienceStudentsTotal ?? "—"} Siswa)</strong><span>{itemSubmissions.length} pengumpulan dari {audienceStudentsTotal ?? "—"} siswa</span></div>
               <div className="tg-assessment-segmented-progress" role="progressbar" aria-label="Progres pengumpulan dan koreksi" aria-valuenow={itemPercent} aria-valuemin={0} aria-valuemax={100}>{taskDistribution.map(part => <span key={part.tone} className={`tg-assessment-segment tg-${part.tone}`} style={{ flexGrow: part.count }} />)}</div>
               <div className="tg-assessment-legend">{taskDistribution.map(part => <span key={part.tone} className={`tg-assessment-legend-${part.tone}`}><strong>{part.count}</strong> {part.label} ({itemSubmissions.length ? Math.round(part.count / itemSubmissions.length * 100) : 0}%)</span>)}</div>
             </div>
@@ -340,9 +566,11 @@ export function AssessmentList({ subject }: { subject: Subject }) {
       </Card>;
     })}
     {deleteAssessment.error && <Notice tone="error">{deleteAssessment.error}</Notice>}
-    {!rows.length && <Card><Empty text={courseState.error || submissionsState.error || (courseState.loading || submissionsState.loading ? "Memuat tugas & asesmen..." : (!search && !timeFilter && !type && !status ? "Belum ada tugas atau asesmen pada mata pelajaran ini." : undefined))} isError={Boolean(courseState.error || submissionsState.error)} reset={() => { setSearch(""); setTimeFilter(""); setType(""); setStatus(""); void courseState.reload(); void submissionsState.reload(); }} /></Card>}
-    <Card className="tg-assessment-pagination"><span>Menampilkan <strong>{rows.length}</strong> dari <strong>{list.length}</strong> Tugas &amp; Asesmen Terdaftar</span><div className="tg-pages" aria-label="Halaman tugas dan asesmen">
-      <span className="is-disabled" aria-hidden="true">←</span><span aria-current="page">1</span><span aria-hidden="true">→</span>
+    {!rows.length && <Card><Empty text={courseState.error || submissionsState.error || (courseState.loading || submissionsState.loading ? "Memuat tugas & asesmen..." : (!search && !timeFilter && !type && !status ? "Belum ada tugas atau asesmen pada mata pelajaran ini." : undefined))} isError={Boolean(courseState.error || submissionsState.error)} reset={() => { setSearch(""); setTimeFilter(""); setType(""); setStatus(""); setPage(1); void courseState.reload(); void submissionsState.reload(); }} /></Card>}
+    <Card className="tg-assessment-pagination"><span>Menampilkan <strong>{pagedRows.length}</strong> dari <strong>{rows.length}</strong> Tugas &amp; Asesmen Terdaftar</span><div className="tg-pages" aria-label="Halaman tugas dan asesmen">
+      <button type="button" disabled={currentPage <= 1} aria-label="Halaman sebelumnya" onClick={() => setPage(currentPage - 1)}>←</button>
+      <span aria-current="page">{currentPage}</span>
+      <button type="button" disabled={currentPage >= totalPages} aria-label="Halaman berikutnya" onClick={() => setPage(currentPage + 1)}>→</button>
     </div></Card>
     {deletingId && <Dialog title={deletingIsTask ? "Hapus tugas ini?" : "Hapus asesmen ini?"} onClose={() => setDeletingId(null)}><p>{deletingIsTask ? "Tugas beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan." : "Asesmen beserta seluruh soalnya akan dihapus dan tidak dapat dikembalikan."}</p>{deleteAssessment.error && <Notice tone="error">{deleteAssessment.error}</Notice>}<div className="tg-actions"><Button tone="outline" onClick={() => setDeletingId(null)}>Batal</Button><Button tone="danger" disabled={deleteAssessment.loading} onClick={() => { void deleteAssessment.run(undefined, `assessments/${deletingId}`); }}>{deletingIsTask ? "Hapus Tugas" : "Hapus Asesmen"}</Button></div></Dialog>}
   </div>;
