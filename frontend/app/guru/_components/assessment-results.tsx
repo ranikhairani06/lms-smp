@@ -204,7 +204,12 @@ export function Grading({ subject, assessment, studentId, fromAnalysis = false }
     const answer = item.answer;
     if (!answer) return "Siswa belum mengisi jawaban pada soal ini.";
     const parts: string[] = [];
-    if (answer.answer_text && answer.answer_text.trim()) parts.push(answer.answer_text.trim());
+    if (answer.answer_text && answer.answer_text.trim()) {
+      const selectedOption = item.isObjective && item.type === "multiple_choice"
+        ? answer.question?.options?.find(option => String(option.id) === answer.answer_text)?.option_text
+        : null;
+      parts.push(selectedOption || answer.answer_text.trim());
+    }
     if (answer.file_path) parts.push(`Lampiran berkas: ${answer.file_path.split(/[\\/]/).pop()?.split("?")[0] || answer.file_path}`);
     return parts.length ? parts.join("\n\n") : "Siswa belum mengisi jawaban pada soal ini.";
   });
@@ -273,7 +278,6 @@ export function Grading({ subject, assessment, studentId, fromAnalysis = false }
                 {pageText[safeDocumentPage - 1] || "—"}
               </p>
             </div>
-            <div className="tg-grading-answer-lines" aria-hidden="true"><span /><span /><span /><span /><span /></div>
           </article>
           <div className="tg-grading-pagination">
             <Button tone="outline" disabled={safeDocumentPage === 1} aria-label="Halaman jawaban sebelumnya" onClick={() => setDocumentPage(safeDocumentPage - 1)}>‹</Button>
