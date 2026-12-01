@@ -5,16 +5,13 @@ import { useEffect, useState } from "react";
 import { Card, Heading, Badge, Stats, Action, Button, Dialog, Notice } from "./ui";
 import { subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
-import { useTeacherAcademicYears, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
+import { useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { courseAllIds, courseClassName, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, formatAcademicPeriod, normalizeClassLabel, unwrapData, type TeacherAssessment, type TeacherCourse, type TeacherDashboardData, type TeacherGradeReport, type TeacherScheduledExam, type TeacherSubmission } from "./teacher-api";
 import { apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
 export default function Dashboard({ name }: { name: string }) {
-  const academicYearsRes = useTeacherAcademicYears();
-  const [selectedYearId, setSelectedYearId] = useState<number | null>(null);
-  const yearQuery = selectedYearId ? `?academic_year_id=${selectedYearId}` : "";
-  const dashboard = useTeacherResource<TeacherDashboardData>(`dashboard${yearQuery}`);
+  const dashboard = useTeacherResource<TeacherDashboardData>("dashboard");
   const submissions = useTeacherResource<TeacherSubmission[]>("submissions");
   const gradeReport = useTeacherResource<TeacherGradeReport>("grades/report");
   const [fetchedCourseDetails, setFetchedCourseDetails] = useState<TeacherCourse[]>([]);
@@ -185,18 +182,9 @@ export default function Dashboard({ name }: { name: string }) {
   }
 
   const hasPeriod = Boolean(dashboard.data?.academic_year || dashboard.data?.semester);
-  const academicYears = academicYearsRes.data?.academic_years || [];
-  const activeAcademicYearId = selectedYearId ?? dashboard.data?.academic_year?.id ?? academicYearsRes.data?.active_academic_year_id ?? undefined;
 
   return <div className="tg-dashboard">
-    <Heading hero title={`Selamat datang, ${name}!`} description="Kelola pembelajaran dan asesmen siswa" action={<div className="tg-inline">
-      {academicYears.length > 1 && (
-        <select aria-label="Pilih Tahun Ajaran" value={activeAcademicYearId ?? ""} onChange={event => setSelectedYearId(event.target.value ? Number(event.target.value) : null)}>
-          {academicYears.map(year => <option key={year.id} value={year.id}>{year.name}{year.is_active ? " (Aktif)" : ""}</option>)}
-        </select>
-      )}
-      {hasPeriod && <Badge><Solar name="calendar" />{formatAcademicPeriod(dashboard.data?.academic_year, dashboard.data?.semester)}</Badge>}
-    </div>} />
+    <Heading hero title={`Selamat datang, ${name}!`} description="Kelola pembelajaran dan asesmen siswa" action={hasPeriod ? <Badge><Solar name="calendar" />{formatAcademicPeriod(dashboard.data?.academic_year, dashboard.data?.semester)}</Badge> : undefined} />
 
     <Stats items={[
       { label: "Mata Pelajaran Diampu", value: courseCount ?? "—", note: "", icon: "book-2" },

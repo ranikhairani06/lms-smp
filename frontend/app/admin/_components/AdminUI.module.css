@@ -687,7 +687,7 @@
 .filterGrid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)) auto; gap: var(--space-sm); align-items: end; padding: var(--space-md); margin-bottom: var(--space-md); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-s); }
 .filterItem { display: flex; flex-direction: column; gap: var(--space-xs); color: var(--color-text-secondary); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
 .filterItem select, .filterItem input { width: 100%; min-height: 36px; padding: var(--space-sm) var(--space-sm); color: var(--ad-text); background: var(--color-primary-tint); border: 1px solid var(--color-border); border-radius: var(--radius-s); font: inherit; font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
-.reportStats { width: calc(100% + var(--space-sm)); margin-top: var(--space-lg); margin-left: calc(0px - var(--space-sm)); display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--space-md); margin-bottom: var(--space-lg); }
+.reportStats { width: calc(100% + var(--space-sm)); margin-top: var(--space-lg); margin-left: calc(0px - var(--space-sm)); display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--space-md); margin-bottom: var(--space-lg); }
 .reportStat { min-height: 105px; padding: var(--space-md); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-s); }
 .reportStat strong { display: block; margin: var(--space-sm) 0 var(--space-xs); font-size: var(--text-h5-size); line-height: var(--text-h5-line); }
 .reportStat small { display: block; color: var(--color-text-secondary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }

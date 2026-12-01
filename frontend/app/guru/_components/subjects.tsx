@@ -4,16 +4,15 @@ import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
 import { subjectUrl, subjectClassUrl, exportCsv, mean, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
-import { useTeacherAcademicYears, useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
+import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { courseAllIds, courseClassName, courseClassNames, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, fieldErrorMessage, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, subjectFromCourse, submissionClassName, type TeacherAssessment, type TeacherGradeReport, type TeacherLearningObjective, type TeacherMaterial, type TeacherSection, type TeacherSubmission, type TeacherSyllabusResponse } from "./teacher-api";
 
 const gradeRoman: Record<string, string> = { "7": "VII", "8": "VIII", "9": "IX" };
 
 export function SubjectList() {
-  const [search, setSearch] = useState(""); const [grade, setGrade] = useState(""); const [selectedYearId, setSelectedYearId] = useState<number | null>(null);
-  const academicYearsRes = useTeacherAcademicYears();
-  const resource = useTeacherCourses(true, selectedYearId);
+  const [search, setSearch] = useState(""); const [grade, setGrade] = useState("");
+  const resource = useTeacherCourses(true);
   const allCourses = resource.data || [];
   const rows = allCourses.map(course => {
     const mapped = subjectFromCourse(course);
@@ -22,18 +21,9 @@ export function SubjectList() {
   const totalClassIds = new Set(allCourses.flatMap(course => courseClassRoomIds(course)));
   const totalStudents = allCourses.length ? allCourses.reduce((sum, course) => sum + (course.students_count ?? 0), 0) : null;
   const academicYearName = resource.academicYear?.name || allCourses[0]?.academic_year?.name || "—";
-  const academicYears = academicYearsRes.data?.academic_years || [];
-  const activeAcademicYearId = selectedYearId ?? resource.selectedAcademicYearId ?? academicYearsRes.data?.active_academic_year_id ?? undefined;
 
   return <div className="tg-subject-list">
-    <Heading hero title="Mata Pelajaran" description={`Daftar mata pelajaran yang diampu pada Tahun Ajaran ${academicYearName}`} action={<div className="tg-inline">
-      {academicYears.length > 1 && (
-        <select aria-label="Pilih Tahun Ajaran" value={activeAcademicYearId ?? ""} onChange={event => setSelectedYearId(event.target.value ? Number(event.target.value) : null)}>
-          {academicYears.map(year => <option key={year.id} value={year.id}>{year.name}{year.is_active ? " (Aktif)" : ""}</option>)}
-        </select>
-      )}
-      <Badge><Solar name="calendar" />{formatAcademicPeriod(resource.academicYear || allCourses[0]?.academic_year, resource.semester)}</Badge>
-    </div>} />
+    <Heading hero title="Mata Pelajaran" description={`Daftar mata pelajaran yang diampu pada Tahun Ajaran ${academicYearName}`} action={<Badge><Solar name="calendar" />{formatAcademicPeriod(resource.academicYear || allCourses[0]?.academic_year, resource.semester)}</Badge>} />
     <Stats items={[
       { label: "TOTAL MAPEL DIAMPU", value: <><span className="tg-subject-stat-number">{resource.data?.length ?? "—"}</span><span className="tg-subject-stat-title">Mata Pelajaran Terdaftar</span></>, note: "", icon: "book-2" },
       { label: "TOTAL ROMBEL MENGAJAR", value: <><span className="tg-subject-stat-number">{totalClassIds.size || "—"}</span><span className="tg-subject-stat-title">Kelas Aktif</span></>, note: "", icon: "users-group-rounded" },

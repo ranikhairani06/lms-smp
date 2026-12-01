@@ -139,7 +139,6 @@ export default function LaporanNilaiPage() {
   const pageCount = Math.max(1, Math.ceil(studentLedgerRows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const currentStudentRows = studentLedgerRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const passed = filtered.filter((row) => row.kktp_status === "tuntas").length;
   const failed = filtered.filter((row) => row.kktp_status === "belum_tuntas").length;
   const distinctAssessmentsCount = useMemo(() => {
     const ids = new Set<string>();
@@ -206,7 +205,6 @@ export default function LaporanNilaiPage() {
     </div></Panel>
     {dataLoading ? <LoadingState title="Memuat laporan nilai..." /> : dataError ? <ErrorState title={dataError} action={<Button variant="outline" onClick={() => { void loadReport(); void years.reload(); void semesters.reload(); void classes.reload(); void subjectsResource.reload(); }}>Coba Lagi</Button>} /> : <>
       <div className={s.reportStats}>
-        <StatCard variant="report" label="Tuntas KKTP" value={text(passed)} valueNote="Penilaian" footer="—" footerTone="success" icon="check-circle-linear" tone="success" />
         <StatCard variant="report" label="Perlu Perhatian" value={text(failed)} footer="—" footerTone="warning" icon="danger-triangle-linear" tone="warning" />
         <StatCard variant="report" label="Total Mata Pelajaran" value={`${subjectsResource.data?.length ?? 0} Mata Pelajaran`} valueFullWidth icon="book-2-linear" tone="primary" hideEmptyDetail />
         <StatCard variant="report" label="Asesmen Tercatat" value={String(distinctAssessmentsCount)} footer="Sesuai filter aktif" footerTone="warning" icon="clipboard-check-linear" tone="warning" />
