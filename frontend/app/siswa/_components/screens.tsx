@@ -3173,14 +3173,11 @@ export function Profile() {
           </div>
         </div>
 
-        <div className="es-sp-profile-status" style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+        <div className="es-sp-profile-status">
           <span>
             <Solar name="check-circle" />
             {studentRecord.is_active ? "Siswa Aktif" : "Tidak Aktif"}
           </span>
-          <ButtonLink href="/password-update" variant="outline">
-            Ubah Kata Sandi
-          </ButtonLink>
         </div>
       </Card>
 
