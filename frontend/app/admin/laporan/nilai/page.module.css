@@ -118,3 +118,48 @@
 .pageControls button.pageCurrent { background: var(--color-primary); }
 .currentPage { color: var(--color-surface) !important; background: var(--color-primary) !important; }
 
+/* Tata letak ponsel: kontrol tetap selebar panel dan tabel dapat digulir tanpa
+   memaksa setiap kolom menyusut sampai teks saling menimpa. */
+@media (max-width: 760px) {
+  .pageHeader,
+  .filterPanel,
+  .reportPanel {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+  }
+
+  .pageHeader { margin-top: var(--space-md); }
+  .pageHeader :global([class*="pageDescription"]) { max-width: none; }
+  :global([class*="reportStats"]) { width: 100%; margin-left: 0; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+  :global([class*="statCardReport"]) { min-width: 0; min-height: 0; }
+  :global([class*="statCardReport"]) :global([class*="statLabel"]) { white-space: normal; overflow-wrap: anywhere; }
+  .filterPanel,
+  .reportPanel { min-width: 0; padding: var(--space-md); }
+  .filterGrid { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); }
+  .filterItem,
+  .filterLabel,
+  .selectWrap { min-width: 0; }
+  .filterLabel { white-space: normal; }
+  .filterActions { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
+  .filterActions > * { width: 100%; min-width: 0; white-space: normal; }
+  .panelTitle h2 { overflow-wrap: anywhere; font-size: var(--text-p18-size); line-height: var(--text-p18-line); }
+  .tableWrap { min-width: 0; max-width: 100%; overscroll-behavior-x: contain; }
+  .subjectTable { width: 900px; min-width: 900px; table-layout: fixed; }
+  .ledgerTable { width: max-content; min-width: 760px; }
+  .subjectTable th,
+  .ledgerTable th { white-space: normal; }
+  .subjectTable td,
+  .ledgerTable td { padding: var(--space-sm); }
+  .teacherIdentity { gap: var(--space-xs); }
+  .progressCell { min-width: 112px; }
+  .pagination { gap: var(--space-sm); }
+  .pagination > span { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 420px) {
+  .pageHeader :global([class*="pageTitle"]) { font-size: var(--text-p18-size); line-height: var(--text-p18-line); }
+  .reportPanel { padding: var(--space-sm); }
+  .subjectTable { width: 860px; min-width: 860px; }
+}
+
