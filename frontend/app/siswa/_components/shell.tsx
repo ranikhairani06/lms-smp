@@ -7,6 +7,7 @@ import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
+import AcademicPeriodSelector from "@/components/lms/AcademicPeriodSelector";
 import { initials, type AuthUser } from "@/lib/auth-types";
 import { getStudentCourseBySlug, studentCourseSlug, type StudentCourseDetail } from "@/lib/student-api";
 import { type NotificationItem } from "@/lib/notifications-api";
@@ -137,6 +138,7 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
       topbar={{
         title: active.label,
         rightSlot: <div className="es-top-actions">
+          <AcademicPeriodSelector role="student" />
           <div className="es-notification-wrap" ref={notificationRef}>
             <button
               className="es-icon-button"

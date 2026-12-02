@@ -5,7 +5,22 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
-    response = await fetch(`/api/${path}`, {
+    let requestPath = path;
+    if (typeof window !== "undefined" && /^(?:teacher|student)\//.test(path)) {
+      const selectedSemesterId = window.localStorage.getItem("lms.selectedSemesterId");
+      const activeSemesterId = window.localStorage.getItem("lms.activeSemesterId");
+      const method = (options.method || "GET").toUpperCase();
+      if (selectedSemesterId && activeSemesterId && selectedSemesterId !== activeSemesterId && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+        throw new ApiError("Semester sebelumnya hanya dapat dilihat. Pilih semester aktif untuk melakukan perubahan.", 403);
+      }
+      if (selectedSemesterId && /^\d+$/.test(selectedSemesterId)) {
+        const [pathname, query = ""] = path.split("?", 2);
+        const params = new URLSearchParams(query);
+        params.set("selected_semester_id", selectedSemesterId);
+        requestPath = `${pathname}?${params.toString()}`;
+      }
+    }
+    response = await fetch(`/api/${requestPath}`, {
       ...options,
       headers,
       credentials: "same-origin",

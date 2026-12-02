@@ -8,6 +8,7 @@ import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
+import AcademicPeriodSelector from "@/components/lms/AcademicPeriodSelector";
 import { initials, type AuthUser } from "@/lib/auth-types";
 import { Solar } from "../../siswa/_components/icon";
 import { subjects, subjectUrl, subjectClassUrl } from "./data";
@@ -95,6 +96,7 @@ export default function TeacherShell({ user, children }: { user: AuthUser; child
       topbar={{
         title,
         rightSlot: <div className="tg-inline">
+          <AcademicPeriodSelector role="teacher" />
           <Link href="/guru/profil" className="tg-user">
             <span className="tg-avatar">{initials(user.name)}</span>
             <span><strong>{user.name}</strong><small>{dashboardRoute ? `NIP: ${user.username}` : <>Guru {"\u00B7"} {user.username}</>}</small></span>
