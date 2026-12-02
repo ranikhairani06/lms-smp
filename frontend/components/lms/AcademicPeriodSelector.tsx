@@ -65,10 +65,10 @@ export default function AcademicPeriodSelector({ role }: { role: "teacher" | "st
 
   return <div className={styles.root} ref={rootRef}>
     <button className={styles.trigger} type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-      <Solar name="calendar" size={18} />
+      <Solar name="calendar" size={18} className={styles.calendarIcon} />
       <span className={styles.label}>{label}</span>
       {isReadOnly && <span className={styles.readOnly}>Hanya lihat</span>}
-      <Solar name="alt-arrow-down" size={16} />
+      <Solar name="alt-arrow-down" size={16} className={styles.chevronIcon} />
     </button>
     {open && <div className={styles.menu} role="listbox" aria-label="Pilih semester">
       {periods.length === 0 && <span className={styles.empty}>Semester belum tersedia.</span>}
