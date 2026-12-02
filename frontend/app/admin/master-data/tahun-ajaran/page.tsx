@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
-import { AdminTableIconButton, Button, Field, InfoBanner, Modal, PageHeading, SearchField, StatusBadge, adminStyles as s } from "@/app/admin/_components/AdminUI";
+import { AdminTableIconButton, Button, Field, InfoBanner, Modal, PageHeading, SearchField, StatCard, StatusBadge, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { EmptyState, ErrorState, LoadingState } from "@/components/lms/state";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAdminResource } from "@/app/admin/_components/useAdminApi";
@@ -440,9 +440,21 @@ export default function TahunAjaranPage() {
       </div>
     </section>
 
-    <div className={s.twoCards}>
-      <div className={s.metricCard}><small>Total Tahun Akademik</small><strong>{apiYears.length.toLocaleString("id-ID")} Periode</strong><p>{apiSemesters.length.toLocaleString("id-ID")} Semester Tercatat</p></div>
-      <div className={s.metricCard}><small>Periode Mendatang</small><strong>{nextSemester ? `${nextSemester.academic_year?.name ?? apiYears.find((year) => year.id === nextSemester.academic_year_id)?.name ?? "—"} ${nextSemester.name}` : "—"}</strong><p><span style={{ color: "var(--color-warning-dark)" }}>{nextSemester?.start_date ? `Dimulai ${displayDate(nextSemester.start_date)}` : "—"}</span></p></div>
+    <div className={`${s.twoCards} ${s.academicYearStats}`}>
+      <StatCard
+        label="Total Tahun Akademik"
+        value={`${apiYears.length.toLocaleString("id-ID")} Periode`}
+        detail={`${apiSemesters.length.toLocaleString("id-ID")} Semester Tercatat`}
+        icon="calendar-linear"
+        tone="primary"
+      />
+      <StatCard
+        label="Periode Mendatang"
+        value={nextSemester ? `${nextSemester.academic_year?.name ?? apiYears.find((year) => year.id === nextSemester.academic_year_id)?.name ?? "—"} ${nextSemester.name}` : "—"}
+        detail={nextSemester?.start_date ? `Dimulai ${displayDate(nextSemester.start_date)}` : "—"}
+        icon="calendar-linear"
+        tone="warning"
+      />
     </div>
 
     <div className={s.panel}>

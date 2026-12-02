@@ -146,13 +146,12 @@
   text-align: left;
   white-space: nowrap;
 }
-/* Label waktu dan panah sort tetap sejajar dalam kolom pertama. */
+/* Label waktu pada kolom pertama. */
 .timestampHeading {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
 }
-.timestampHeading svg { color: var(--color-primary); }
 .activityTable th:nth-child(1),
 .activityTable td:nth-child(1) { width: 16%; }
 .activityTable th:nth-child(2),

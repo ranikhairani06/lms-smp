@@ -365,7 +365,7 @@ export default function RombelPage() {
 
       {/* Bagian tampilan: tabel kelas, tingkat, wali kelas, tahun ajaran, dan jumlah siswa. */}
       <div className={s.tableWrap}>
-        <table className={s.dataTable}>
+        <table className={`${s.dataTable} ${s.rombelTable}`}>
           <thead>
             <tr>
               <th>Nama Kelas</th>

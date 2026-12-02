@@ -131,8 +131,8 @@ export default function Dashboard({ name }: { name: string }) {
               {otherScheduledExams.length > 0 && (
                 <div className="tg-stack">
                   {otherScheduledExams.map(exam => (
-                    <Link key={exam.id} href={exam.course_id ? subjectUrl(String(exam.course_id)) : "/guru/mata-pelajaran"} className="tg-subcard tg-between">
-                      <div>
+                    <Link key={exam.id} href={exam.course_id ? subjectUrl(String(exam.course_id)) : "/guru/mata-pelajaran"} className="tg-subcard tg-dashboard-scheduled-exam">
+                      <div className="tg-dashboard-scheduled-exam-copy">
                         <strong>{exam.title}</strong>
                         <p className="tg-small">{displayDate(exam.start_at || exam.end_at)}</p>
                       </div>

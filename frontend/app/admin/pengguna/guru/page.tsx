@@ -16,7 +16,7 @@ import {
   ManagementToolbar,
   type ManagementStat,
 } from "@/app/admin/pengguna/_components/ManagementComponents";
-import { Button, InfoBanner, ManagementHeaderActions, TableEmpty, adminStyles as s } from "@/app/admin/_components/AdminUI";
+import { AdminTableIconButton, Button, InfoBanner, ManagementHeaderActions, TableEmpty, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { ErrorState, LoadingState } from "@/components/lms/state";
 import { ApiError, apiRequest } from "@/lib/api";
 import {
@@ -364,7 +364,7 @@ export default function GuruPage() {
 
             return <tr key={teacher.nip}>
             <td><span className={`${s.tableStrong} ${s.teacherName}`}>{teacher.name}</span></td><td className={s.teacherNip}>{teacher.nip}</td>
-            <td><StatusBadge tone={subjectTone} className={s.teacherBadge}>{teacher.subject}</StatusBadge></td>
+            <td><StatusBadge tone={subjectTone} className={`${s.teacherBadge} ${s.teacherSubjectBadge}`}>{teacher.subject}</StatusBadge></td>
             <td><StatusBadge tone={statusTone} className={`${s.teacherBadge} ${s.directoryBadge} ${s.directoryStatusBadge} ${s.teacherStatus} ${statusClass}`}>{teacher.status}</StatusBadge></td>
             <td className={s.teacherActivity}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-xs)" }}>
@@ -378,7 +378,7 @@ export default function GuruPage() {
                 <span>{teacher.activity}</span>
               </span>
             </td>
-            <td><ManagementActionButtons><button type="button" className={s.teacherActionButton} title="Edit" aria-label={`Edit ${teacher.name}`} onClick={() => { createTeacher.reset(); updateTeacher.reset(); setEditingTeacher({ id: teacher.id, employee_no: teacher.nip, phone: teacher.phone, user: { name: teacher.name, email: teacher.email } }); setForm({ name: teacher.name, employee_no: teacher.nip, email: teacher.email, phone: teacher.phone, password: "", password_confirmation: "" }); setTouched({}); setSubmitAttempted(false); setModal(true); }}>Edit</button>{teacher.userId !== null && <button type="button" className={s.teacherActionButton} title={teacher.isLocked ? "Buka Kunci Akun" : "Kunci Akun"} aria-label={teacher.isLocked ? `Buka kunci ${teacher.name}` : `Kunci ${teacher.name}`} onClick={() => { setLockError(""); setLockTarget({ userId: teacher.userId as number, name: teacher.name, nip: teacher.nip, isLocked: teacher.isLocked }); }}><AdminIcon name={teacher.isLocked ? "lock-unlocked-linear" : "lock-linear"} size={14} />{teacher.isLocked ? "Buka Kunci" : "Kunci"}</button>}{teacher.userId !== null && <button type="button" className={s.teacherActionButton} title="Reset kata sandi" aria-label={`Reset kata sandi ${teacher.name}`} onClick={() => { resetTeacherPassword.reset(); setResetTarget({ id: teacher.id, name: teacher.name, nip: teacher.nip }); }}>Reset Sandi</button>}<button type="button" className={s.teacherActionButton} title="Hapus" aria-label={`Hapus ${teacher.name}`} disabled={removeTeacher.loading} onClick={() => { removeTeacher.reset(); setDeleteTeacher({ id: teacher.id, employee_no: teacher.nip, user: { name: teacher.name, email: teacher.email } }); }}><AdminIcon name="trash-bin-trash-linear" size={14} />Hapus</button></ManagementActionButtons></td>
+            <td><ManagementActionButtons><AdminTableIconButton icon="pen-linear" title="Edit" ariaLabel={`Edit ${teacher.name}`} onClick={() => { createTeacher.reset(); updateTeacher.reset(); setEditingTeacher({ id: teacher.id, employee_no: teacher.nip, phone: teacher.phone, user: { name: teacher.name, email: teacher.email } }); setForm({ name: teacher.name, employee_no: teacher.nip, email: teacher.email, phone: teacher.phone, password: "", password_confirmation: "" }); setTouched({}); setSubmitAttempted(false); setModal(true); }} />{teacher.userId !== null && <><AdminTableIconButton icon={teacher.isLocked ? "lock-unlocked-linear" : "lock-linear"} title={teacher.isLocked ? "Buka kunci akun" : "Kunci akun"} ariaLabel={teacher.isLocked ? `Buka kunci ${teacher.name}` : `Kunci ${teacher.name}`} onClick={() => { setLockError(""); setLockTarget({ userId: teacher.userId as number, name: teacher.name, nip: teacher.nip, isLocked: teacher.isLocked }); }} /><AdminTableIconButton icon="lock-keyhole-linear" title="Reset kata sandi" ariaLabel={`Reset kata sandi ${teacher.name}`} onClick={() => { resetTeacherPassword.reset(); setResetTarget({ id: teacher.id, name: teacher.name, nip: teacher.nip }); }} /></>}<AdminTableIconButton icon="trash-bin-trash-linear" title="Hapus" ariaLabel={`Hapus ${teacher.name}`} disabled={removeTeacher.loading} onClick={() => { removeTeacher.reset(); setDeleteTeacher({ id: teacher.id, employee_no: teacher.nip, user: { name: teacher.name, email: teacher.email } }); }} /></ManagementActionButtons></td>
           </tr>;
           })}{filtered.length === 0 && <TableEmpty colSpan={6} />}</tbody>
       </ManagementTable>

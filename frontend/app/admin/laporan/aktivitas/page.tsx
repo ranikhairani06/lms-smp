@@ -25,7 +25,8 @@ type AuditLog = {
   created_at: string;
 };
 type AuditPage = { data: AuditLog[]; current_page: number; last_page: number; total: number; per_page: number };
-type DirectoryEntry = { user_id?: number; user?: { id?: number; username?: string | null } | null };
+type AuditFilterOption = { value: string; label: string };
+type AuditFilterOptions = { roles: AuditFilterOption[]; statuses: AuditFilterOption[] };
 
 const ROLE_OPTIONS: Array<{ value: "Super Admin" | "Guru" | "Orang Tua" | "Siswa"; label: string }> = [
   { value: "Super Admin", label: "Super Admin" },
@@ -63,14 +64,6 @@ function extractDetailRole(detail: unknown): unknown {
     }
   }
   return null;
-}
-
-function unwrapArray<T>(value: unknown): T[] {
-  if (Array.isArray(value)) return value as T[];
-  if (value && typeof value === "object" && "data" in value && Array.isArray((value as { data: unknown }).data)) {
-    return (value as { data: T[] }).data;
-  }
-  return [];
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -218,6 +211,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 export default function LaporanAktivitasPage() {
   const router = useRouter();
   const [result, setResult] = useState<AuditPage | null>(null);
+  const [filterOptions, setFilterOptions] = useState<AuditFilterOptions | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -226,31 +220,26 @@ export default function LaporanAktivitasPage() {
   const [status, setStatus] = useState("Semua Status");
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState({ range: "7 Hari Terakhir", role: "Semua Peran", status: "Semua Status" });
-  const [roleByUserId, setRoleByUserId] = useState<Record<number, "Guru" | "Orang Tua" | "Siswa">>({});
-
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      apiRequest<unknown>("admin/teachers").catch(() => null),
-      apiRequest<unknown>("admin/students").catch(() => null),
-      apiRequest<unknown>("admin/parents").catch(() => null),
-    ]).then(([teachersRes, studentsRes, parentsRes]) => {
-      if (!active) return;
-      const map: Record<number, "Guru" | "Orang Tua" | "Siswa"> = {};
-      for (const item of unwrapArray<DirectoryEntry>(teachersRes)) {
-        const uid = item.user?.id ?? item.user_id;
-        if (typeof uid === "number") map[uid] = "Guru";
-      }
-      for (const item of unwrapArray<DirectoryEntry>(studentsRes)) {
-        const uid = item.user?.id ?? item.user_id;
-        if (typeof uid === "number") map[uid] = "Siswa";
-      }
-      for (const item of unwrapArray<DirectoryEntry>(parentsRes)) {
-        const uid = item.user?.id ?? item.user_id;
-        if (typeof uid === "number") map[uid] = "Orang Tua";
-      }
-      setRoleByUserId(map);
-    });
+    void apiRequest<unknown>("admin/audit-logs/filters").then((response) => {
+      if (!active || !response || typeof response !== "object") return;
+      const envelope = response as { data?: unknown };
+      const data = envelope.data && typeof envelope.data === "object" ? envelope.data as Record<string, unknown> : null;
+      if (!data) return;
+      const readOptions = (value: unknown): AuditFilterOption[] => Array.isArray(value)
+        ? value.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const option = item as Record<string, unknown>;
+          return typeof option.value === "string" && typeof option.label === "string"
+            ? [{ value: option.value, label: option.label }]
+            : [];
+        })
+        : [];
+      const roles = readOptions(data.roles);
+      const statuses = readOptions(data.statuses);
+      if (roles.length && statuses.length) setFilterOptions({ roles, statuses });
+    }).catch(() => undefined);
     return () => { active = false; };
   }, []);
 
@@ -286,11 +275,9 @@ export default function LaporanAktivitasPage() {
   const resolveRowRole = useCallback((row: AuditLog): string => {
     const direct = mapRoleLabel(row.user?.role ?? row.user_role ?? row.role ?? row.role_label ?? extractDetailRole(row.detail));
     if (direct) return direct;
-    const uid = row.user?.id ?? row.user_id;
-    if (typeof uid === "number" && roleByUserId[uid]) return roleByUserId[uid];
     if (row.user?.username && /admin/i.test(row.user.username)) return "Super Admin";
     return "—";
-  }, [roleByUserId]);
+  }, []);
   const deriveRowStatus = useCallback((row: AuditLog): "Berhasil" | "Gagal" => {
     const rawStatus = typeof row.status === "string" ? row.status.trim().toLowerCase() : "";
     if (rawStatus) {
@@ -352,14 +339,14 @@ export default function LaporanAktivitasPage() {
     {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={12} /> Rentang Tanggal</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={range} onChange={(event) => setRange(event.target.value)}><option>7 Hari Terakhir</option><option>30 Hari Terakhir</option><option>Bulan Ini</option><option>Semua Waktu</option></select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="users-group-rounded-linear" size={12} /> Peran Pengguna</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={role} onChange={(event) => setRole(event.target.value)}><option value="Semua Peran">Semua Peran</option>{ROLE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="check-circle-linear" size={12} /> Status</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={status} onChange={(event) => setStatus(event.target.value)}><option value="Semua Status">Semua Status</option><option value="Berhasil">Berhasil</option><option value="Gagal">Gagal</option></select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="users-group-rounded-linear" size={12} /> Peran Pengguna</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={role} onChange={(event) => setRole(event.target.value)}><option value="Semua Peran">Semua Peran</option>{(filterOptions?.roles.map((item) => ({ value: item.value === "admin" ? "Super Admin" : item.label, label: item.value === "admin" ? "Super Admin" : item.label })) ?? ROLE_OPTIONS).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="check-circle-linear" size={12} /> Status</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={status} onChange={(event) => setStatus(event.target.value)}><option value="Semua Status">Semua Status</option>{(filterOptions?.statuses.map((item) => ({ value: item.label, label: item.label })) ?? [{ value: "Berhasil", label: "Berhasil" }, { value: "Gagal", label: "Gagal" }]).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <div className={styles.filterActions}><Button className={styles.applyFilterButton} icon="slider-horizontal-linear" onClick={() => { setFilters({ range, role, status }); setPage(1); }}>Terapkan Filter</Button><Button className={styles.resetButton} variant="ghost" icon="refresh-linear" onClick={() => { setRange("7 Hari Terakhir"); setRole("Semua Peran"); setStatus("Semua Status"); setFilters({ range: "7 Hari Terakhir", role: "Semua Peran", status: "Semua Status" }); setPage(1); }}>Reset</Button></div>
     </div></Panel>
     {loading ? <LoadingState title="Memuat laporan aktivitas..." /> : error ? <ErrorState title={error} action={<Button variant="outline" onClick={() => void load(page)}>Coba Lagi</Button>} /> : !rows.length ? <EmptyState title="Belum ada aktivitas" description="Belum ada data aktivitas yang tersedia." /> : <Panel className={styles.activityTablePanel}>
       <div className={styles.activityTableTitle}><span className={styles.activityTitleIcon}><AdminIcon name="history-linear" size={20} /></span><h2>Tabel Riwayat Aktivitas</h2></div>
       {filtered.length === 0 ? <EmptyState title="Tidak ada aktivitas yang sesuai dengan filter yang dipilih." description="Ubah filter untuk melihat aktivitas lainnya." /> : <div className={`${s.tableWrap} ${styles.activityTableWrap}`}><table className={`${s.dataTable} ${styles.activityTable}`}>
-        <thead><tr><th><span className={styles.timestampHeading}>Timestamp (WIB)<AdminIcon name="alt-arrow-down-linear" size={12} /></span></th><th>Pengguna &amp; Identitas</th><th>Peran</th><th>Deskripsi Aktivitas</th><th>Status</th></tr></thead>
+        <thead><tr><th><span className={styles.timestampHeading}>Timestamp (WIB)</span></th><th>Pengguna &amp; Identitas</th><th>Peran</th><th>Deskripsi Aktivitas</th><th>Status</th></tr></thead>
         <tbody>{filtered.map((row) => { const name = row.user?.name || row.user?.username || "—"; const displayRole = resolveRowRole(row); const rowStatus = deriveRowStatus(row); const description = formatActivityDescription(row); return <tr key={row.id}>
           <td><span className={styles.activityTimestamp}><AdminIcon name="clock-circle-linear" size={13} /> {new Date(row.created_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}</span></td>
           <td><div className={styles.activityIdentity}><span className={styles.activityAvatar} data-role={displayRole}>{initials(name)}</span><span className={styles.activityIdentityText}><span className={styles.activityName}>{name}</span><span className={s.tableSub}>{textOrDash(row.user?.username)}</span></span></div></td>

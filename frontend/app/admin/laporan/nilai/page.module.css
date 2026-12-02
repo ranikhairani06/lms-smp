@@ -79,6 +79,9 @@
 .gradeTable td:nth-child(3) { text-align: left; }
 .numericHeading,
 .numericCell { text-align: right !important; font-variant-numeric: tabular-nums; }
+.subjectTable th:nth-child(6),
+.subjectTable td:nth-child(6) { text-align: center !important; }
+.subjectTable th:last-child { padding-right: var(--space-md); }
 .numericCell { white-space: nowrap; }
 .numericCell strong { font-weight: var(--font-weight-bold); }
 .studentIdentity,

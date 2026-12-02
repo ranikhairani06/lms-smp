@@ -1259,6 +1259,14 @@
   margin-bottom: var(--space-lg);
 }
 
+.tg-subject-summary .tg-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
 .tg-subject-summary .tg-table-wrap {
   border-radius: 0;
 }
@@ -2121,6 +2129,39 @@
   white-space: nowrap;
 }
 
+.tg-dashboard .tg-dashboard-scheduled-exam {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: var(--space-sm);
+}
+
+.tg-dashboard .tg-dashboard-scheduled-exam-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+
+.tg-dashboard .tg-dashboard-scheduled-exam-copy strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--lms-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tg-dashboard .tg-dashboard-scheduled-exam-copy .tg-small {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.tg-dashboard .tg-dashboard-scheduled-exam > .tg-badge {
+  flex: 0 0 auto;
+}
+
 .tg-dashboard .tg-exam {
   gap: var(--space-sm);
 }
@@ -2434,11 +2475,7 @@
 }
 
 .tg-subject-list .tg-stat > .tg-small {
-  grid-column: 1 / -1;
-  display: block;
-  margin: 0;
-  padding-top: var(--space-sm);
-  border-top: var(--border-width-xs) solid var(--lms-border);
+  display: none;
 }
 
 .tg-subject-list .tg-stat:nth-child(2) .tg-icon-tile {

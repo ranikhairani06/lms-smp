@@ -389,7 +389,7 @@ export default function SiswaPage() {
             {pageRows.map((student) => (
               <tr key={student.nisn}>
                 <td>{student.nisn}</td><td><span className={s.tableStrong}>{student.name}</span></td><td><span className={s.levelTag}>{student.rombel}</span></td>
-        <td><StatusBadge className={s.studentStatusPill} tone={student.status.startsWith("Aktif") ? "info" : student.status.startsWith("Terkunci") ? "danger" : "neutral"}>{student.status}</StatusBadge></td>
+        <td><StatusBadge className={s.studentStatusPill} tone={student.status.startsWith("Aktif") ? "info" : student.status.startsWith("Terkunci") ? "danger" : student.status === "Belum Ganti Password" ? "warning" : "neutral"}>{student.status}</StatusBadge></td>
         <td>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             {student.is_logged_in && (

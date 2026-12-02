@@ -48,7 +48,8 @@ export default function MataPelajaranPage() {
     {resource.error && <ErrorState title={resource.error} action={<Button variant="outline" onClick={() => void refresh()}>Coba Lagi</Button>} />}
     <div className={s.panel}>
       <div className={s.toolbar}><SearchField value={keyword} onChange={(value) => { setKeyword(value); setPage(1); }} placeholder="Cari kode atau nama mata pelajaran..." /><div className={s.toolbarSpacer} /></div>
-      <div className={s.tableWrap}><table className={s.dataTable}>
+      <div className={s.tableWrap}><table className={`${s.dataTable} ${s.subjectManagementTable}`}>
+        <colgroup><col /><col /><col /></colgroup>
         <thead><tr><th>Kode</th><th>Nama Mata Pelajaran</th><th>Aksi</th></tr></thead>
         <tbody>{pageRows.map((subject) => <tr key={subject.id}>
           <td><span className={s.tableStrong}>{subject.code}</span></td><td>{subject.name}</td>
@@ -59,7 +60,7 @@ export default function MataPelajaranPage() {
     </div>
 
     {modal && <Modal title={modal === "add" ? "Tambah Mata Pelajaran" : "Edit Mata Pelajaran"} subtitle="Masukkan kode dan nama mata pelajaran." onClose={closeForm} footer={<><Button variant="outline" disabled={create.loading || update.loading} onClick={closeForm}>Batal</Button><Button type="submit" form="subject-form" disabled={create.loading || update.loading}>{create.loading || update.loading ? "Menyimpan..." : "Simpan"}</Button></>}>
-      <form id="subject-form" onSubmit={submit}>
+      <form id="subject-form" className={s.subjectForm} onSubmit={submit}>
         <Field label="Kode" value={form.code} onChange={(value) => setForm((current) => ({ ...current, code: value }))} maxLength={50} required error={create.fieldErrors.code?.[0] ?? update.fieldErrors.code?.[0]} />
         <Field label="Nama Mata Pelajaran" value={form.name} onChange={(value) => setForm((current) => ({ ...current, name: value }))} maxLength={255} required error={create.fieldErrors.name?.[0] ?? update.fieldErrors.name?.[0]} />
         {(create.error || update.error) && <InfoBanner tone="danger">{create.error ?? update.error}</InfoBanner>}

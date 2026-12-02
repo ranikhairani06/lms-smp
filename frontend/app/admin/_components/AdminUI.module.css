@@ -428,7 +428,6 @@
   background: transparent;
   border: 0;
   border-radius: 0;
-  box-shadow: var(--shadow-1);
 }
 
 /* Ukuran kolom pencarian */
@@ -458,6 +457,38 @@
 .dataTable { width: 100%; min-width: 760px; border-collapse: collapse; text-align: left; }
 .dataTable th { padding: var(--space-md) var(--space-md); color: var(--color-text-secondary); background: var(--color-primary-tint); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: 700; text-transform: uppercase; letter-spacing: .2px; }
 .dataTable td { padding: var(--space-md) var(--space-md); color: var(--color-text-primary); border-top: 1px solid var(--color-background); font-size: var(--text-p12-size); line-height: var(--text-p12-line); vertical-align: middle; }
+.subjectManagementTable { min-width: 760px; table-layout: fixed; text-align: center; }
+.subjectManagementTable col:nth-child(1) { width: 18%; }
+.subjectManagementTable col:nth-child(2) { width: 48%; }
+.subjectManagementTable col:nth-child(3) { width: 34%; }
+.subjectManagementTable th,
+.subjectManagementTable td { text-align: center; }
+.subjectManagementTable .tableActions { justify-content: center; }
+.teacherAssignmentTable { min-width: 1000px; table-layout: fixed; text-align: center; }
+.teacherAssignmentTable col:nth-child(1) { width: 18%; }
+.teacherAssignmentTable col:nth-child(2) { width: 18%; }
+.teacherAssignmentTable col:nth-child(3) { width: 14%; }
+.teacherAssignmentTable col:nth-child(4) { width: 9%; }
+.teacherAssignmentTable col:nth-child(5) { width: 24%; }
+.teacherAssignmentTable col:nth-child(6) { width: 17%; }
+.teacherAssignmentTable th,
+.teacherAssignmentTable td { text-align: center; }
+.teacherAssignmentTable td { overflow-wrap: anywhere; }
+.teacherAssignmentTable .tableActions { justify-content: center; }
+.rombelTable { table-layout: fixed; text-align: center; }
+.rombelTable th,
+.rombelTable td { text-align: center; }
+.rombelTable th:nth-child(1),
+.rombelTable td:nth-child(1) { width: 16%; }
+.rombelTable th:nth-child(2),
+.rombelTable td:nth-child(2) { width: 15%; }
+.rombelTable th:nth-child(3),
+.rombelTable td:nth-child(3) { width: 19%; }
+.rombelTable th:nth-child(4),
+.rombelTable td:nth-child(4) { width: 20%; }
+.rombelTable th:nth-child(5),
+.rombelTable td:nth-child(5) { width: 30%; }
+.rombelTable .tableActions { justify-content: center; }
 .dataTable tbody tr:hover { background: var(--color-surface); }
 .tableStrong { color: var(--ad-text); font-size: var(--text-p12-size); font-weight: 600; line-height: var(--text-p12-line); }
 .tableSub { display: block; margin-top: var(--space-xs); color: var(--color-text-secondary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
@@ -592,6 +623,7 @@
 .modalContent { min-height: 0; overflow-y: auto; padding: 0 var(--space-lg) var(--space-md); }
 .modalFooter { display: flex; justify-content: flex-end; gap: var(--space-sm); padding: var(--space-md) var(--space-lg) var(--space-md); border-top: 1px solid var(--color-background); }
 .formGrid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--space-md); }
+.subjectForm, .assignmentForm { display: flex; flex-direction: column; gap: var(--space-md); }
 .formField { min-width: 0; display: flex; flex-direction: column; gap: var(--space-xs); color: var(--ad-text); font-size: var(--text-l12-size); font-weight: 600; line-height: var(--text-l12-line); }
 .formField span b { color: var(--ad-error); }
 .formField input, .formField select, .formField textarea { width: 100%; min-height: 36px; padding: var(--space-sm) var(--space-sm); color: var(--ad-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-s); outline: none; font: inherit; font-size: var(--text-p12-size); font-weight: 400; line-height: var(--text-p12-line); }
@@ -788,6 +820,10 @@
 .teacherTable th:nth-child(4) { width: 17%; }
 .teacherTable th:nth-child(5) { width: 15%; }
 .teacherTable th:nth-child(6) { width: 14%; }
+.teacherTable th:nth-child(4),
+.teacherTable td:nth-child(4),
+.teacherTable th:nth-child(5),
+.teacherTable td:nth-child(5) { text-align: center; }
 .teacherTable td:last-child { white-space: nowrap; overflow-wrap: normal; }
 .teacherTable tbody tr:nth-child(even) { background: var(--color-primary-tint); }
 .teacherTable .teacherName {
@@ -811,6 +847,14 @@
   line-height: var(--text-l12-line);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
+}
+.teacherSubjectBadge {
+  box-sizing: border-box;
+  max-width: 100%;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .teacherHomeroomTask { color: var(--color-primary-dark); background: var(--color-primary-tint); }
 .teacherTaskTag {
@@ -920,13 +964,25 @@
 .parentManagementPage .adminStatRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .parentManagementPage .parentTable { min-width: 100%; table-layout: fixed; }
 .parentManagementPage .parentTable th { background: var(--color-primary-tint); }
-.parentManagementPage .parentTable th:nth-child(1) { width: 40%; }
+/* Bagian tampilan: kolom wali dibuat seimbang dan status ganti sandi memakai warna peringatan. */
+.parentManagementPage .parentTable th:nth-child(1) { width: 30%; }
 .parentManagementPage .parentTable th:nth-child(2) { width: 18%; }
-.parentManagementPage .parentTable th:nth-child(3) { width: 16%; }
-.parentManagementPage .parentTable th:nth-child(4) { width: 12%; }
+.parentManagementPage .parentTable th:nth-child(3) { width: 20%; }
+.parentManagementPage .parentTable th:nth-child(4) { width: 18%; }
 .parentManagementPage .parentTable th:nth-child(5) { width: 14%; }
+.parentManagementPage .parentTable th:nth-child(3),
+.parentManagementPage .parentTable td:nth-child(3),
+.parentManagementPage .parentTable th:nth-child(4),
+.parentManagementPage .parentTable td:nth-child(4) { text-align: center; }
 .parentManagementPage .parentTable td { padding-top: var(--space-lg); padding-bottom: var(--space-lg); }
 .parentManagementPage .parentTable .directoryStatusBadge { border-color: transparent; }
+.parentManagementPage .parentTable th:last-child,
+.parentManagementPage .parentTable td:last-child { text-align: center; }
+.parentManagementPage .parentTable .directoryStatusBadge.badge_warning {
+  color: var(--color-warning-dark);
+  background: var(--color-warning-tint);
+  border-color: var(--color-warning);
+}
 .parentManagementPage .parentChildren { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); }
 .parentManagementPage .parentAdditionalChildren { display: inline-flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm); color: var(--color-text-secondary); background: var(--color-primary-tint); border-radius: var(--radius-pill); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
 .parentManagementPage .parentTable .tableActions .iconButton { color: var(--color-text-secondary); background: transparent; border-color: transparent; }
@@ -1131,7 +1187,7 @@
   min-height: calc(var(--space-2xl) + var(--space-2xl) + var(--space-xl) + var(--space-xl));
   background: var(--color-surface);
 }
-.dashboardPage .dashboardStats .statHeader { flex: 1 1 auto; }
+.dashboardPage .dashboardStats .statHeader { flex: 1 1 auto; align-items: center; }
 .dashboardPage .dashboardStats .statBody { justify-content: space-between; }
 .dashboardPage .dashboardStats .tone_primary { color: var(--color-primary); background: var(--color-primary-tint); }
 .dashboardPage .dashboardStats .tone_success { color: var(--color-success); background: var(--color-success-tint); }
@@ -1323,7 +1379,7 @@
   background: var(--color-success-tint);
   border-color: var(--color-success-tint);
 }
-.yearHero .heroTags span { font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
+.yearHero .heroTags span { display: inline-flex; align-items: center; gap: var(--space-xs); white-space: nowrap; font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
 .yearHero .heroActions .button:first-child { color: var(--color-primary); background: var(--color-surface); border-color: var(--color-primary-light); }
 .yearHero .heroActions .button:first-child:hover { background: var(--color-primary-tint); }
 .yearHero .heroActions .button:last-child { color: var(--color-text-secondary); background: var(--color-border); border-color: var(--color-border); }
@@ -1442,6 +1498,20 @@
 }
 .twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(5)) .statDetail { color: var(--color-text-secondary); }
 .twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(5)) .statCard:first-child .statDetail { min-height: 0; padding: var(--space-xs) var(--space-sm); background: var(--color-primary-tint); border: 0; border-radius: var(--radius-s); }
+.twoCards:has(+ .toolbar + .tableWrap .dataTable th:nth-child(5)) .statBody { gap: var(--space-sm); }
+.academicYearStats .statCard {
+  min-height: calc(var(--space-2xl) * 3 + var(--space-md));
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border-radius: var(--radius-l);
+}
+.academicYearStats .statValue {
+  color: var(--color-text-primary);
+  font-size: var(--text-h4-size);
+  line-height: var(--text-h4-line);
+  font-weight: var(--font-weight-bold);
+}
+.academicYearStats .statDetail { color: var(--color-text-secondary); }
 .toolbar:has(+ .tableWrap .capacityBar) .searchField { background: var(--color-primary-tint); }
 .tableWrap:has(.capacityBar) { border-radius: var(--radius-m); }
 .tableWrap:has(.capacityBar) .dataTable td { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
@@ -1676,6 +1746,9 @@
   text-align: center;
   border-bottom: var(--border-width-xs) solid var(--color-border);
 }
+.studentDataTable td:nth-child(3),
+.studentDataTable td:nth-child(4),
+.studentDataTable td:nth-child(5) { text-align: center; }
 .studentDataTable .tableStrong {
   font-size: var(--text-p16-size);
   line-height: var(--text-p16-line);

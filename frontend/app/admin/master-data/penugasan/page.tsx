@@ -211,7 +211,8 @@ export default function PenugasanGuruPage() {
     {loadError && <ErrorState title={loadError} action={<Button variant="outline" onClick={() => void refreshAll()}>Coba Lagi</Button>} />}
     <div className={s.panel}>
       <div className={s.toolbar}><SearchField value={keyword} onChange={(value) => { setKeyword(value); setPage(1); }} placeholder="Cari guru, mata pelajaran, kelas, atau tahun ajaran..." /><div className={s.toolbarSpacer} /></div>
-      <div className={s.tableWrap}><table className={s.dataTable}>
+      <div className={s.tableWrap}><table className={`${s.dataTable} ${s.teacherAssignmentTable}`}>
+        <colgroup><col /><col /><col /><col /><col /><col /></colgroup>
         <thead><tr><th>Guru</th><th>Mata Pelajaran</th><th>Tahun Ajaran</th><th>Tingkat</th><th>Rombongan Belajar</th><th>Aksi</th></tr></thead>
         <tbody>{pageRows.map((item) => <tr key={item.id}>
           <td><span className={s.tableStrong}>{teacherName(item)}</span></td><td>{item.subject?.name ?? "—"}</td><td>{item.academic_year?.name ?? "—"}</td><td>Kelas {item.grade_level}</td><td>{assignmentClassNames(item)}</td>
@@ -230,7 +231,7 @@ export default function PenugasanGuruPage() {
       onClose={closeForm}
       footer={<><Button variant="outline" disabled={activeMutation.loading} onClick={closeForm}>Batal</Button><Button type="submit" form="assignment-form" disabled={activeMutation.loading}>{activeMutation.loading ? "Menyimpan..." : "Simpan Penugasan"}</Button></>}
     >
-      <form id="assignment-form" onSubmit={submit}>
+      <form id="assignment-form" className={s.assignmentForm} onSubmit={submit}>
         {selectField("Guru", "teacher_id", (teachers.data ?? []).map((item) => ({ value: String(item.id), label: item.user?.name ?? item.employee_no ?? `Guru #${item.id}` })))}
         {selectField("Mata Pelajaran", "subject_id", (subjects.data ?? []).map((item) => ({ value: String(item.id), label: `${item.code} — ${item.name}` })))}
         {selectField("Tahun Ajaran", "academic_year_id", (years.data ?? []).map((item) => ({ value: String(item.id), label: `${item.name}${item.is_active ? " (Aktif)" : ""}` })), chooseYear)}
