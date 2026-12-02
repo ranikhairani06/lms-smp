@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { BackendError, backendRequest, SESSION_COOKIE, sessionToken } from "@/lib/backend";
 import type { AdminDashboardData } from "@/lib/admin-dashboard-api";
 
@@ -10,14 +10,18 @@ function safeMessage(status: number) {
   return "Beranda belum dapat dimuat. Silakan coba lagi.";
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const token = await sessionToken();
   if (!token) {
     return NextResponse.json({ message: safeMessage(401) }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
   try {
-    const response = await backendRequest<{ data: AdminDashboardData }>("admin/dashboard", {}, token);
+    const response = await backendRequest<{ data: AdminDashboardData }>(
+      `admin/dashboard${request.nextUrl.search}`,
+      {},
+      token,
+    );
     return NextResponse.json(response, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof BackendError) {

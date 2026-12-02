@@ -1,7 +1,10 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { BackendError, backendRequest, requireUser, sessionToken } from "@/lib/backend";
 import type { ParentChildOption } from "./parent-types";
+
+const SELECTED_SEMESTER_COOKIE = "lms_selected_semester_id";
 
 export { parseStudentIdParam, withStudentQuery, type ParentChildOption } from "./parent-types";
 
@@ -149,13 +152,15 @@ export function studentAcademicYear(
   submissions: ParentSubmissionRow[],
   academicYearName?: string | null,
 ): string {
+  const fromSelected = text(academicYearName);
+  if (fromSelected) return fromSelected;
   const fromClass = text(record(record(student?.class_room).academic_year).name);
   if (fromClass) return fromClass;
   const fromCourse = courseProgress.find((item) => item.academicYearName)?.academicYearName;
   if (fromCourse) return fromCourse;
   const fromSubmission = submissions.find((item) => item.academicYearName)?.academicYearName;
   if (fromSubmission) return fromSubmission;
-  return text(academicYearName) ?? "—";
+  return "—";
 }
 
 export function studentLearningStatus(student: RecordValue | null): {
@@ -187,9 +192,16 @@ export const getParentDashboard = cache(async function getParentDashboardData(st
   if (!token) redirect("/login?role=parent&reason=session-expired");
 
   try {
-    const query = typeof studentId === "number" && Number.isFinite(studentId) && studentId > 0
-      ? `?student_id=${studentId}`
-      : "";
+    const cookieStore = await cookies();
+    const rawSemesterId = cookieStore.get(SELECTED_SEMESTER_COOKIE)?.value;
+    const params = new URLSearchParams();
+    if (typeof studentId === "number" && Number.isFinite(studentId) && studentId > 0) {
+      params.set("student_id", String(studentId));
+    }
+    if (rawSemesterId && /^\d+$/.test(rawSemesterId)) {
+      params.set("selected_semester_id", rawSemesterId);
+    }
+    const query = params.toString() ? `?${params.toString()}` : "";
     const response = await backendRequest<{ data?: RecordValue }>(`parent/dashboard${query}`, {}, token);
     const data = record(response.data);
     const student = isRecord(data.student) ? data.student : null;

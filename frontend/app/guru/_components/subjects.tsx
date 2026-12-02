@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
 import { subjectUrl, subjectClassUrl, exportCsv, mean, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
+import { useSemesterState } from "@/lib/semester";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { courseAllIds, courseClassName, courseClassNames, courseClassRoomIds, courseSingleClassName, courseStudentsCountForClass, displayDate, formatAcademicPeriod, formatMaterialFileLabel, gradeFromCourseOrSubject, normalizeClassLabel, subjectFromCourse, submissionClassName, type TeacherAssessment, type TeacherGradeReport, type TeacherMaterial, type TeacherSection, type TeacherSubmission } from "./teacher-api";
 
@@ -62,6 +63,7 @@ export function SubjectTabs({ subject, tab = "" }: { subject: Subject; tab?: str
   return <Tabs active={base + tab} items={uniqueItems} className="tg-subject-tabs" />;
 }
 export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher: string }) {
+  const { isReadOnly } = useSemesterState();
   const base = subjectUrl(subject.id);
   const courseState = useTeacherCourse(subject);
   const apiCourse = courseState.course;
@@ -186,13 +188,14 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
               </div>
             </div>
           </div>
-          <div className="tg-divider tg-summary-upload"><Action href={`${base}/materi/baru`} secondary><Solar name="pen-new-square" />Unggah Dokumen Bahan Ajar Tambahan</Action></div>
+          {!isReadOnly && <div className="tg-divider tg-summary-upload"><Action href={`${base}/materi/baru`} secondary><Solar name="pen-new-square" />Unggah Dokumen Bahan Ajar Tambahan</Action></div>}
         </Card>
       </aside>
     </div>
   </div>;
 }
 export function MaterialList({ subject }: { subject: Subject }) {
+  const { isReadOnly } = useSemesterState();
   const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject); const [search, setSearch] = useState(""); const [status, setStatus] = useState(""); const [sort, setSort] = useState("newest"); const [page, setPage] = useState(1); const [deletingId, setDeletingId] = useState<string | null>(null);
   const deleteMaterial = useTeacherMutation("DELETE", "materials/0", async () => { setDeletingId(null); await courseState.reload(); }, async () => { setDeletingId(null); await courseState.reload(); });
   const list = ((courseState.course?.sections || []) as TeacherSection[]).flatMap(section => (section.materials || []) as TeacherMaterial[]).map(item => ({ id: String(item.id), title: item.title, description: item.description || "", progress: null as number | null, file: formatMaterialFileLabel(item), createdAt: item.created_at || "", date: displayDate(item.created_at), status: item.is_published === false ? "Draf" : "Diterbitkan", content: item.body || "", files: item.file_path ? [item.file_path] : [], targetClasses: Array.isArray(item.target_classes) && item.target_classes.length ? item.target_classes : null }));
@@ -209,9 +212,10 @@ export function MaterialList({ subject }: { subject: Subject }) {
   const draftCount = courseState.loading && !courseState.course ? "—" : list.filter(item => item.status === "Draf").length;
   const draft = list.find(item => item.status === "Draf");
   return <div className="tg-material-list">
-    <Heading title={`Detail Mata Pelajaran ${courseState.course?.name || "—"}`} action={<Action href={`${base}/materi/baru`}><Solar name="book-2" />Tambah Modul Materi</Action>} />
+    <Heading title={`Detail Mata Pelajaran ${courseState.course?.name || "—"}`} action={!isReadOnly ? <Action href={`${base}/materi/baru`}><Solar name="book-2" />Tambah Modul Materi</Action> : undefined} />
     <SubjectTabs subject={subject} tab="/materi" />
-    {draft && <section className="tg-material-alert" role="status">
+    {isReadOnly && <Notice tone="info">Semester sebelumnya hanya dapat dilihat. Pilih semester aktif pada bilah atas untuk menambah, mengubah, menghapus, atau memublikasikan materi.</Notice>}
+    {!isReadOnly && draft && <section className="tg-material-alert" role="status">
       <span className="tg-material-alert-icon"><Solar name="clipboard-list" /></span>
       <div className="tg-material-alert-copy"><h3>Perhatian Guru: {draft.title} berstatus Draf Belum Terbit.</h3><p>Terbitkan sekarang agar materi dapat diakses tepat waktu.</p></div>
       <Action href={`${base}/materi/${draft.id}/edit`} secondary><span>Publikasikan Sekarang</span><Solar name="arrow-right" /></Action>
@@ -233,7 +237,7 @@ export function MaterialList({ subject }: { subject: Subject }) {
           <td><strong>{item.file}</strong><small>{item.date}</small></td>
           <td><div className="tg-material-groups">{(item.targetClasses || availableGroups).map(group => <span key={group}>{group}</span>)}</div></td>
           <td><Badge tone={item.status === "Diterbitkan" ? "success" : "warning"}>{item.status}</Badge></td>
-          <td><div className="tg-material-row-actions"><Action href={`${base}/materi/${item.id}/edit`} secondary>{item.status === "Draf" ? "Edit Konten" : "Edit"}</Action><Button tone="danger" onClick={() => setDeletingId(item.id)}>Hapus</Button></div></td>
+          <td><div className="tg-material-row-actions">{isReadOnly ? <Badge tone="muted">Hanya lihat</Badge> : <><Action href={`${base}/materi/${item.id}/edit`} secondary>{item.status === "Draf" ? "Edit Konten" : "Edit"}</Action><Button tone="danger" onClick={() => setDeletingId(item.id)}>Hapus</Button></>}</div></td>
         </tr>)}
       </Table>
       {deleteMaterial.error && <Notice tone="error">{deleteMaterial.error}</Notice>}
@@ -254,6 +258,7 @@ function assessmentTypeLabel(type: TeacherAssessment["assessment_type"]) {
   return "Asesmen / Kuis";
 }
 export function AssessmentList({ subject }: { subject: Subject }) {
+  const { isReadOnly } = useSemesterState();
   const base = subjectUrl(subject.id); const courseState = useTeacherCourse(subject);
   const courseIdsList = courseAllIds(courseState.course);
   const courseFilterQuery = courseIdsList.map(id => `course_ids[]=${id}`).join("&");
@@ -300,8 +305,9 @@ export function AssessmentList({ subject }: { subject: Subject }) {
   const deletingItem = deletingId ? list.find(item => item.routeId === deletingId) : undefined;
   const deletingIsTask = deletingItem?.assessment_type === "practice";
   return <div className="tg-assessment-list">
-    <Heading title="Tugas & Asesmen Pembelajaran" action={<div className="tg-actions tg-assessment-heading-actions"><Action href={gradebookHref} secondary>Rekap Nilai</Action><Action href={`${base}/asesmen/baru?jenis=tugas`} secondary><Solar name="pen-new-square" />Buat Tugas Baru</Action><Action href={`${base}/asesmen/baru?jenis=kuis`}><Solar name="pen-new-square" />Buat Asesmen Baru</Action></div>} />
+    <Heading title="Tugas & Asesmen Pembelajaran" action={<div className="tg-actions tg-assessment-heading-actions"><Action href={gradebookHref} secondary>Rekap Nilai</Action>{!isReadOnly && <><Action href={`${base}/asesmen/baru?jenis=tugas`} secondary><Solar name="pen-new-square" />Buat Tugas Baru</Action><Action href={`${base}/asesmen/baru?jenis=kuis`}><Solar name="pen-new-square" />Buat Asesmen Baru</Action></>}</div>} />
     <SubjectTabs subject={subject} tab="/asesmen" />
+    {isReadOnly && <Notice tone="info">Semester sebelumnya hanya dapat dilihat. Pilih semester aktif pada bilah atas untuk menambah, mengubah, menghapus, atau memublikasikan tugas maupun asesmen.</Notice>}
     <div className="tg-assessment-overview">
       <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon"><Solar name="clipboard-list" /></span><span>TOTAL TUGAS &amp; ASESMEN AKTIF</span></div><strong>{list.filter(item => item.is_published).length} Item</strong></Card>
       <Card className="tg-assessment-summary"><div className="tg-assessment-summary-label"><span className="tg-assessment-summary-icon tg-assessment-summary-scheduled"><Solar name="calendar" /></span><span>TERJADWAL</span></div><strong>{list.filter(item => item.start_at).length} Item</strong></Card>
@@ -388,7 +394,7 @@ export function AssessmentList({ subject }: { subject: Subject }) {
             </div>
             <div className="tg-assessment-groups">{itemGroupPending.map(({ group, pending, students, missing, completed }) => <div className="tg-assessment-group" key={group}><div><strong>Kelas {gradeRoman[group[0]] || group[0]}-{group.slice(1)}</strong><span>{students} Siswa • {missing ? `${missing} Belum Kumpul` : "100% Kumpul"}</span></div><div className="tg-assessment-group-status"><Badge tone={pending > 0 ? "error" : "success"}>{pending} Tunggu</Badge><span className="tg-assessment-completed">{completed} Selesai</span></div></div>)}</div>
           </> : <div className="tg-quiz-metrics">{itemMetrics.map(metric => <div key={metric.label} className={`tg-quiz-metric tg-quiz-metric-${metric.tone}`}><strong>{metric.label}</strong><b>{metric.value}</b><span>{metric.note}</span></div>)}</div>}
-          <div className="tg-assessment-record-actions"><Action href={`${base}/asesmen/${routeId}/edit?jenis=${taskRecord ? "tugas" : "kuis"}`} secondary><Solar name="pen-new-square" />Edit</Action><Button tone="danger" onClick={() => setDeletingId(routeId)}>Hapus</Button><Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil &amp; Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />{taskRecord ? "Periksa Pengumpulan" : "Pengumpulan"}</Action></div>
+          <div className="tg-assessment-record-actions">{!isReadOnly && <><Action href={`${base}/asesmen/${routeId}/edit?jenis=${taskRecord ? "tugas" : "kuis"}`} secondary><Solar name="pen-new-square" />Edit</Action><Button tone="danger" onClick={() => setDeletingId(routeId)}>Hapus</Button></>}<Action href={`${base}/asesmen/${routeId}/analisis`} secondary><Solar name="eye" />Lihat Hasil &amp; Analisis</Action><Action href={`${base}/asesmen/${routeId}/pengumpulan`}><Solar name="clipboard-check" />{taskRecord ? "Periksa Pengumpulan" : "Pengumpulan"}</Action></div>
         </div>
       </Card>;
     })}

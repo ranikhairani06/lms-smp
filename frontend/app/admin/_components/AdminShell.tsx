@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { initials, type AuthUser } from "@/lib/auth-types";
 import { useNotifications } from "@/lib/useNotifications";
 import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
+import AcademicPeriodSelector from "@/components/lms/AcademicPeriodSelector";
 import AppShell from "@/components/lms/shell/AppShell";
 import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
@@ -97,6 +98,7 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
 
   const rightSlot = (
     <div className={s.adminTopbarContent}>
+      <AcademicPeriodSelector role="admin" />
       <div className={s.notificationWrap} ref={notificationRef}>
         <button
           type="button"

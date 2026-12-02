@@ -6,17 +6,21 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       headers.set("Content-Type", "application/json");
     }
     let requestPath = path;
-    if (typeof window !== "undefined" && /^(?:teacher|student)\//.test(path)) {
+    if (typeof window !== "undefined" && /^(?:admin|teacher|student|parent)\//.test(path)) {
       const selectedSemesterId = window.localStorage.getItem("lms.selectedSemesterId");
       const activeSemesterId = window.localStorage.getItem("lms.activeSemesterId");
       const method = (options.method || "GET").toUpperCase();
-      if (selectedSemesterId && activeSemesterId && selectedSemesterId !== activeSemesterId && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+      const isRoleWriteGuarded = /^(?:teacher|student)\//.test(path)
+        && !/^student\/profile(?:\/|$)/.test(path);
+      if (isRoleWriteGuarded && selectedSemesterId && activeSemesterId && selectedSemesterId !== activeSemesterId && !["GET", "HEAD", "OPTIONS"].includes(method)) {
         throw new ApiError("Semester sebelumnya hanya dapat dilihat. Pilih semester aktif untuk melakukan perubahan.", 403);
       }
       if (selectedSemesterId && /^\d+$/.test(selectedSemesterId)) {
         const [pathname, query = ""] = path.split("?", 2);
         const params = new URLSearchParams(query);
-        params.set("selected_semester_id", selectedSemesterId);
+        if (!params.has("selected_semester_id")) {
+          params.set("selected_semester_id", selectedSemesterId);
+        }
         requestPath = `${pathname}?${params.toString()}`;
       }
     }

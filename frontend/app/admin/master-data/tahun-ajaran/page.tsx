@@ -6,6 +6,7 @@ import AdminIcon from "@/app/admin/_components/AdminIcons";
 import { AdminTableIconButton, Button, Field, InfoBanner, Modal, PageHeading, SearchField, StatCard, StatusBadge, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { EmptyState, ErrorState, LoadingState } from "@/components/lms/state";
 import { ApiError, apiRequest } from "@/lib/api";
+import { notifyActiveSemesterChanged } from "@/lib/semester";
 import { useAdminResource } from "@/app/admin/_components/useAdminApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 
@@ -250,6 +251,7 @@ export default function TahunAjaranPage() {
       setNotice("Tahun ajaran berhasil ditambahkan.");
       setModal(null);
       await refresh();
+      notifyActiveSemesterChanged(selected?.semester.id ?? activeSemester?.id ?? null);
     } catch (cause) {
       await handleRequestError(cause);
     } finally {
@@ -292,6 +294,7 @@ export default function TahunAjaranPage() {
       }
       setModal(null);
       await refresh();
+      notifyActiveSemesterChanged(selected?.semester.id ?? activeSemester?.id ?? null);
     } catch (cause) {
       await handleRequestError(cause);
     } finally {
@@ -309,6 +312,7 @@ export default function TahunAjaranPage() {
       setNotice("Semester aktif berhasil diperbarui.");
       setModal(null);
       await refresh();
+      notifyActiveSemesterChanged(selected?.semester.id ?? activeSemester?.id ?? null);
     } catch (cause) {
       await handleRequestError(cause);
     } finally {

@@ -8,6 +8,7 @@ import shellStyles from "@/components/lms/shell/AppShell.module.css";
 import type { AppNavigationItem } from "@/components/lms/shell/types";
 import { Solar } from "../siswa/_components/icon";
 import { initials, type AuthUser } from "@/lib/auth-types";
+import AcademicPeriodSelector from "@/components/lms/AcademicPeriodSelector";
 import LogoutConfirmModal from "@/components/lms/LogoutConfirmModal";
 
 const menu = [
@@ -66,6 +67,7 @@ function ParentShellContent({ children, user, studentId }: { children: ReactNode
         topbar={{
           title: currentTitle,
           rightSlot: <div className="parent-topbar-actions">
+            <AcademicPeriodSelector role="parent" />
             <div className="parent-user-chip">
               <span className="parent-avatar">{initials(studentName)}</span>
               <span>

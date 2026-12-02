@@ -1,4 +1,4 @@
-/* Pemilih periode akademik pada topbar portal siswa dan guru. */
+/* Pemilih periode akademik global pada topbar semua portal role. */
 .root { position: relative; flex: 0 1 auto; min-width: 0; }
 /* Tombol pemilih semester dibuat ringkas agar ikon dan label tetap proporsional di topbar. */
 .trigger { display: flex; align-items: center; gap: var(--space-sm); width: fit-content; max-width: min(420px, 42vw); min-height: var(--space-2xl); padding: var(--space-sm) var(--space-md); color: var(--color-text-primary); background: var(--color-surface); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-s); font: inherit; font-size: var(--text-l12-size); line-height: var(--text-l12-line); cursor: pointer; }
@@ -9,6 +9,7 @@
 .trigger:hover, .trigger[aria-expanded="true"] { color: var(--color-primary); background: var(--color-primary-tint); }
 .label { min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .readOnly { flex: 0 0 auto; padding: var(--space-xs) var(--space-sm); color: var(--color-warning-dark); background: var(--color-warning-tint); border-radius: var(--radius-pill); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
+.filterBadge { flex: 0 0 auto; padding: var(--space-xs) var(--space-sm); color: var(--color-info-dark); background: var(--color-info-tint); border-radius: var(--radius-pill); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
 .menu { position: absolute; top: calc(100% + var(--space-sm)); right: 0; z-index: 60; width: min(360px, calc(100vw - var(--space-2xl))); max-height: min(420px, 70vh); overflow-y: auto; padding: var(--space-xs); background: var(--color-surface); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-m); box-shadow: var(--shadow-2); }
 .option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); width: 100%; padding: var(--space-sm) var(--space-md); color: var(--color-text-primary); background: transparent; border: 0; border-radius: var(--radius-s); text-align: left; cursor: pointer; }
 .option:hover, .option[aria-selected="true"] { background: var(--color-primary-tint); }
@@ -23,6 +24,6 @@
   .trigger { max-width: 48vw; min-height: 40px; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm); }
   .root .trigger { font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
   .label { max-width: calc(48vw - var(--space-2xl)); }
-  .readOnly { display: none; }
+  .readOnly, .filterBadge { display: none; }
   .menu { left: 50%; right: auto; transform: translateX(-50%); width: min(320px, calc(100vw - var(--space-lg))); }
 }

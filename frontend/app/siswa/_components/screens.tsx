@@ -10,6 +10,7 @@ import {
 } from "./ui";
 import { StudentEmpty, StudentError, StudentLoading } from "./api-state";
 import { ApiError } from "@/lib/api";
+import { useSemesterState } from "@/lib/semester";
 import { useStudentResource } from "@/lib/useStudentResource";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel } from "@/lib/uploadLimits";
@@ -1600,6 +1601,7 @@ export function SubjectDetail() {
   );
 }
 export function Material() {
+  const { isReadOnly: isPreviousSemester } = useSemesterState();
   const params = useParams();
   const slug = typeof params.subject === "string" ? params.subject : String(params.subject?.[0] ?? "");
   const materialId = typeof params.material === "string" ? Number(params.material) : Number(params.material?.[0]);
@@ -1688,6 +1690,7 @@ export function Material() {
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Materi belum tersedia." />;
   const { course, material, allMaterials, materialIndex } = resource.data;
+  const isReadOnly = isPreviousSemester || Boolean(course.is_read_only);
   const completedIds = new Set(course.completed_material_ids ?? []);
   const isCompleted = Boolean(finished || material.is_completed || completedIds.has(material.id));
   const b = `${base}/${studentCourseSlug(course.name)}`;
@@ -1704,7 +1707,7 @@ export function Material() {
   const teacherName = course.teacher?.user?.name ?? "—";
 
   async function markCompleted() {
-    if (isCompleted || saving) return;
+    if (isReadOnly || isCompleted || saving) return;
     setSaving(true);
     setActionError("");
     try {
@@ -1743,11 +1746,11 @@ export function Material() {
             <button
               type="button"
               className="es-md-button es-md-button-primary"
-              disabled={isCompleted || saving}
+              disabled={isReadOnly || isCompleted || saving}
               onClick={() => void markCompleted()}
             >
               <Solar name="check-circle" />
-              {isCompleted ? "Sudah Selesai" : saving ? "Menyimpan..." : "Tandai Sudah Selesai"}
+              {isCompleted ? "Sudah Selesai" : isReadOnly ? "Mode Hanya Lihat" : saving ? "Menyimpan..." : "Tandai Sudah Selesai"}
             </button>
 
             <ButtonLink
@@ -1927,6 +1930,7 @@ export function Material() {
   );
 }
 export function Assignment() {
+  const { isReadOnly: isPreviousSemester } = useSemesterState();
   const params = useParams();
   const subjectSlug = typeof params.subject === "string" ? params.subject : String(params.subject?.[0] ?? "");
   const assignmentId = typeof params.assignment === "string" ? params.assignment : String(params.assignment?.[0] ?? "");
@@ -1962,7 +1966,8 @@ export function Assignment() {
   const fileQuestion = questions.find((q) => q.type === "file_upload");
   const essayQuestions = questions.filter((q) => q.type === "essay");
   const hasObjectiveQuestions = questions.some((q) => q.type === "multiple_choice" || q.type === "true_false");
-  const canAttempt = detail ? detail.can_attempt : !latestSub;
+  const isReadOnly = isPreviousSemester || Boolean(course.is_read_only);
+  const canAttempt = !isReadOnly && (detail ? detail.can_attempt : !latestSub);
 
   function selectFile(selected?: File) {
     if (!selected) return;
@@ -2066,7 +2071,12 @@ export function Assignment() {
             )}
           </Card>
 
-          {hasObjectiveQuestions ? (
+          {isReadOnly ? (
+            <Card className="es-ad-upload-card">
+              <h2>Mode Hanya Lihat</h2>
+              <p className="es-small">Semester sebelumnya hanya dapat dilihat. Pilih semester aktif pada bilah atas untuk mengerjakan dan mengumpulkan tugas atau asesmen.</p>
+            </Card>
+          ) : hasObjectiveQuestions ? (
             <Card className="es-ad-upload-card">
               <h2>Pengerjaan Soal Tugas</h2>
               <p className="es-small">Tugas ini berisi soal pilihan ganda / benar-salah. Buka halaman pengerjaan untuk menjawab seluruh butir soal.</p>

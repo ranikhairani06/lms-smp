@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
+import { clearSelectedSemester } from "@/lib/semester";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -14,10 +15,12 @@ export default function LogoutButton({ className, children }: { className?: stri
     setError("");
     try {
       await apiRequest("auth/logout", { method: "POST" });
+      clearSelectedSemester();
       router.replace("/login");
       router.refresh();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
+        clearSelectedSemester();
         router.replace("/login");
         router.refresh();
         return;
