@@ -76,7 +76,7 @@ export default function AcademicPeriodSelector({ role }: { role: "teacher" | "st
         const current = selectedId === semester.id;
         return <button key={semester.id} type="button" role="option" aria-selected={current} className={styles.option} onClick={() => choose(semester.id)}>
           <span><strong>{year.name} • {semester.name.startsWith("Semester") ? semester.name : `Semester ${semester.name}`}</strong><small>{semester.is_active ? "Semester aktif" : "Sebelumnya · Hanya lihat"}</small></span>
-          {current && <Solar name="check-circle" size={18} />}
+          {current && <Solar name="check-circle" size={18} className={styles.checkIcon} />}
         </button>;
       })}
     </div>}

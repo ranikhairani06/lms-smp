@@ -224,9 +224,16 @@ export function QuizIntro() {
                   event.preventDefault();
                   if (assessment.require_fullscreen) {
                     document.querySelector(".student-app")?.classList.add("es-quiz-fullscreen");
-                    const requestFullscreen = document.documentElement.requestFullscreen;
-                    if (requestFullscreen) {
-                      void requestFullscreen.call(document.documentElement).catch(() => undefined);
+                    const root = document.documentElement as HTMLElement & {
+                      webkitRequestFullscreen?: () => Promise<void> | void;
+                    };
+                    const requestFs = root.requestFullscreen ?? root.webkitRequestFullscreen;
+                    if (requestFs) {
+                      try {
+                        void Promise.resolve(requestFs.call(root)).catch(() => undefined);
+                      } catch {
+                        // Fallback CSS full-viewport tetap aktif di mobile/tablet
+                      }
                     }
                   }
                   router.push(`${b}/kerjakan`);
@@ -426,18 +433,55 @@ export function QuizWork() {
     if (!assessment?.require_fullscreen) return;
     const shell = document.querySelector(".student-app");
     shell?.classList.add("es-quiz-fullscreen");
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const getFsElement = () => doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+    let enteredNativeFullscreen = Boolean(getFsElement());
+    if (!enteredNativeFullscreen) {
+      const requestFs = root.requestFullscreen ?? root.webkitRequestFullscreen;
+      if (requestFs) {
+        try {
+          void Promise.resolve(requestFs.call(root))
+            .then(() => {
+              if (getFsElement()) enteredNativeFullscreen = true;
+            })
+            .catch(() => undefined);
+        } catch {
+          // Fallback CSS full-viewport tetap aktif di mobile/tablet
+        }
+      }
+    }
     const sessionId = assessmentResponse?.exam_session?.id;
-    const restoreShell = () => {
-      if (!document.fullscreenElement) {
-        shell?.classList.remove("es-quiz-fullscreen");
+    const handleFullscreenChange = () => {
+      if (getFsElement()) {
+        enteredNativeFullscreen = true;
+        shell?.classList.add("es-quiz-fullscreen");
+      } else if (enteredNativeFullscreen) {
+        enteredNativeFullscreen = false;
         if (sessionId) void logStudentExamActivity(sessionId, "fullscreen_exit").catch(() => undefined);
       }
     };
-    document.addEventListener("fullscreenchange", restoreShell);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
     return () => {
-      document.removeEventListener("fullscreenchange", restoreShell);
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", handleFullscreenChange);
       shell?.classList.remove("es-quiz-fullscreen");
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      if (getFsElement()) {
+        const exitFs = doc.exitFullscreen ?? doc.webkitExitFullscreen;
+        if (exitFs) {
+          try {
+            void Promise.resolve(exitFs.call(doc)).catch(() => undefined);
+          } catch {
+            // Abaikan error saat keluar fullscreen
+          }
+        }
+      }
     };
   }, [assessment?.require_fullscreen, assessmentResponse?.exam_session?.id, subjectSlug, quizId]);
 
@@ -1069,6 +1113,27 @@ export function QuizResult() {
   const resource = useStudentResource(loadResult);
   const [filter, setFilter] = useState<"semua" | "benar" | "salah" | "menunggu">("semua");
   const [page, setPage] = useState(1);
+  const [isPrinting, setIsPrinting] = useState(false);
+
+  useEffect(() => {
+    const onBeforePrint = () => setIsPrinting(true);
+    const onAfterPrint = () => setIsPrinting(false);
+    window.addEventListener("beforeprint", onBeforePrint);
+    window.addEventListener("afterprint", onAfterPrint);
+    return () => {
+      window.removeEventListener("beforeprint", onBeforePrint);
+      window.removeEventListener("afterprint", onAfterPrint);
+    };
+  }, []);
+
+  const handlePrintResult = () => {
+    setIsPrinting(true);
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        window.print();
+      });
+    });
+  };
 
   if (resource.status === "loading") return <StudentLoading title="Memuat hasil asesmen..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
@@ -1090,9 +1155,12 @@ export function QuizResult() {
     : "—";
 
   const answers = submissionDetail.answers ?? [];
+  const isSubmissionGraded = !gradeHidden && (score !== null || submissionDetail.status === "graded");
   const correctCount = answers.filter((a) => a.is_correct === true).length;
   const wrongCount = answers.filter((a) => a.is_correct === false).length;
-  const pendingCount = answers.filter((a) => a.is_correct === null).length;
+  const unresolvedCount = answers.filter((a) => a.is_correct === null).length;
+  const pendingCount = isSubmissionGraded ? 0 : unresolvedCount;
+  const manualGradedCount = isSubmissionGraded ? unresolvedCount : 0;
 
   const indexedAnswers = answers.map((answer, index) => ({ answer, index }));
   const filteredAnswers = indexedAnswers.filter(({ answer }) => {
@@ -1105,13 +1173,24 @@ export function QuizResult() {
   const pageSize = 5;
   const totalPages = Math.max(1, Math.ceil(filteredAnswers.length / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const visibleAnswers = filteredAnswers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const visibleAnswers = isPrinting
+    ? indexedAnswers
+    : filteredAnswers.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const filterOptions: Array<["semua" | "benar" | "salah" | "menunggu", string]> = [
     ["semua", `Semua (${answers.length})`],
     ["benar", `Benar (${correctCount})`],
     ["salah", `Salah (${wrongCount})`],
-    ...(pendingCount > 0 ? [["menunggu", gradeHidden ? `Belum Dipublikasikan (${pendingCount})` : `Menunggu Nilai (${pendingCount})`] as ["menunggu", string]] : []),
+    ...(unresolvedCount > 0
+      ? [[
+          "menunggu",
+          gradeHidden
+            ? `Belum Dipublikasikan (${unresolvedCount})`
+            : isSubmissionGraded
+              ? `Dinilai Guru (${manualGradedCount})`
+              : `Menunggu Nilai (${pendingCount})`,
+        ] as ["menunggu", string]]
+      : []),
   ];
 
   function formatStudentAnswer(answer: StudentSubmissionDetail["answers"][number]): string {
@@ -1170,7 +1249,7 @@ export function QuizResult() {
           <button
             type="button"
             className="es-qr-print"
-            onClick={() => window.print()}
+            onClick={handlePrintResult}
           >
             <Solar name="download" />
             Unduh Lembar Hasil (PDF)
@@ -1237,7 +1316,15 @@ export function QuizResult() {
             suffix: `/ ${answers.length}`,
             icon: "clipboard-check",
             tone: "blue",
-            hint: gradeHidden ? "Menunggu publikasi nilai guru" : wrongCount > 0 ? `${wrongCount} salah${pendingCount > 0 ? `, ${pendingCount} menunggu nilai` : ""}` : pendingCount > 0 ? `${pendingCount} menunggu penilaian guru` : "Seluruh jawaban tercatat",
+            hint: gradeHidden
+              ? "Menunggu publikasi nilai guru"
+              : wrongCount > 0
+                ? `${wrongCount} salah${pendingCount > 0 ? `, ${pendingCount} menunggu nilai` : manualGradedCount > 0 ? `, ${manualGradedCount} dinilai guru` : ""}`
+                : pendingCount > 0
+                  ? `${pendingCount} menunggu penilaian guru`
+                  : manualGradedCount > 0
+                    ? `${manualGradedCount} soal dinilai guru`
+                    : "Seluruh jawaban tercatat",
           },
         ].map((item) => (
           <Card className="es-qr-stat" key={item.label}>
@@ -1300,7 +1387,9 @@ export function QuizResult() {
                   ? "is-correct"
                   : answer.is_correct === false
                     ? "is-wrong"
-                    : "is-neutral";
+                    : isSubmissionGraded && answer.points_awarded !== null && answer.points_awarded > 0
+                      ? "is-correct"
+                      : "is-neutral";
               const statusText =
                 answer.is_correct === true
                   ? "BENAR"
@@ -1308,7 +1397,9 @@ export function QuizResult() {
                     ? "SALAH"
                     : gradeHidden
                       ? "MENUNGGU PUBLIKASI"
-                      : "MENUNGGU PENILAIAN";
+                      : isSubmissionGraded
+                        ? "DINILAI GURU"
+                        : "MENUNGGU PENILAIAN";
               const pointsText =
                 answer.points_awarded !== null
                   ? `Poin: ${answer.points_awarded} / ${answer.question_points}`

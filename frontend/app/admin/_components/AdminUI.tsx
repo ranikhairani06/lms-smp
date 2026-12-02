@@ -109,7 +109,7 @@ export function ManagementHeaderActions({
 }
 
 // Bagian tampilan: tombol impor dengan outline amber yang konsisten.
-export function ImportDataButton({ onClick, disabled = false, label = "Import Data (CSV)" }: { onClick: () => void; disabled?: boolean; label?: string }) {
+export function ImportDataButton({ onClick, disabled = false, label = "Import Data (Excel)" }: { onClick: () => void; disabled?: boolean; label?: string }) {
   return <Button className={styles.importDataButton} variant="outline" tone="amber" icon="upload-linear" onClick={onClick} disabled={disabled}>{label}</Button>;
 }
 

@@ -101,13 +101,13 @@
 .assessmentPill { min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); font-size: var(--text-l12-size); line-height: var(--text-l12-line); white-space: nowrap; }
 .statusPill { gap: var(--space-xs); }
 .statusPill :global(svg) { flex: 0 0 auto; }
-.subjectTable col:nth-child(1) { width: 16%; }
-.subjectTable col:nth-child(2) { width: 24%; }
-.subjectTable col:nth-child(3) { width: 11%; }
-.subjectTable col:nth-child(4) { width: 11%; }
-.subjectTable col:nth-child(5) { width: 16%; }
-.subjectTable col:nth-child(6) { width: 9%; }
-.subjectTable col:nth-child(7) { width: 13%; }
+.reportStatsTwo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.subjectTable col:nth-child(1) { width: 20%; }
+.subjectTable col:nth-child(2) { width: 26%; }
+.subjectTable col:nth-child(3) { width: 12%; }
+.subjectTable col:nth-child(4) { width: 12%; }
+.subjectTable col:nth-child(5) { width: 18%; }
+.subjectTable col:nth-child(6) { width: 12%; }
 .moduleCell { white-space: nowrap; }
 .assessmentPill { padding-right: var(--space-sm); padding-left: var(--space-sm); }
 .progressCell { display: flex; align-items: center; gap: var(--space-sm); color: var(--color-text-primary); font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); white-space: nowrap; }

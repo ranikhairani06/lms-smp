@@ -77,10 +77,14 @@ export function SubjectSummary({ subject, teacher }: { subject: Subject; teacher
   const activeAssessments = apiAssessments
     .filter(item => item.is_published && (!item.end_at || new Date(item.end_at).getTime() > now))
     .sort((a, b) => {
-      if (!a.end_at) return b.end_at ? 1 : 0;
-      if (!b.end_at) return -1;
-      return new Date(a.end_at).getTime() - new Date(b.end_at).getTime();
-    });
+      const aCreated = (a as { created_at?: string }).created_at || a.start_at || "";
+      const bCreated = (b as { created_at?: string }).created_at || b.start_at || "";
+      const aTime = aCreated ? new Date(aCreated).getTime() : 0;
+      const bTime = bCreated ? new Date(bCreated).getTime() : 0;
+      if (bTime !== aTime) return bTime - aTime;
+      return (b.id ?? 0) - (a.id ?? 0);
+    })
+    .slice(0, 5);
 
   const courseClasses = Array.isArray(apiCourse?.course_classes)
     ? apiCourse.course_classes.filter(item => item && typeof item.course_id === "number")

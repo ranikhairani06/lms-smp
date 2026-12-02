@@ -72,10 +72,10 @@ export default async function ParentProgressPage({
                 : "Perlu Perhatian";
 
           return (
-            <ParentCard className={`parent-subject-progress ${percent >= 75 ? "is-green" : "is-blue"}`} key={`${course.courseId ?? course.slug}`}>
+            <ParentCard className={`parent-subject-progress ${percent >= 75 ? "is-green" : percent >= 60 ? "is-blue" : "is-amber"}`} key={`${course.courseId ?? course.slug}`}>
               <div className="parent-subject-progress-head">
                 <div><h2>{course.courseName}</h2><p>Guru Pengampu: {course.teacherName ?? "—"}</p></div>
-                <div className="parent-subject-progress-value"><div><strong>{percent}%</strong><span>Tuntas</span></div><small>{statusLabel}</small></div>
+                <div className="parent-subject-progress-value"><div><strong>{percent}%</strong><span>Selesai</span></div><small>{statusLabel}</small></div>
               </div>
               <ParentProgressBar value={percent} label={"Progres " + course.courseName} />
               <div className="parent-module-metrics">

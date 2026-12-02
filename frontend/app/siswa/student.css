@@ -1092,6 +1092,10 @@
   .student-app .es-menu-decoration {
     display: none;
   }
+  .student-app .es-top-actions {
+    gap: var(--space-sm);
+    min-width: 0;
+  }
   .student-app .es-user-chip > span:last-child {
     display: none;
   }
@@ -8505,7 +8509,7 @@
   padding: 0;
   gap: 0;
   border-radius: 12px;
-  background: #fafaff;
+  background: var(--color-surface);
 }
 
 .student-app .es-mh-table-wrap {
@@ -8517,6 +8521,7 @@
   min-width: 900px;
   table-layout: fixed;
   border-collapse: collapse;
+  background: var(--color-surface);
 }
 
 .student-app .es-mh .es-mh-table th {
@@ -9436,16 +9441,27 @@
   background: var(--es-bg);
 }
 
-/* Mode pengerjaan kuis menyembunyikan shell LMS, baik fullscreen maupun fallback. */
+/* Mode pengerjaan kuis menyembunyikan shell LMS, baik fullscreen maupun fallback (desktop, tablet, dan mobile). */
 body .student-app.es-quiz-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
   display: block;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  background: var(--color-background);
 }
 
 body .student-app.es-quiz-fullscreen > header,
 body .student-app.es-quiz-fullscreen > aside {
-  display: none;
+  display: none !important;
 }
 
 body .student-app.es-quiz-fullscreen > main {
@@ -9453,15 +9469,105 @@ body .student-app.es-quiz-fullscreen > main {
   grid-column: auto;
   grid-row: auto;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 body .student-app.es-quiz-fullscreen > main > div:first-child {
   min-height: 100vh;
-  padding: 0;
+  min-height: 100dvh;
+  padding: 0 !important;
 }
 
+body .student-app.es-quiz-fullscreen .es-breadcrumb,
+body .student-app.es-quiz-fullscreen .es-skip,
 body .student-app.es-quiz-fullscreen > main > footer,
 body .student-app.es-quiz-fullscreen > main > nav,
 body .student-app.es-quiz-fullscreen > main > div:not(:first-child) {
-  display: none;
+  display: none !important;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1b1d23 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body .student-app {
+    display: block !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body .student-app > header,
+  body .student-app > aside,
+  body .student-app .es-skip,
+  body .student-app .es-breadcrumb,
+  body .student-app > main > footer,
+  body .student-app > main > nav,
+  body .student-app > main > div:not(:first-child) {
+    display: none !important;
+  }
+
+  body .student-app > main,
+  body .student-app > main > div:first-child,
+  body .student-app .es-page {
+    display: block !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .student-app .es-qr {
+    gap: 14px !important;
+  }
+
+  .student-app .es-qr-back,
+  .student-app .es-qr-print,
+  .student-app .es-qr-filters,
+  .student-app .es-qr-pagination {
+    display: none !important;
+  }
+
+  .student-app .es-qr .es-card,
+  .student-app .es-qr-heading,
+  .student-app .es-qr-score-card,
+  .student-app .es-qr-stat,
+  .student-app .es-qr-review-heading,
+  .student-app .es-qr-review-card {
+    box-shadow: none !important;
+    border: 1px solid #d5dae5 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .student-app .es-qr-heading {
+    padding: 16px !important;
+  }
+
+  .student-app .es-qr-score-card,
+  .student-app .es-qr-review-heading,
+  .student-app .es-qr-review-card {
+    padding: 14px 16px !important;
+  }
+
+  .student-app .es-qr-stats {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+
+  .student-app .es-qr-review-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
 }

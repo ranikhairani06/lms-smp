@@ -70,7 +70,7 @@ function ParentShellContent({ children, user, studentId }: { children: ReactNode
               <span className="parent-avatar">{initials(studentName)}</span>
               <span>
                 <strong>{studentName}</strong>
-                <small>Orang tua / Wali</small>
+                <small>Orang tua/wali</small>
               </span>
             </div>
           </div>,

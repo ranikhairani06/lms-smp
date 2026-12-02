@@ -863,14 +863,23 @@ export function SubjectDetail() {
     item.title.toLowerCase().includes(search.toLowerCase()),
   );
 
-  const filteredAssessments = assessments.filter((item) => {
-    const matchesSearch = item.title.toLowerCase().includes(search.toLowerCase());
-    if (!matchesSearch) return false;
-    if (assessmentTypeFilter === "all") return true;
-    if (assessmentTypeFilter === "task") return item.assessment_type === "practice" && !item.is_exam;
-    if (assessmentTypeFilter === "quiz") return item.assessment_type !== "practice" || item.is_exam;
-    return true;
-  });
+  const filteredAssessments = assessments
+    .filter((item) => {
+      const matchesSearch = item.title.toLowerCase().includes(search.toLowerCase());
+      if (!matchesSearch) return false;
+      if (assessmentTypeFilter === "all") return true;
+      if (assessmentTypeFilter === "task") return item.assessment_type === "practice" && !item.is_exam;
+      if (assessmentTypeFilter === "quiz") return item.assessment_type !== "practice" || item.is_exam;
+      return true;
+    })
+    .sort((a, bItem) => {
+      const aDate = (a as { created_at?: string }).created_at || a.start_at || "";
+      const bDate = (bItem as { created_at?: string }).created_at || bItem.start_at || "";
+      const aTime = aDate ? new Date(aDate).getTime() : 0;
+      const bTime = bDate ? new Date(bDate).getTime() : 0;
+      if (bTime !== aTime) return bTime - aTime;
+      return (bItem.id ?? 0) - (a.id ?? 0);
+    });
 
   return (
     <>
@@ -2252,6 +2261,7 @@ export function Assignment() {
 export function LearningProgress() {
   const [search, setSearch] = useState("");
   const [activity, setActivity] = useState("all");
+  const [page, setPage] = useState(1);
   const resource = useStudentResource(loadStudentCourses, (data) => data.data.length === 0);
   if (resource.status === "loading") return <StudentLoading title="Memuat progres pembelajaran..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
@@ -2358,6 +2368,11 @@ export function LearningProgress() {
     );
   });
 
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pagedRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   return (
     <div className="es-lp">
       <Card className="es-lp-heading">
@@ -2399,6 +2414,156 @@ export function LearningProgress() {
           </Card>
         ))}
       </div>
+
+      <Card className="es-lp-results">
+        <div className="es-lp-results-heading">
+          <h2>Nilai Tugas &amp; Asesmen</h2>
+
+          <div className="es-lp-results-actions">
+            <label className="es-lp-search">
+              <Solar name="magnifier" />
+              <input
+                aria-label="Cari aktivitas atau materi"
+                placeholder="Cari aktivitas atau materi..."
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
+
+            <div className="es-lp-filter">
+              <select
+                aria-label="Filter aktivitas"
+                value={activity}
+                onChange={(event) => {
+                  setActivity(event.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="all">Semua Aktivitas</option>
+                <option value="assignment">Tugas</option>
+                <option value="quiz">Kuis &amp; Ujian</option>
+              </select>
+              <Solar name="alt-arrow-down" />
+            </div>
+          </div>
+        </div>
+
+        <div className="es-lp-table-wrap">
+          <table className="es-lp-table">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Aktivitas &amp; Materi</th>
+                <th>Mata Pelajaran</th>
+                <th>Skor</th>
+                <th>Status &amp; Aksi</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {pagedRows.map((row, index) => (
+                <tr key={row.id}>
+                  <td>{(currentPage - 1) * pageSize + index + 1}</td>
+
+                  <td>
+                    <div className="es-lp-activity">
+                      <span
+                        className={`es-lp-activity-icon ${
+                          row.type === "quiz"
+                            ? "es-lp-yellow"
+                            : "es-lp-blue"
+                        }`}
+                      >
+                        <Solar
+                          name={
+                            row.type === "assignment"
+                              ? "document-text"
+                              : "clipboard-text"
+                          }
+                          variant={
+                            row.type === "assignment" ? "bold" : "linear"
+                          }
+                        />
+                      </span>
+
+                      <div>
+                        <strong>{row.title}</strong>
+                        <p>Diserahkan: {row.date}</p>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td>{row.subject}</td>
+
+                  <td>
+                    <div className="es-lp-result-score">
+                      <strong>{row.score !== null ? row.score : "—"}</strong>
+                    </div>
+                  </td>
+
+                  <td>
+                    <div className="es-lp-status-action">
+                      <span>{row.statusLabel}</span>
+                      <Link href={row.href}>
+                        {row.action}
+                        <Solar name="arrow-right" />
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+
+              {!pagedRows.length && (
+                <tr>
+                  <td colSpan={5}>
+                    Belum ada riwayat nilai tugas atau asesmen.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="es-lp-results-footer">
+          <span>
+            Menampilkan {pagedRows.length} dari {filtered.length} entri
+          </span>
+          {totalPages > 1 && (
+            <div className="es-lp-pagination" aria-label="Navigasi halaman nilai">
+              <button
+                type="button"
+                aria-label="Halaman sebelumnya"
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                <Solar name="alt-arrow-left" />
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  className={pageNum === currentPage ? "is-active" : ""}
+                  aria-current={pageNum === currentPage ? "page" : undefined}
+                  onClick={() => setPage(pageNum)}
+                >
+                  {pageNum}
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-label="Halaman berikutnya"
+                disabled={currentPage === totalPages}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                <Solar name="alt-arrow-right" />
+              </button>
+            </div>
+          )}
+        </div>
+      </Card>
 
       <div className="es-lp-courses">
         {courses.map((course) => (
@@ -2465,123 +2630,6 @@ export function LearningProgress() {
           </Card>
         ))}
       </div>
-
-      <Card className="es-lp-results">
-        <div className="es-lp-results-heading">
-          <h2>Nilai Tugas &amp; Asesmen</h2>
-
-          <div className="es-lp-results-actions">
-            <label className="es-lp-search">
-              <Solar name="magnifier" />
-              <input
-                aria-label="Cari aktivitas atau materi"
-                placeholder="Cari aktivitas atau materi..."
-                value={search}
-                onChange={(event) =>
-                  setSearch(event.target.value)
-                }
-              />
-            </label>
-
-            <div className="es-lp-filter">
-              <select
-                aria-label="Filter aktivitas"
-                value={activity}
-                onChange={(event) =>
-                  setActivity(event.target.value)
-                }
-              >
-                <option value="all">Semua Aktivitas</option>
-                <option value="assignment">Tugas</option>
-                <option value="quiz">Kuis &amp; Ujian</option>
-              </select>
-              <Solar name="alt-arrow-down" />
-            </div>
-          </div>
-        </div>
-
-        <div className="es-lp-table-wrap">
-          <table className="es-lp-table">
-            <thead>
-              <tr>
-                <th>No</th>
-                <th>Aktivitas &amp; Materi</th>
-                <th>Mata Pelajaran</th>
-                <th>Skor</th>
-                <th>Status &amp; Aksi</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filtered.map((row, index) => (
-                <tr key={row.id}>
-                  <td>{index + 1}</td>
-
-                  <td>
-                    <div className="es-lp-activity">
-                      <span
-                        className={`es-lp-activity-icon ${
-                          row.type === "quiz"
-                            ? "es-lp-yellow"
-                            : "es-lp-blue"
-                        }`}
-                      >
-                        <Solar
-                          name={
-                            row.type === "assignment"
-                              ? "document-text"
-                              : "clipboard-text"
-                          }
-                          variant={
-                            row.type === "assignment" ? "bold" : "linear"
-                          }
-                        />
-                      </span>
-
-                      <div>
-                        <strong>{row.title}</strong>
-                        <p>Diserahkan: {row.date}</p>
-                      </div>
-                    </div>
-                  </td>
-
-                  <td>{row.subject}</td>
-
-                  <td>
-                    <div className="es-lp-result-score">
-                      <strong>{row.score !== null ? row.score : "—"}</strong>
-                    </div>
-                  </td>
-
-                  <td>
-                    <div className="es-lp-status-action">
-                      <span>{row.statusLabel}</span>
-                      <Link href={row.href}>
-                        {row.action}
-                        <Solar name="arrow-right" />
-                      </Link>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-
-              {!filtered.length && (
-                <tr>
-                  <td colSpan={5}>
-                    Belum ada riwayat nilai tugas atau asesmen.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="es-lp-results-footer">
-          <span>
-            Menampilkan {filtered.length} dari {rows.length} entri
-          </span>
-        </div>
-      </Card>
     </div>
   );
 }

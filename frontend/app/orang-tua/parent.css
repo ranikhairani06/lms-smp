@@ -1585,6 +1585,15 @@
 .parent-subject-progress.is-green .parent-progress-track > span {
   background: var(--color-success);
 }
+
+.parent-subject-progress.is-amber .parent-subject-progress-value strong,
+.parent-subject-progress.is-amber .parent-subject-progress-value small {
+  color: var(--color-warning-dark);
+}
+
+.parent-subject-progress.is-amber .parent-progress-track > span {
+  background: var(--color-warning);
+}
  
 .parent-module-metrics {
   display: grid;

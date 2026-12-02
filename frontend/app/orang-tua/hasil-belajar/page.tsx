@@ -79,9 +79,9 @@ export default async function ParentResultsPage({
         />
       </div>
       <ParentCard className="parent-results-card">
-        <div className="parent-section-title parent-results-heading"><div><h2>Rekapitulasi Nilai Capaian Pembelajaran Siswa</h2><p>Daftar akumulasi nilai tugas, asesmen formatif, dan ujian tengah semester.</p></div></div>
+        <div className="parent-section-title parent-results-heading"><div><h2>Rekapitulasi Nilai Capaian Pembelajaran Siswa</h2><p>Daftar rata-rata nilai tugas, asesmen, dan nilai akhir.</p></div></div>
         <div className="parent-table-wrap" tabIndex={0} role="region" aria-label="Rekapitulasi hasil belajar"><table className="parent-results-table">
-          <thead><tr><th>No</th><th>Mata Pelajaran</th><th>Guru Pengampu</th><th>KKTP</th><th>Tugas</th><th>Formatif</th><th>UTS</th><th>Nilai Akhir</th><th>Status</th><th>Rincian</th></tr></thead>
+          <thead><tr><th>No</th><th>Mata Pelajaran</th><th>Guru Pengampu</th><th>Tugas</th><th>Asesmen</th><th>Nilai Akhir</th><th>Status</th><th>Rincian</th></tr></thead>
           <tbody>{parentSubjectResults.map((subject, index) => {
             const statusClass = subject.status === "Tuntas" || subject.status === "Tersedia"
               ? "is-done"
@@ -95,7 +95,7 @@ export default async function ParentResultsPage({
                 : undefined;
             return <tr key={subject.slug}>
               <td>{String(index + 1).padStart(2, "0")}</td><td><strong>{subject.name}</strong></td><td>{subject.teacher}</td>
-              <td>{formatScore(subject.kktp)}</td><td>{formatScore(subject.task)}</td><td>{formatScore(subject.formative)}</td><td>{formatScore(subject.uts)}</td>
+              <td>{formatScore(subject.task)}</td><td>{formatScore(subject.assessment)}</td>
               <td><strong className={avgClass}>{formatScore(subject.average)}</strong></td>
               <td><span className={`parent-status ${statusClass}`}>{subject.status}</span></td>
               <td><Link className="parent-detail-link" href={withStudentQuery(`/orang-tua/hasil-belajar/${subject.slug}`, studentId)} aria-label={`Lihat detail nilai ${subject.name}`}>Lihat Rincian <Solar name="alt-arrow-right" /></Link></td>

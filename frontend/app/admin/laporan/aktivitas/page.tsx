@@ -320,7 +320,7 @@ export default function LaporanAktivitasPage() {
       const blob = await response.blob();
       const disposition = response.headers.get("content-disposition") || "";
       const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
-      const filename = match?.[1] ? decodeURIComponent(match[1]) : "laporan-aktivitas.xlsx";
+      const filename = match?.[1] ? decodeURIComponent(match[1]) : "laporan-aktivitas.csv";
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -335,7 +335,7 @@ export default function LaporanAktivitasPage() {
   };
 
   return <>
-    <PageHeading breadcrumbs={["LMS", "Laporan", "Laporan Aktivitas"]} title="Laporan Aktivitas Pengguna" description="Riwayat aktivitas pengguna di sistem. Hanya dapat dilihat." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" disabled={exporting} onClick={() => void exportLogs()}>{exporting ? "Mengekspor..." : "Ekspor Log (XLS)"}</Button>} />
+    <PageHeading breadcrumbs={["LMS", "Laporan", "Laporan Aktivitas"]} title="Laporan Aktivitas Pengguna" description="Riwayat aktivitas pengguna di sistem. Hanya dapat dilihat." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" disabled={exporting} onClick={() => void exportLogs()}>{exporting ? "Mengekspor..." : "Ekspor Log (CSV)"}</Button>} />
     {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={12} /> Rentang Tanggal</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={range} onChange={(event) => setRange(event.target.value)}><option>7 Hari Terakhir</option><option>30 Hari Terakhir</option><option>Bulan Ini</option><option>Semua Waktu</option></select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>

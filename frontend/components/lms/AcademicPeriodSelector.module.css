@@ -1,11 +1,11 @@
 /* Pemilih periode akademik pada topbar portal siswa dan guru. */
-.root { position: relative; flex: 0 1 auto; }
+.root { position: relative; flex: 0 1 auto; min-width: 0; }
 /* Tombol pemilih semester dibuat ringkas agar ikon dan label tetap proporsional di topbar. */
 .trigger { display: flex; align-items: center; gap: var(--space-sm); width: fit-content; max-width: min(420px, 42vw); min-height: var(--space-2xl); padding: var(--space-sm) var(--space-md); color: var(--color-text-primary); background: var(--color-surface); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-s); font: inherit; font-size: var(--text-l12-size); line-height: var(--text-l12-line); cursor: pointer; }
 .root .trigger { font-family: var(--font-family); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
 .root .trigger :global(.es-icon) { display: block; flex: 0 0 auto; vertical-align: middle; }
-.root .trigger .calendarIcon { width: 18px; height: 18px; min-width: 18px; transform: translateY(-1px); }
-.root .trigger .chevronIcon { width: 16px; height: 16px; min-width: 16px; transform: translateY(-1px); }
+.root .trigger .calendarIcon { width: 18px; height: 18px; min-width: 18px; }
+.root .trigger .chevronIcon { width: 16px; height: 16px; min-width: 16px; }
 .trigger:hover, .trigger[aria-expanded="true"] { color: var(--color-primary); background: var(--color-primary-tint); }
 .label { min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .readOnly { flex: 0 0 auto; padding: var(--space-xs) var(--space-sm); color: var(--color-warning-dark); background: var(--color-warning-tint); border-radius: var(--radius-pill); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
@@ -15,12 +15,14 @@
 .option strong, .option small { display: block; }
 .option strong { font-size: var(--text-l12-size); line-height: var(--text-l12-line); font-weight: var(--font-weight-semibold); }
 .option small { margin-top: var(--space-xs); color: var(--color-text-secondary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
+.root .option .checkIcon { width: 18px; height: 18px; min-width: 18px; color: var(--color-primary); flex: 0 0 auto; }
 .option[aria-selected="true"] > svg { color: var(--color-primary); flex: 0 0 auto; }
 .empty { display: block; padding: var(--space-md); color: var(--color-text-secondary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
 
 @media (max-width: 640px) {
-  .trigger { max-width: 64vw; gap: var(--space-xs); padding: var(--space-sm); }
+  .trigger { max-width: 48vw; min-height: 40px; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm); }
   .root .trigger { font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
-  .label { max-width: calc(64vw - var(--space-2xl)); }
+  .label { max-width: calc(48vw - var(--space-2xl)); }
   .readOnly { display: none; }
+  .menu { left: 50%; right: auto; transform: translateX(-50%); width: min(320px, calc(100vw - var(--space-lg))); }
 }

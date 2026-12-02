@@ -363,8 +363,11 @@ export function parentSubjects(
     const formativeScores = scoredBy("daily_exam");
     const utsScores = scoredBy("midterm");
     const finalScores = scoredBy("final");
+    const taskAvg = average(taskScores);
+    const assessmentAvg = average(assessmentScores);
+    const componentAverages = [taskAvg, assessmentAvg].filter((value): value is number => value !== null);
     const allScores = entries.map((entry) => entry.score).filter((score): score is number => score !== null);
-    const subjectAverage = average(allScores);
+    const subjectAverage = componentAverages.length > 0 ? average(componentAverages) : average(allScores);
 
     const kktpValues = [...new Set(entries.map((entry) => entry.passingScore).filter((value): value is number => value !== null))];
     const kktp = kktpValues.length === 1 ? kktpValues[0] : null;
@@ -386,9 +389,9 @@ export function parentSubjects(
       name: group.name,
       teacher: group.teacher ?? "—",
       kktp,
-      task: average(taskScores),
+      task: taskAvg,
       taskCount: taskScores.length,
-      assessment: average(assessmentScores),
+      assessment: assessmentAvg,
       assessmentCount: assessmentScores.length,
       formative: average(formativeScores),
       formativeCount: formativeScores.length,

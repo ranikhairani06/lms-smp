@@ -288,7 +288,10 @@ export default function LaporanNilaiPage() {
         return;
       }
       const blob = await response.blob();
-      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "laporan-nilai.xlsx"; link.click(); URL.revokeObjectURL(url);
+      const disposition = response.headers.get("content-disposition") || "";
+      const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+      const filename = match?.[1] ? decodeURIComponent(match[1]) : "laporan-nilai.csv";
+      const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url);
     } catch { setExportError("Tidak dapat terhubung ke server. Silakan coba lagi."); }
   };
   const applyFilters = () => { setApplied({ year, level, rombel, subject }); setPage(1); setSummaryPage(1); };
@@ -297,7 +300,7 @@ export default function LaporanNilaiPage() {
   const dataError = error || years.error || semesters.error || classes.error || subjectsResource.error;
 
   return <>
-    <PageHeading className={styles.pageHeader} breadcrumbs={["LMS", "Laporan", "Laporan Nilai"]} title="Laporan Nilai & Ketercapaian Hasil Belajar" description="Rekapitulasi nilai formatif, UTS, UAS, dan capaian KKTP. Data terhubung otomatis dengan data kelas dan siswa." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={() => void exportReport()}>Ekspor Log (XLS)</Button>} />
+    <PageHeading className={styles.pageHeader} breadcrumbs={["LMS", "Laporan", "Laporan Nilai"]} title="Laporan Nilai & Ketercapaian Hasil Belajar" description="Rekapitulasi nilai formatif, UTS, UAS, dan hasil belajar. Data terhubung otomatis dengan data kelas dan siswa." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={() => void exportReport()}>Ekspor Log (CSV)</Button>} />
     {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={13} /> Tahun Ajaran</span><span className={styles.selectWrap}><select value={year} onChange={(event) => setYear(event.target.value)}><option value="all">Semua Tahun Ajaran</option>{activeSemesters.map((semester) => { const yearName = semester.academic_year?.name || semester.academicYear?.name || activeYears.find((item) => item.id === semester.academic_year_id)?.name || "—"; return <option key={semester.id} value={`${semester.academic_year_id}:${semester.id}`}>{yearName} – {semester.name}</option>; })}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
@@ -307,8 +310,7 @@ export default function LaporanNilaiPage() {
       <div className={styles.filterActions}><Button className={styles.applyFilterButton} icon="slider-horizontal-linear" onClick={applyFilters}>Terapkan Filter</Button><Button className={styles.resetButton} variant="ghost" icon="refresh-linear" onClick={resetFilters}>Reset</Button></div>
     </div></Panel>
     {dataLoading ? <LoadingState title="Memuat laporan nilai..." /> : dataError ? <ErrorState title={dataError} action={<Button variant="outline" onClick={() => { void loadReport(); void years.reload(); void semesters.reload(); void classes.reload(); void subjectsResource.reload(); }}>Coba Lagi</Button>} /> : <>
-      <div className={s.reportStats}>
-        <StatCard variant="report" label="Perlu Perhatian" value={text(failed)} footer="—" footerTone="warning" icon="danger-triangle-linear" tone="warning" />
+      <div className={`${s.reportStats} ${styles.reportStatsTwo}`}>
         <StatCard variant="report" label="Total Mata Pelajaran" value={`${subjectsResource.data?.length ?? 0} Mata Pelajaran`} valueFullWidth icon="book-2-linear" tone="primary" hideEmptyDetail />
         <StatCard variant="report" label="Asesmen Tercatat" value={String(distinctAssessmentsCount)} footer="Sesuai filter aktif" footerTone="warning" icon="clipboard-check-linear" tone="warning" />
       </div>
@@ -331,13 +333,10 @@ export default function LaporanNilaiPage() {
                   <th key={col.key} className={styles.numericHeading}>{col.title}</th>
                 ))}
                 <th className={styles.numericHeading}>Nilai Akhir</th>
-                <th>Keterangan KKTP</th>
               </tr>
             </thead>
             <tbody>
-              {currentStudentRows.map((studentRow) => {
-                const tone = studentRow.kktpResult === "Tuntas" ? "success" : studentRow.kktpResult === "Belum Tuntas" ? "warning" : "neutral";
-                return (
+              {currentStudentRows.map((studentRow) => (
                   <tr key={studentRow.studentId}>
                     <td>
                       <div className={styles.studentIdentity}>
@@ -351,31 +350,23 @@ export default function LaporanNilaiPage() {
                       <td key={col.key} className={styles.numericCell}>{formatNumber(studentRow.scoresByKey[col.key])}</td>
                     ))}
                     <td className={styles.numericCell}><strong>{formatNumber(studentRow.finalScore)}</strong></td>
-                    <td>
-                      <StatusBadge className={styles.statusPill} tone={tone}>
-                        <AdminIcon name={studentRow.kktpResult === "Tuntas" ? "check-circle-bold" : "danger-triangle-bold"} size={12} />
-                        {studentRow.kktpResult}
-                      </StatusBadge>
-                    </td>
                   </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         )}
       </div>{hasPreviewFilter && studentLedgerRows.length > 0 && <Pagination className={styles.pagination} controlsClassName={styles.pageControls} currentPageClassName={styles.currentPage} current={currentPage} total={pageCount} variant="directory" onChange={setPage} label={`Menampilkan ${currentStudentRows.length} dari ${studentLedgerRows.length} siswa`} emphasizeLabelNumbers />}</Panel>
       <Panel className={styles.reportPanel}><div className={styles.panelTitle}><h2>Ringkasan Pembelajaran per Mata Pelajaran</h2></div><div className={styles.tableWrap}>
-        {subjectRows.length === 0 ? <EmptyState title="Belum ada ringkasan pembelajaran" description="Data ringkasan akan tampil setelah ada pembelajaran atau pengumpulan nilai." /> : <table className={`${s.dataTable} ${styles.subjectTable}`}><colgroup><col /><col /><col /><col /><col /><col /><col /></colgroup>
-          <thead><tr><th>Mata Pelajaran / Rombel</th><th>Guru Pengampu</th><th>Modul</th><th>Asesmen Aktif</th><th>Rata-rata Progres</th><th className={styles.numericHeading}>Rata-rata Nilai</th><th>Keterangan KKTP</th></tr></thead>
-          <tbody>{currentSubjectRows.map((row) => { const evaluated = row.passed + row.failed; const kktpResult = evaluated > 0 && row.passed === evaluated ? "Tuntas" : evaluated > 0 && row.failed === evaluated ? "Perlu Perhatian" : "—"; return <tr key={row.key}>
+        {subjectRows.length === 0 ? <EmptyState title="Belum ada ringkasan pembelajaran" description="Data ringkasan akan tampil setelah ada pembelajaran atau pengumpulan nilai." /> : <table className={`${s.dataTable} ${styles.subjectTable}`}><colgroup><col /><col /><col /><col /><col /><col /></colgroup>
+          <thead><tr><th>Mata Pelajaran / Rombel</th><th>Guru Pengampu</th><th>Modul</th><th>Asesmen Aktif</th><th>Rata-rata Progres</th><th className={styles.numericHeading}>Rata-rata Nilai</th></tr></thead>
+          <tbody>{currentSubjectRows.map((row) => <tr key={row.key}>
             <td><span className={styles.subjectIdentity}><strong>{row.subject}</strong><small>{row.className}</small></span></td>
             <td><div className={styles.teacherIdentity}><AvatarInitials initials={row.teacher.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")} tone="primary" /><span><strong>{row.teacher}</strong><small>{row.teacherEmployeeNo ? `NIP: ${row.teacherEmployeeNo}` : "—"}</small></span></div></td>
             <td className={styles.moduleCell}>{typeof row.modulesCount === "number" ? `${row.modulesCount} Modul` : "—"}</td>
             <td><StatusBadge className={styles.assessmentPill} tone={typeof row.activeAssessmentsCount === "number" && row.activeAssessmentsCount > 0 ? "info" : "neutral"}>{typeof row.activeAssessmentsCount === "number" ? `${row.activeAssessmentsCount} Aktif` : "—"}</StatusBadge></td>
             <td><div className={styles.progressCell}>{typeof row.averageProgressPercent === "number" ? <><ProgressBar value={Math.max(0, Math.min(100, row.averageProgressPercent))} tone={row.averageProgressPercent < 50 ? "warning" : "primary"} /><span>{row.averageProgressPercent.toFixed(1)}%</span></> : <span>—</span>}</div></td>
             <td className={styles.numericCell}>{row.average === null ? "—" : row.average < 75 ? <ScoreChip>{row.average.toFixed(1)}</ScoreChip> : <strong>{row.average.toFixed(1)}</strong>}</td>
-            <td><StatusBadge className={styles.statusPill} tone={kktpResult === "Tuntas" ? "success" : kktpResult === "Perlu Perhatian" ? "warning" : "neutral"}><AdminIcon name={kktpResult === "Tuntas" ? "check-circle-linear" : "danger-triangle-linear"} size={12} />{kktpResult}</StatusBadge></td>
-          </tr>; })}</tbody>
+          </tr>)}</tbody>
         </table>}
       </div><Pagination className={styles.pagination} controlsClassName={styles.pageControls} currentPageClassName={styles.currentPage} current={currentSummaryPage} total={summaryPageCount} variant="directory" onChange={setSummaryPage} label={`Menampilkan ${currentSubjectRows.length} dari ${subjectRows.length} ringkasan`} emphasizeLabelNumbers /></Panel>
     </>}

@@ -16,14 +16,16 @@ export function Solar({
 }) {
   const key = `${name}-${variant}` as keyof typeof icons.icons;
   const data = icons.icons[key];
+  const viewWidth = icons.width ?? 24;
+  const viewHeight = icons.height ?? 24;
 
   return (
     <Icon
-      icon={{ ...data, width: size, height: size }}
+      icon={data ? { width: viewWidth, height: viewHeight, ...data } : { width: viewWidth, height: viewHeight, body: "" }}
       width={size}
       height={size}
       aria-hidden="true"
-      className={`es-icon ${className}`}
+      className={["es-icon", className].filter(Boolean).join(" ")}
     />
   );
 }
