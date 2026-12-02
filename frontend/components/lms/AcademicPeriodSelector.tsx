@@ -53,7 +53,7 @@ export default function AcademicPeriodSelector({ role }: { role: "teacher" | "st
 
   const periods = useMemo(() => years.flatMap((year) => (year.semesters ?? []).map((semester) => ({ year, semester }))), [years]);
   const selected = periods.find((period) => period.semester.id === selectedId);
-  const label = selected ? `${selected.year.name} • ${selected.semester.name.startsWith("Semester") ? selected.semester.name : `Semester ${selected.semester.name}`}` : loading ? "Memuat periode..." : "Periode belum tersedia";
+  const label = selected ? `${selected.year.name} • ${selected.semester.name.startsWith("Semester") ? selected.semester.name : `Semester ${selected.semester.name}`}` : loading ? "Memuat periode..." : "Pilih semester";
   const isReadOnly = Boolean(selected && !selected.semester.is_active);
 
   function choose(id: number) {
