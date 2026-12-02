@@ -35,6 +35,8 @@ export function setSelectedSemesterCookie(semesterId: number | null): void {
 
 export function setSelectedSemester(semesterId: number | null, activeSemesterId?: number | null): void {
   if (typeof window === "undefined") return;
+  const prevSelected = getSelectedSemesterId();
+  const prevActive = getActiveSemesterId();
   if (activeSemesterId !== undefined) {
     if (activeSemesterId === null) {
       window.localStorage.removeItem(ACTIVE_SEMESTER_STORAGE_KEY);
@@ -48,9 +50,12 @@ export function setSelectedSemester(semesterId: number | null, activeSemesterId?
     window.localStorage.setItem(SELECTED_SEMESTER_STORAGE_KEY, String(semesterId));
   }
   setSelectedSemesterCookie(semesterId);
-  window.dispatchEvent(new CustomEvent(SEMESTER_CHANGE_EVENT, {
-    detail: { semesterId, activeSemesterId: activeSemesterId ?? getActiveSemesterId() },
-  }));
+  const nextActive = activeSemesterId !== undefined ? activeSemesterId : prevActive;
+  if (prevSelected !== semesterId || prevActive !== nextActive) {
+    window.dispatchEvent(new CustomEvent(SEMESTER_CHANGE_EVENT, {
+      detail: { semesterId, activeSemesterId: nextActive, source: "selection" },
+    }));
+  }
 }
 
 export function notifyActiveSemesterChanged(activeSemesterId: number | null): void {
@@ -61,7 +66,7 @@ export function notifyActiveSemesterChanged(activeSemesterId: number | null): vo
     window.localStorage.setItem(ACTIVE_SEMESTER_STORAGE_KEY, String(activeSemesterId));
   }
   window.dispatchEvent(new CustomEvent(SEMESTER_CHANGE_EVENT, {
-    detail: { semesterId: getSelectedSemesterId(), activeSemesterId },
+    detail: { semesterId: getSelectedSemesterId(), activeSemesterId, source: "active-change" },
   }));
 }
 

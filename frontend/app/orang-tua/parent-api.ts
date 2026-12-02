@@ -70,10 +70,19 @@ export type ParentSubjectSummary = {
   scoredCount: number;
 };
 
+export type ParentSelectedSemester = {
+  id: number;
+  academicYearId: number | null;
+  semesterNumber: number | null;
+  name: string;
+  isActive: boolean;
+};
+
 export type ParentDashboardData = {
   student: RecordValue | null;
   children: ParentChildOption[];
   academicYearName: string | null;
+  selectedSemester: ParentSelectedSemester | null;
   courseProgress: ParentCourseProgressRow[];
   submissions: ParentSubmissionRow[];
   availableAssessments: ParentAvailableAssessment[];
@@ -302,10 +311,24 @@ export const getParentDashboard = cache(async function getParentDashboardData(st
       ? (number(rawAlerts.pending_grading) ?? 0)
       : submissions.filter((item) => item.status === "submitted").length;
 
+    const rawSelectedSemester = isRecord(data.selected_semester) ? data.selected_semester : null;
+    const selectedSemesterId = number(rawSelectedSemester?.id);
+    const selectedSemesterName = text(rawSelectedSemester?.name);
+    const selectedSemester: ParentSelectedSemester | null = selectedSemesterId !== null && selectedSemesterName
+      ? {
+          id: selectedSemesterId,
+          academicYearId: number(rawSelectedSemester?.academic_year_id),
+          semesterNumber: number(rawSelectedSemester?.semester_number),
+          name: selectedSemesterName,
+          isActive: rawSelectedSemester?.is_active === true,
+        }
+      : null;
+
     return {
       student,
       children: childrenList,
       academicYearName: text(record(data.academic_year).name),
+      selectedSemester,
       courseProgress,
       submissions,
       availableAssessments,

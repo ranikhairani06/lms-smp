@@ -30,7 +30,8 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       credentials: "same-origin",
       cache: "no-store",
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(
       "Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.",
       503,
@@ -46,9 +47,12 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     const statusMessage = [401, 403, 404, 409].includes(response.status) || response.status >= 500
       ? messageForStatus(response.status)
       : "";
+    const isReadOnlySemesterError = response.status === 403 && rawMessage.includes("Semester sebelumnya");
     const message = response.status === 422
       ? validation || rawMessage || messageForStatus(response.status)
-      : statusMessage || rawMessage || messageForStatus(response.status);
+      : isReadOnlySemesterError
+        ? rawMessage
+        : statusMessage || rawMessage || messageForStatus(response.status);
     throw new ApiError(message, response.status, fieldErrors, data);
   }
   return data as T;

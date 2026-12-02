@@ -43,17 +43,30 @@ function formatSemesterLabel(yearName: string, semesterName: string): string {
   return `${yearName} • ${normalized}`;
 }
 
-export default function AcademicPeriodSelector({ role }: { role: AcademicPeriodRole }) {
+function resolvePeriodEndpoint(role: AcademicPeriodRole, endpoint?: string): string {
+  if (endpoint) return endpoint;
+  if (role === "admin") return "admin/academic-periods";
+  return `${role}/academic-years`;
+}
+
+export default function AcademicPeriodSelector({
+  role,
+  endpoint,
+}: {
+  role: AcademicPeriodRole;
+  endpoint?: string;
+}) {
   const [years, setYears] = useState<Year[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
+  const resolvedEndpoint = resolvePeriodEndpoint(role, endpoint);
 
   const loadPeriods = useCallback(async () => {
     try {
-      const response = await apiRequest<PeriodResponse>("academic-periods");
+      const response = await apiRequest<PeriodResponse>(resolvedEndpoint);
       const data = response?.data ?? {};
       const list = data.academic_years ?? data.academic_years_list ?? [];
       const currentYear = data.active_year ?? list.find((year) => year.is_active);
@@ -76,13 +89,16 @@ export default function AcademicPeriodSelector({ role }: { role: AcademicPeriodR
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [resolvedEndpoint]);
 
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(() => (active ? loadPeriods() : undefined));
-    const onSemesterEvent = () => {
-      if (active) void loadPeriods();
+    const onSemesterEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ source?: string }>).detail;
+      if (active && detail?.source === "active-change") {
+        void loadPeriods();
+      }
     };
     window.addEventListener(SEMESTER_CHANGE_EVENT, onSemesterEvent);
     return () => {

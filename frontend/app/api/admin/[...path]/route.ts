@@ -28,6 +28,7 @@ const endpoints: Endpoint[] = [
   { pattern: /^semesters$/, methods: ["GET", "POST"] },
   { pattern: /^semesters\/\d+$/, methods: ["PUT", "PATCH", "DELETE"] },
   { pattern: /^semesters\/\d+\/activate$/, methods: ["POST"] },
+  { pattern: /^academic-periods$/, methods: ["GET"] },
 ];
 
 const noStore = { "Cache-Control": "no-store" };
