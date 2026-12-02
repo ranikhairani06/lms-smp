@@ -4,8 +4,8 @@
 .trigger { display: flex; align-items: center; gap: var(--space-sm); width: fit-content; max-width: min(420px, 42vw); min-height: var(--space-2xl); padding: var(--space-sm) var(--space-md); color: var(--color-text-primary); background: var(--color-surface); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-s); font: inherit; font-size: var(--text-l12-size); line-height: var(--text-l12-line); cursor: pointer; }
 .root .trigger { font-family: var(--font-family); font-size: var(--text-l12-size); line-height: var(--text-l12-line); }
 .root .trigger :global(.es-icon) { display: block; flex: 0 0 auto; vertical-align: middle; }
-.calendarIcon { width: 18px; height: 18px; min-width: 18px; transform: translateY(-1px); }
-.chevronIcon { width: 16px; height: 16px; min-width: 16px; }
+.root .trigger :global(.es-icon).calendarIcon { width: 18px; height: 18px; min-width: 18px; transform: translateY(-1px); }
+.root .trigger :global(.es-icon).chevronIcon { width: 16px; height: 16px; min-width: 16px; transform: translateY(-1px); }
 .trigger:hover, .trigger[aria-expanded="true"] { color: var(--color-primary); background: var(--color-primary-tint); }
 .label { min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .readOnly { flex: 0 0 auto; padding: var(--space-xs) var(--space-sm); color: var(--color-warning-dark); background: var(--color-warning-tint); border-radius: var(--radius-pill); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
