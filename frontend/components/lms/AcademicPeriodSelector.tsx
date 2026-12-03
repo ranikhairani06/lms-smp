@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import {
+  getActiveSemesterId,
   getSelectedSemesterId,
   SEMESTER_CHANGE_EVENT,
   setSelectedSemester,
@@ -64,7 +65,7 @@ export default function AcademicPeriodSelector({
   const rootRef = useRef<HTMLDivElement>(null);
   const resolvedEndpoint = resolvePeriodEndpoint(role, endpoint);
 
-  const loadPeriods = useCallback(async () => {
+  const loadPeriods = useCallback(async (forceActive = false) => {
     try {
       const response = await apiRequest<PeriodResponse>(resolvedEndpoint);
       const data = response?.data ?? {};
@@ -77,11 +78,13 @@ export default function AcademicPeriodSelector({
 
       setYears(list);
       const resolvedActiveId = activeSemester?.id ?? null;
+      const prevActiveId = getActiveSemesterId();
       setActiveId(resolvedActiveId);
 
       const stored = getSelectedSemesterId();
       const storedExists = stored !== null && list.some((year) => year.semesters?.some((semester) => semester.id === stored));
-      const resolvedId = storedExists ? stored : resolvedActiveId;
+      const activeChanged = prevActiveId !== null && resolvedActiveId !== null && prevActiveId !== resolvedActiveId;
+      const resolvedId = (forceActive || activeChanged || !storedExists) ? resolvedActiveId : stored;
       setSelectedId(resolvedId);
       setSelectedSemester(resolvedId, resolvedActiveId);
     } catch {
@@ -93,11 +96,11 @@ export default function AcademicPeriodSelector({
 
   useEffect(() => {
     let active = true;
-    void Promise.resolve().then(() => (active ? loadPeriods() : undefined));
+    void Promise.resolve().then(() => (active ? loadPeriods(false) : undefined));
     const onSemesterEvent = (event: Event) => {
       const detail = (event as CustomEvent<{ source?: string }>).detail;
       if (active && detail?.source === "active-change") {
-        void loadPeriods();
+        void loadPeriods(true);
       }
     };
     window.addEventListener(SEMESTER_CHANGE_EVENT, onSemesterEvent);

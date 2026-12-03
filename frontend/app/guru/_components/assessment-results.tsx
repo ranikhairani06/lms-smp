@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { initials } from "@/lib/auth-types";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table } from "./ui";
-import { exportCsv, subjectUrl, type Subject } from "./data";
+import { exportXlsx, subjectUrl, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherResource, useTeacherMutation } from "./useTeacherApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
@@ -384,6 +384,7 @@ export function AssessmentAnalysis({ subject, assessment }: { subject: Subject; 
   const resource = useTeacherResource<TeacherSubmission[]>(`submissions?assessment_id=${assessment}`);
   const diagnostics = useTeacherResource<TeacherAssessmentDiagnostics>(`assessments/${assessment}/diagnostics`);
   const [search, setSearch] = useState("");
+  const [group, setGroup] = useState("");
   const [status, setStatus] = useState("");
   const [publication, setPublication] = useState(false);
   const [pubNotice, setPubNotice] = useState("");
@@ -404,9 +405,11 @@ export function AssessmentAnalysis({ subject, assessment }: { subject: Subject; 
     score: !item.is_draft_grade && typeof item.score === "number" ? item.score : null,
     rawScore: typeof item.score === "number" ? item.score : null,
   }));
+  const availableGroups = [...new Set(allRows.map(row => row.group).filter(value => value && value !== "—"))];
   const scores = allRows.map(row => row.score).filter((score): score is number => score !== null);
   const rows = allRows.filter(row => {
     if (!`${row.name} ${row.id}`.toLowerCase().includes(search.toLowerCase())) return false;
+    if (group && row.group !== group) return false;
     if (!status) return true;
     if (status === "excellent") return (row.score ?? -1) >= 90;
     if (status === "graded") return !row.isDraft && row.score !== null;
@@ -442,8 +445,8 @@ export function AssessmentAnalysis({ subject, assessment }: { subject: Subject; 
         </div>
       </Card>
     </div>
-    <Card><div className="tg-toolbar"><Badge>Kelas {submissions[0] ? submissionClassName(submissions[0]) || "—" : "—"}</Badge><select aria-label="Filter status analisis" value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option value="graded">Sudah Dinilai</option><option value="draft">Draf</option><option value="excellent">Unggul (≥ 90)</option></select><Search value={search} onChange={setSearch} /></div><div className="tg-divider"><Table headers={["No", "NISN", "Nama Siswa", "Kelas", "Nilai Akhir", "Predikat", "Aksi"]}>{rows.map((row, index) => <tr key={row.submission.id}><td>{index + 1}</td><td>{row.id}</td><td><strong>{row.name}</strong></td><td>{row.group}</td><td className="tg-score">{row.isDraft ? <Badge tone="warning">Draf ({row.rawScore ?? "—"})</Badge> : (row.score ?? "—")}</td><td><Badge>{predicateFor(row.score)}</Badge></td><td><Action href={`${base}/nilai/${row.submission.id}?from=analisis`} secondary>Lembar Jawaban</Action></td></tr>)}</Table>{!rows.length && <Empty text={resource.error || (resource.loading ? "Memuat analisis..." : undefined)} isError={Boolean(resource.error)} reset={() => { setSearch(""); setStatus(""); void resource.reload(); }} />}</div><p className="tg-small tg-divider">Menampilkan {rows.length} pengumpulan</p></Card>
-    <div className="tg-form-actions"><Action href={subjectUrl(subject.id) + "/asesmen"} secondary>← Kembali ke Asesmen</Action><div className="tg-actions"><Button tone="outline" onClick={() => exportCsv("analisis-nilai", [["No", "NISN", "Nama Siswa", "Kelas", "Nilai Akhir", "Predikat"], ...rows.map((row, index) => [index + 1, row.id, row.name, row.group, row.isDraft ? `Draf (${row.rawScore ?? "—"})` : (row.score ?? "—"), predicateFor(row.score)])])}>Unduh Rekap Nilai CSV</Button><Button onClick={() => setPublication(true)}>{isGradesPublished ? "Tarik Publikasi Nilai" : "Publikasikan Nilai"}</Button></div></div>
+    <Card><div className="tg-toolbar"><select aria-label="Filter rombel analisis" value={group} onChange={event => setGroup(event.target.value)}><option value="">Semua Rombel</option>{availableGroups.map(value => <option key={value} value={value}>Kelas {value}</option>)}</select><select aria-label="Filter status analisis" value={status} onChange={event => setStatus(event.target.value)}><option value="">Semua Status</option><option value="graded">Sudah Dinilai</option><option value="draft">Draf</option><option value="excellent">Unggul (≥ 90)</option></select><Search value={search} onChange={setSearch} /></div><div className="tg-divider"><Table headers={["No", "NISN", "Nama Siswa", "Kelas", "Nilai Akhir", "Predikat", "Aksi"]}>{rows.map((row, index) => <tr key={row.submission.id}><td>{index + 1}</td><td>{row.id}</td><td><strong>{row.name}</strong></td><td>{row.group}</td><td className="tg-score">{row.isDraft ? <Badge tone="warning">Draf ({row.rawScore ?? "—"})</Badge> : (row.score ?? "—")}</td><td><Badge>{predicateFor(row.score)}</Badge></td><td><Action href={`${base}/nilai/${row.submission.id}?from=analisis`} secondary>Lembar Jawaban</Action></td></tr>)}</Table>{!rows.length && <Empty text={resource.error || (resource.loading ? "Memuat analisis..." : undefined)} isError={Boolean(resource.error)} reset={() => { setSearch(""); setGroup(""); setStatus(""); void resource.reload(); }} />}</div><p className="tg-small tg-divider">Menampilkan {rows.length} pengumpulan</p></Card>
+    <div className="tg-form-actions"><Action href={subjectUrl(subject.id) + "/asesmen"} secondary>← Kembali ke Asesmen</Action><div className="tg-actions"><Button tone="outline" onClick={() => exportXlsx("analisis-nilai", [["No", "NISN", "Nama Siswa", "Kelas", "Nilai Akhir", "Predikat"], ...rows.map((row, index) => [index + 1, row.id, row.name, row.group, row.isDraft ? `Draf (${row.rawScore ?? "—"})` : (row.score ?? "—"), predicateFor(row.score)])], "Analisis Nilai")}>Unduh Nilai Asesmen (XLSX)</Button><Button onClick={() => setPublication(true)}>{isGradesPublished ? "Tarik Publikasi Nilai" : "Publikasikan Nilai"}</Button></div></div>
     {publication && <Dialog title={isGradesPublished ? "Tarik Publikasi Nilai?" : "Publikasikan Nilai ke Siswa & Orang Tua?"} onClose={() => setPublication(false)}><div className="tg-stack tg-divider"><p>{isGradesPublished ? "Nilai akan disembunyikan kembali dari tampilan hasil siswa dan orang tua." : `Nilai final dari ${scores.length} pengumpulan (termasuk kuis otomatis) akan ditampilkan dan notifikasi dikirim ke siswa serta orang tua yang memiliki nilai final.`}</p>{(publishMutation.error || Object.keys(publishMutation.fieldErrors).length > 0) && <Notice tone="error">{fieldErrorMessage(publishMutation.fieldErrors) || publishMutation.error}</Notice>}<div className="tg-actions"><Button tone="outline" onClick={() => setPublication(false)}>Batal</Button><Button disabled={publishMutation.loading} onClick={() => void publishMutation.run({ grades_published: !isGradesPublished })}>{publishMutation.loading ? "Memproses..." : isGradesPublished ? "Ya, Tarik Publikasi" : "Ya, Publikasikan"}</Button></div></div></Dialog>}
   </>;
 }

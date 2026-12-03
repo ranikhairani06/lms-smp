@@ -321,7 +321,7 @@ export default function GuruPage() {
           input.value = "";
           void importTeachers(file);
         }}
-        aria-label="Pilih berkas CSV atau Excel guru"
+        aria-label="Pilih berkas CSV guru"
       />
       {importSuccess && <InfoBanner tone="success">{importSuccess}</InfoBanner>}
       {importError && (

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Action, Badge, Button, Card, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
-import { exportCsv, mean, subjectClassUrl, subjectUrl, type Subject } from "./data";
+import { exportXlsx, mean, subjectClassUrl, subjectUrl, type Subject } from "./data";
 import { useTeacherCourse, useTeacherCourses, useTeacherCoursesProgress, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import {
@@ -254,7 +254,7 @@ export function ClassDetail({ subject, group }: { subject: Subject; group: strin
       <Card
         title={`Daftar Siswa Kelas ${group}${subjectName !== "—" ? ` — ${subjectName}` : ""}`}
         description="Data pengumpulan tugas siswa di kelas ini"
-        action={<Button tone="outline" onClick={() => exportCsv(`siswa-${group}-${subjectName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, [["No", "NISN", "Nama Siswa", "Rata Tugas", "Status"], ...rows.map((row, index) => [index + 1, row.id, row.name, row.averageTask, row.status])])}>Ekspor Kelas</Button>}
+        action={<Button tone="outline" onClick={() => exportXlsx(`siswa-${group}-${subjectName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, [["No", "NISN", "Nama Siswa", "Rata Tugas", "Status"], ...rows.map((row, index) => [index + 1, row.id, row.name, row.averageTask, row.status])], "Daftar Siswa")}>Ekspor Kelas (XLSX)</Button>}
       >
         <div className="tg-toolbar">
           <Search value={search} onChange={setSearch} />

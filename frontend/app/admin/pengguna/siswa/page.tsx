@@ -368,7 +368,7 @@ export default function SiswaPage() {
       />
 
       {/* Bagian tampilan: pemilih CSV serta hasil impor siswa. */}
-      <input ref={csvInputRef} type="file" accept={uploadAccept("adminStudentImport")} hidden onChange={(event) => { const input = event.currentTarget; const file = input.files?.[0] ?? null; input.value = ""; void importStudents(file); }} aria-label="Pilih file Excel siswa" />
+      <input ref={csvInputRef} type="file" accept={uploadAccept("adminStudentImport")} hidden onChange={(event) => { const input = event.currentTarget; const file = input.files?.[0] ?? null; input.value = ""; void importStudents(file); }} aria-label="Pilih berkas CSV siswa" />
       {importError && <InfoBanner tone="danger">{importError}</InfoBanner>}
       {importSuccess && <InfoBanner tone="success">{importSuccess}</InfoBanner>}
       {studentsError && <InfoBanner tone="danger">{studentsError}</InfoBanner>}

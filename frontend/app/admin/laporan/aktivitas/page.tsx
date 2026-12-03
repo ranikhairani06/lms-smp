@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import * as XLSX from "xlsx";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
 import { Button, InfoBanner, PageHeading, Pagination, Panel, StatusBadge, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { ApiError, apiRequest } from "@/lib/api";
@@ -317,14 +318,24 @@ export default function LaporanAktivitasPage() {
         );
         return;
       }
-      const blob = await response.blob();
+      const contentType = response.headers.get("content-type") || "";
       const disposition = response.headers.get("content-disposition") || "";
       const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
-      const filename = match?.[1] ? decodeURIComponent(match[1]) : "laporan-aktivitas.csv";
+      const rawName = match?.[1] ? decodeURIComponent(match[1]) : "laporan-aktivitas.xlsx";
+      const xlsxName = rawName.replace(/\.csv$/i, ".xlsx");
+      let blob: Blob;
+      if (contentType.includes("spreadsheetml") || /\.xlsx$/i.test(rawName)) {
+        blob = await response.blob();
+      } else {
+        const csvText = await response.text();
+        const workbook = XLSX.read(csvText, { type: "string" });
+        const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+        blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      }
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = filename;
+      link.download = xlsxName.endsWith(".xlsx") ? xlsxName : `${xlsxName}.xlsx`;
       link.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -335,7 +346,7 @@ export default function LaporanAktivitasPage() {
   };
 
   return <>
-    <PageHeading breadcrumbs={["LMS", "Laporan", "Laporan Aktivitas"]} title="Laporan Aktivitas Pengguna" description="Riwayat aktivitas pengguna di sistem. Hanya dapat dilihat." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" disabled={exporting} onClick={() => void exportLogs()}>{exporting ? "Mengekspor..." : "Ekspor Log (CSV)"}</Button>} />
+    <PageHeading breadcrumbs={["LMS", "Laporan", "Laporan Aktivitas"]} title="Laporan Aktivitas Pengguna" description="Riwayat aktivitas pengguna di sistem. Hanya dapat dilihat." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" disabled={exporting} onClick={() => void exportLogs()}>{exporting ? "Mengekspor..." : "Ekspor Log (XLSX)"}</Button>} />
     {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={12} /> Rentang Tanggal</span><span className={styles.selectWrap}><select className={styles.filterSelect} value={range} onChange={(event) => setRange(event.target.value)}><option>7 Hari Terakhir</option><option>30 Hari Terakhir</option><option>Bulan Ini</option><option>Semua Waktu</option></select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>

@@ -6,8 +6,8 @@ export const MAX_TEACHER_IMPORT_FILE_SIZE_LABEL = "10 MB";
 export const UPLOAD_ALLOWED_EXTENSIONS = {
   teacherMaterial: ["pdf", "pptx", "jpg", "jpeg", "png", "docx", "mp4"],
   studentAssessment: ["pdf", "png", "jpg", "jpeg"],
-  adminStudentImport: ["xlsx"],
-  adminTeacherImport: ["csv", "xlsx"],
+  adminStudentImport: ["csv"],
+  adminTeacherImport: ["csv"],
 } as const;
 
 export type UploadKind = keyof typeof UPLOAD_ALLOWED_EXTENSIONS;

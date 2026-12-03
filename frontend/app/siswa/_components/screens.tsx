@@ -2994,7 +2994,7 @@ function AssessmentHistory({
           </div>
 
           <div className="es-ah-stat-hint">
-            Akumulasi seluruh nilai yang sudah dinilai
+            Rata-rata seluruh tugas &amp; kuis yang sudah dinilai pada semester ini
           </div>
         </Card>
 
@@ -3051,7 +3051,6 @@ function AssessmentHistory({
               <option value="all">Semua Tipe</option>
               <option value="quiz">Kuis / Ujian Harian</option>
               <option value="assignment">Tugas</option>
-              <option value="exam">UTS / UAS</option>
             </select>
             <Solar name="alt-arrow-down" />
           </label>
@@ -3231,11 +3230,15 @@ export function Profile() {
           </div>
         </div>
 
-        <div className="es-sp-profile-status">
+        <div className="es-sp-profile-status" style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
           <span>
             <Solar name="check-circle" />
             {studentRecord.is_active ? "Siswa Aktif" : "Tidak Aktif"}
           </span>
+          <ButtonLink href="/password-update" variant="outline">
+            <Solar name="lock-keyhole" />
+            Ubah Kata Sandi
+          </ButtonLink>
         </div>
       </Card>
 

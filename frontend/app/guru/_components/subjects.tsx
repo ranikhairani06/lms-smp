@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Action, Badge, Button, Card, Chart, Dialog, Empty, Heading, Notice, Progress, Search, Stats, Table, Tabs } from "./ui";
-import { subjectUrl, subjectClassUrl, exportCsv, mean, type Subject } from "./data";
+import { subjectUrl, subjectClassUrl, exportXlsx, mean, type Subject } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useSemesterState } from "@/lib/semester";
 import { useTeacherCourse, useTeacherCourses, useTeacherMutation, useTeacherResource } from "./useTeacherApi";
@@ -228,7 +228,7 @@ export function MaterialList({ subject }: { subject: Subject }) {
       <Search value={search} onChange={value => { setSearch(value); setPage(1); }} placeholder="Cari judul atau deskripsi materi..." />
       <select aria-label="Filter status materi" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}><option value="">Semua Status</option><option value="Diterbitkan">Diterbitkan</option><option value="Draf">Draf</option></select>
       <select aria-label="Urutkan materi" value={sort} onChange={event => { setSort(event.target.value); setPage(1); }}><option value="newest">Terbaru</option><option value="oldest">Terlama</option><option value="title">Judul A–Z</option></select>
-      <Button tone="outline" onClick={() => exportCsv("daftar-materi", [["Judul Materi", "Berkas Digital", "Sasaran Rombel", "Status"], ...rows.map(row => [row.title, row.file, (row.targetClasses || availableGroups).join(", ") || "—", row.status])])}>Ekspor CSV</Button>
+      <Button tone="outline" onClick={() => exportXlsx("daftar-materi", [["Judul Materi", "Berkas Digital", "Sasaran Rombel", "Status"], ...rows.map(row => [row.title, row.file, (row.targetClasses || availableGroups).join(", ") || "—", row.status])], "Daftar Materi")}>Ekspor XLSX</Button>
     </div></Card>
     <Card className="tg-material-table-card" title="Daftar Materi Pokok & Modul Ajar">
       <Table label="Daftar materi dan modul ajar" headers={["Judul Materi", "Berkas Digital", "Sasaran Rombel", "Status", "Aksi Guru"]}>
@@ -298,10 +298,10 @@ export function AssessmentList({ subject }: { subject: Subject }) {
   const currentPage = Math.min(page, totalPages);
   const pagedRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const courseGroups = courseClassNames(courseState.course);
-  const activeClassLabel = courseSingleClassName(courseState.course) || courseGroups[0] || subject.classes[0];
+  const activeClassLabel = courseSingleClassName(courseState.course) || (courseGroups.length === 1 ? courseGroups[0] : undefined);
   const gradebookHref = activeClassLabel
     ? `${subjectClassUrl(String(courseState.course?.id ?? subject.id), activeClassLabel)}/nilai`
-    : base;
+    : "/guru/ekspor";
   const deletingItem = deletingId ? list.find(item => item.routeId === deletingId) : undefined;
   const deletingIsTask = deletingItem?.assessment_type === "practice";
   return <div className="tg-assessment-list">

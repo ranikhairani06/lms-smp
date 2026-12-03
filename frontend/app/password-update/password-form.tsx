@@ -11,7 +11,9 @@ import styles from "./password-update.module.css";
 
 export default function PasswordForm({ user }: { user: AuthUser }) {
   const router = useRouter();
+  const isForcedChange = Boolean(user.must_change_password);
   const profileHref = user.role === "teacher" ? "/guru/profil" : user.role === "student" ? "/siswa/profil" : user.role === "parent" ? "/orang-tua/profil" : "/admin/profil";
+  const cancelHref = isForcedChange ? "/login" : profileHref;
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -181,7 +183,7 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
   return (
     <div className={`lms-theme ${styles.screen}`}>
       <header className={styles.topbar}>
-        <a className={styles.brand} href="/login" aria-label="EduSpace">
+        <a className={styles.brand} href={cancelHref} aria-label="EduSpace">
           <span className={styles.brandLogo}>
             <Icon name="cap" />
           </span>
@@ -198,16 +200,29 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
           <section className={styles.formColumn}>
             <h1 className={styles.pageTitle}>Ubah Kata Sandi</h1>
 
-            <aside className={styles.banner}>
-              <Icon name="info" />
-              <div>
-                <h2>Wajib ganti kata sandi saat login pertama</h2>
-                <p>
-                  Akun Anda masih menggunakan kata sandi bawaan (Tanggal Lahir:
-                  DDMMYYYY). Perbarui kata sandi sebelum dapat mengakses sistem.
-                </p>
-              </div>
-            </aside>
+            {isForcedChange ? (
+              <aside className={styles.banner}>
+                <Icon name="info" />
+                <div>
+                  <h2>Wajib ganti kata sandi saat login pertama</h2>
+                  <p>
+                    Akun Anda masih menggunakan kata sandi bawaan (Tanggal Lahir:
+                    DDMMYYYY). Perbarui kata sandi sebelum dapat mengakses sistem.
+                  </p>
+                </div>
+              </aside>
+            ) : (
+              <aside className={styles.banner}>
+                <Icon name="info" />
+                <div>
+                  <h2>Keamanan Akun</h2>
+                  <p>
+                    Perbarui kata sandi Anda secara berkala. Klik Batal jika ingin
+                    kembali ke halaman profil tanpa mengubah kata sandi.
+                  </p>
+                </div>
+              </aside>
+            )}
 
             <section className={styles.identity}>
               <Icon name="user" />
@@ -275,9 +290,9 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
               )}
 
               <div className={styles.actions}>
-                <a className={styles.backButton} href={profileHref}>
+                <a className={styles.backButton} href={cancelHref}>
                   <Icon name="arrow-left" />
-                  Kembali
+                  {isForcedChange ? "Kembali" : "Batal"}
                 </a>
 
                 <button className={styles.submit} type="submit" disabled={pending}>

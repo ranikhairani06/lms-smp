@@ -10,7 +10,7 @@ import { ApiError, apiRequest } from "@/lib/api";
 import { EmptyState, ErrorState, LoadingState } from "@/components/lms/state";
 import styles from "./page.module.css";
 
-type Submission = { submission_id: number; student_id: number; student_name?: string | null; nisn?: string | null; class_room_id?: number | null; class_room_name?: string | null; grade_level?: number | null; academic_year_id?: number | null; subject_id?: number | null; subject_name?: string | null; teacher_name?: string | null; teacher_employee_no?: string | null; assessment_id?: number | null; assessment_title?: string | null; assessment_type?: string | null; submitted_at?: string | null; score?: number | null; kktp?: number | null; kktp_status?: string | null };
+type Submission = { submission_id: number; student_id: number; student_name?: string | null; nisn?: string | null; class_room_id?: number | null; class_room_name?: string | null; grade_level?: number | null; academic_year_id?: number | null; semester_id?: number | null; subject_id?: number | null; subject_name?: string | null; teacher_name?: string | null; teacher_employee_no?: string | null; assessment_id?: number | null; assessment_title?: string | null; assessment_type?: string | null; submitted_at?: string | null; score?: number | null; kktp?: number | null; kktp_status?: string | null };
 type CourseSummary = {
   course_id: number;
   course_name?: string | null;
@@ -61,9 +61,26 @@ export default function LaporanNilaiPage() {
   const [summaryPage, setSummaryPage] = useState(1);
   const [applied, setApplied] = useState({ year: "all", level: "all", rombel: "all", subject: "all" });
 
-  const loadReport = async () => {
+  const buildQueryString = (filters: { year: string; level: string; rombel: string; subject: string }) => {
+    const params = new URLSearchParams();
+    if (filters.year !== "all") {
+      const [yearId, semesterId] = filters.year.split(":");
+      if (yearId && yearId !== "all") params.set("academic_year_id", yearId);
+      if (semesterId && semesterId !== "all") params.set("semester_id", semesterId);
+    }
+    if (filters.level !== "all") params.set("grade_level", filters.level);
+    if (filters.rombel !== "all") params.set("class_room_id", filters.rombel);
+    if (filters.subject !== "all") params.set("subject_id", filters.subject);
+    return params.toString();
+  };
+
+  const loadReport = async (filters = applied) => {
     setLoading(true); setError(null);
-    try { const response = await apiRequest<{ data: Report }>("admin/grades/report"); setReport(response.data); }
+    try {
+      const query = buildQueryString(filters);
+      const response = await apiRequest<{ data: Report }>(`admin/grades/report${query ? `?${query}` : ""}`);
+      setReport(response.data);
+    }
     catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=admin&reason=session-expired");
       setError(cause instanceof ApiError ? cause.message : "Laporan nilai belum dapat dimuat. Silakan coba lagi.");
@@ -81,15 +98,13 @@ export default function LaporanNilaiPage() {
   const allRows = useMemo(() => report?.submissions ?? [], [report]);
   const filtered = useMemo(() => allRows.filter((row) => {
     const [yearId, semesterId] = applied.year === "all" ? ["all", "all"] : applied.year.split(":");
-    const selectedSemester = activeSemesters.find((item) => String(item.id) === semesterId);
     const yearMatch = yearId === "all" || String(row.academic_year_id ?? "") === yearId;
-    const submittedDate = row.submitted_at?.slice(0, 10);
-    const semesterMatch = !selectedSemester || !submittedDate || ((!selectedSemester.start_date || submittedDate >= selectedSemester.start_date.slice(0, 10)) && (!selectedSemester.end_date || submittedDate <= selectedSemester.end_date.slice(0, 10)));
+    const semesterMatch = !semesterId || semesterId === "all" || String(row.semester_id ?? "") === semesterId;
     const levelMatch = applied.level === "all" || String(row.grade_level ?? "") === applied.level;
     const classMatch = applied.rombel === "all" || String(row.class_room_id ?? "") === applied.rombel;
     const subjectMatch = applied.subject === "all" || String(row.subject_id ?? "") === applied.subject;
     return yearMatch && semesterMatch && levelMatch && classMatch && subjectMatch;
-  }), [allRows, applied, activeSemesters]);
+  }), [allRows, applied]);
   const pageSize = 10;
   const hasPreviewFilter = applied.rombel !== "all" && applied.subject !== "all";
   const assessmentColumns = useMemo(() => {
@@ -264,16 +279,7 @@ export default function LaporanNilaiPage() {
   const currentSummaryPage = Math.min(summaryPage, summaryPageCount);
   const currentSubjectRows = subjectRows.slice((currentSummaryPage - 1) * pageSize, currentSummaryPage * pageSize);
 
-  const queryString = () => {
-    const params = new URLSearchParams();
-    if (applied.year !== "all") {
-      const [yearId] = applied.year.split(":");
-      if (yearId && yearId !== "all") params.set("academic_year_id", yearId);
-    }
-    if (applied.rombel !== "all") params.set("class_room_id", applied.rombel);
-    if (applied.subject !== "all") params.set("subject_id", applied.subject);
-    return params.toString();
-  };
+  const queryString = () => buildQueryString(applied);
   const exportReport = async () => {
     setExportError(null);
     try {
@@ -290,17 +296,33 @@ export default function LaporanNilaiPage() {
       const blob = await response.blob();
       const disposition = response.headers.get("content-disposition") || "";
       const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
-      const filename = match?.[1] ? decodeURIComponent(match[1]) : "laporan-nilai.csv";
+      const filename = match?.[1] ? decodeURIComponent(match[1]) : "laporan-nilai.xlsx";
       const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url);
     } catch { setExportError("Tidak dapat terhubung ke server. Silakan coba lagi."); }
   };
-  const applyFilters = () => { setApplied({ year, level, rombel, subject }); setPage(1); setSummaryPage(1); };
-  const resetFilters = () => { setYear("all"); setLevel("all"); setRombel("all"); setSubject("all"); setApplied({ year: "all", level: "all", rombel: "all", subject: "all" }); setPage(1); setSummaryPage(1); };
+  const applyFilters = () => {
+    const next = { year, level, rombel, subject };
+    setApplied(next);
+    setPage(1);
+    setSummaryPage(1);
+    void loadReport(next);
+  };
+  const resetFilters = () => {
+    const next = { year: "all", level: "all", rombel: "all", subject: "all" };
+    setYear("all");
+    setLevel("all");
+    setRombel("all");
+    setSubject("all");
+    setApplied(next);
+    setPage(1);
+    setSummaryPage(1);
+    void loadReport(next);
+  };
   const dataLoading = loading || years.loading || semesters.loading || classes.loading || subjectsResource.loading;
   const dataError = error || years.error || semesters.error || classes.error || subjectsResource.error;
 
   return <>
-    <PageHeading className={styles.pageHeader} breadcrumbs={["LMS", "Laporan", "Laporan Nilai"]} title="Laporan Nilai & Ketercapaian Hasil Belajar" description="Rekapitulasi nilai formatif, UTS, UAS, dan hasil belajar. Data terhubung otomatis dengan data kelas dan siswa." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={() => void exportReport()}>Ekspor Log (CSV)</Button>} />
+    <PageHeading className={styles.pageHeader} breadcrumbs={["LMS", "Laporan", "Laporan Nilai"]} title="Laporan Nilai & Ketercapaian Hasil Belajar" description="Rekapitulasi nilai formatif, UTS, UAS, dan hasil belajar. Data terhubung otomatis dengan data kelas dan siswa." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={() => void exportReport()}>Ekspor Laporan (XLSX)</Button>} />
     {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
       <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={13} /> Tahun Ajaran</span><span className={styles.selectWrap}><select value={year} onChange={(event) => setYear(event.target.value)}><option value="all">Semua Tahun Ajaran</option>{activeSemesters.map((semester) => { const yearName = semester.academic_year?.name || semester.academicYear?.name || activeYears.find((item) => item.id === semester.academic_year_id)?.name || "—"; return <option key={semester.id} value={`${semester.academic_year_id}:${semester.id}`}>{yearName} – {semester.name}</option>; })}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>

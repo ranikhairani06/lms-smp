@@ -83,10 +83,11 @@ export function QuizIntro() {
   const notStartedYet = Boolean(assessment.start_at && nowMs < new Date(assessment.start_at).getTime());
   const deadlinePassed = Boolean(assessment.end_at && nowMs >= new Date(assessment.end_at).getTime());
   const withinSchedule = !notStartedYet && !deadlinePassed;
-  const canStartNow = canAttempt && withinSchedule;
-
   const assessmentSubs = submissions.filter((s) => s.assessment_id === assessment.id);
   const usedAttempts = assessmentSubs.length;
+  const maxAttempts = assessment.maximum_attempt ?? 1;
+  const attemptsExhausted = maxAttempts < 999 && usedAttempts >= maxAttempts && !activeSession;
+  const canStartNow = canAttempt && withinSchedule && !attemptsExhausted;
   const latestSubmissionId = assessmentSubs[0]?.submission_id ?? null;
 
   const questionBreakdown = ["multiple_choice", "true_false", "essay", "file_upload"]
@@ -402,6 +403,7 @@ export function QuizWork() {
   const quizId = typeof params.quiz === "string" ? params.quiz : String(params.quiz?.[0] ?? "");
   const b = `/siswa/mata-pelajaran/${subjectSlug}/kuis/${quizId}`;
   const storageKey = `eduspace-student:${subjectSlug}:${quizId}:draft`;
+  const deadlineKey = `eduspace-student:${subjectSlug}:${quizId}:deadline`;
   const loadAssessment = useCallback(() => getStudentAssessment(quizId), [quizId]);
   const resource = useStudentResource(loadAssessment);
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -421,6 +423,7 @@ export function QuizWork() {
   const lastSavedDraft = useRef<Record<number, string | number>>({});
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
   const draftTimer = useRef<number | null>(null);
+  const deadlineMsRef = useRef<number | null>(null);
   const assessmentResponse = resource.status === "ready" ? resource.data : null;
   const assessment = assessmentResponse?.assessment ?? null;
   const questions = useMemo(() => {
@@ -591,19 +594,52 @@ export function QuizWork() {
     }
 
     lastSavedDraft.current = toAssessmentAnswers(orderedQuestions, restoredAnswers, restoredTextAnswers);
+    let resolvedDeadlineMs: number | null = null;
+    if (typeof assessmentResponse.remaining_seconds === "number") {
+      resolvedDeadlineMs = Date.now() + Math.max(0, assessmentResponse.remaining_seconds) * 1000;
+      try {
+        localStorage.setItem(deadlineKey, String(resolvedDeadlineMs));
+      } catch {
+        // ignore storage errors
+      }
+    } else if (assessmentResponse.assessment.duration_minutes) {
+      let storedDeadline: number | null = null;
+      try {
+        const rawDeadline = localStorage.getItem(deadlineKey);
+        const parsed = rawDeadline ? Number(rawDeadline) : Number.NaN;
+        if (Number.isFinite(parsed) && parsed > 0) storedDeadline = parsed;
+      } catch {
+        // ignore storage errors
+      }
+      if (storedDeadline !== null) {
+        resolvedDeadlineMs = storedDeadline;
+      } else {
+        resolvedDeadlineMs = Date.now() + assessmentResponse.assessment.duration_minutes * 60 * 1000;
+        try {
+          localStorage.setItem(deadlineKey, String(resolvedDeadlineMs));
+        } catch {
+          // ignore storage errors
+        }
+      }
+    }
+    deadlineMsRef.current = resolvedDeadlineMs;
+    const initialRemaining = resolvedDeadlineMs !== null
+      ? Math.max(0, Math.ceil((resolvedDeadlineMs - Date.now()) / 1000))
+      : (durationSeconds ?? 0);
+
     queueMicrotask(() => {
       if (cancelled) return;
       setStorageError(hadStorageError);
       setShuffleSeed(savedSeed);
       setAnswers(restoredAnswers);
       setTextAnswers(restoredTextAnswers);
-      setRemaining(durationSeconds ?? 0);
+      setRemaining(initialRemaining);
       setLoaded(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [assessmentResponse, durationSeconds, storageKey]);
+  }, [assessmentResponse, deadlineKey, durationSeconds, storageKey]);
 
   useEffect(() => {
     if (!loaded || !assessmentResponse?.exam_session || loggedSession.current === assessmentResponse.exam_session.id) return;
@@ -636,9 +672,26 @@ export function QuizWork() {
   }, [answers, assessment, assessmentResponse?.can_attempt, loaded, questions, textAnswers]);
 
   useEffect(() => {
-    if (!loaded || durationSeconds === null) return;
-    const timer = window.setInterval(() => setRemaining((value) => Math.max(0, value - 1)), 1000);
-    return () => window.clearInterval(timer);
+    if (!loaded || durationSeconds === null || deadlineMsRef.current === null) return;
+    const syncRemaining = () => {
+      const target = deadlineMsRef.current;
+      if (target === null) return;
+      setRemaining(Math.max(0, Math.ceil((target - Date.now()) / 1000)));
+    };
+    syncRemaining();
+    const timer = window.setInterval(syncRemaining, 500);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncRemaining();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", syncRemaining);
+    window.addEventListener("pageshow", syncRemaining);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", syncRemaining);
+      window.removeEventListener("pageshow", syncRemaining);
+    };
   }, [durationSeconds, loaded]);
 
   const submit = useCallback(async (timeExpired = false) => {
@@ -651,7 +704,8 @@ export function QuizWork() {
     setSubmitError("");
     try {
       await draftQueue.current;
-      const payload = timeExpired ? lastSavedDraft.current : toAssessmentAnswers(questions, answers, textAnswers);
+      const currentPayload = toAssessmentAnswers(questions, answers, textAnswers);
+      const payload = Object.keys(currentPayload).length > 0 ? currentPayload : lastSavedDraft.current;
       if (assessmentResponse.exam_session) {
         await logStudentExamActivity(assessmentResponse.exam_session.id, timeExpired ? "auto_submitted" : "submitted").catch(() => undefined);
       }
@@ -659,6 +713,7 @@ export function QuizWork() {
       try {
         sessionStorage.removeItem(storageKey);
         sessionStorage.removeItem(`${storageKey}:shuffle-seed`);
+        localStorage.removeItem(deadlineKey);
       } catch {
         // ignore storage cleanup errors
       }
@@ -667,7 +722,7 @@ export function QuizWork() {
       setSubmitError(cause instanceof ApiError ? cause.message : "Jawaban belum dapat dikirim. Silakan coba lagi.");
       submitting.current = false;
     }
-  }, [assessment, assessmentResponse, answers, b, fileAnswers, questions, router, storageKey, textAnswers]);
+  }, [assessment, assessmentResponse, answers, b, deadlineKey, fileAnswers, questions, router, storageKey, textAnswers]);
 
   useEffect(() => {
     if (!loaded || durationSeconds === null || remaining !== 0) return;

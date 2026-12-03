@@ -6,7 +6,7 @@ import { type AuthUser, initials } from "@/lib/auth-types";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { Action, Badge, Button, Card, Empty, Heading, Notice, Period, Table } from "./ui";
-import { exportCsv, mean, subjectUrl } from "./data";
+import { exportXlsx, mean, subjectUrl } from "./data";
 import { Solar } from "../../siswa/_components/icon";
 import { useTeacherCourses, useTeacherResource } from "./useTeacherApi";
 import { courseAllIds, courseClassNames, displayDate, formatSemesterName, submissionClassName, unwrapData, type TeacherActivitiesResponse, type TeacherActivityItem, type TeacherCourse, type TeacherGradeReport, type TeacherSection, type TeacherSubmission } from "./teacher-api";
@@ -161,7 +161,7 @@ export function ResultsExport() {
   const exportFileBase = `rekap_nilai_${(subject?.name || subject?.id || "hasil").toLowerCase().replace(/[^a-z0-9]+/g, "_")}_${selectedGroups.join("-") || "semua"}`;
 
   return <>
-    <Heading hero title="Ekspor Hasil Pembelajaran" description="Unduh rekap nilai dalam format CSV sesuai pratinjau." action={<Period academicYear={courses.academicYear} semester={courses.semester} />} />
+    <Heading hero title="Ekspor Hasil Pembelajaran" description="Unduh rekap nilai dalam format XLSX sesuai pratinjau." action={<Period academicYear={courses.academicYear} semester={courses.semester} />} />
     <div className="tg-export-columns">
       <Card title="Konfigurasi Ekspor">
         <div className="tg-stack">
@@ -219,9 +219,9 @@ export function ResultsExport() {
             )) : <p className="tg-small">Belum ada tugas atau asesmen pada mata pelajaran ini.</p>}
           </fieldset>
           <p className="tg-small">{rows.length} siswa · {selectedComponents.length} komponen nilai</p>
-          <Button tone="outline" disabled={!rows.length || !selectedComponents.length} onClick={() => { exportCsv(exportFileBase, [exportHeaders, ...exportRows]); setDownloaded("Berkas rekap nilai CSV berhasil dibuat sesuai pratinjau."); }}>
+          <Button tone="outline" disabled={!rows.length || !selectedComponents.length} onClick={() => { exportXlsx(exportFileBase, [exportHeaders, ...exportRows], "Rekap Nilai"); setDownloaded("Berkas rekap nilai XLSX berhasil dibuat sesuai pratinjau."); }}>
             <Solar name="download-minimalistic" />
-            Unduh CSV
+            Unduh XLSX
           </Button>
           {downloaded && <div role="status"><Notice tone="success">{downloaded}</Notice></div>}
         </div>
