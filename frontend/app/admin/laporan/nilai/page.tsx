@@ -38,8 +38,19 @@ type Report = {
 };
 type AcademicYear = { id: number; name: string; start_year: number; is_active: boolean; is_deleted?: boolean };
 type Semester = { id: number; academic_year_id: number; semester_number: number; name: string; start_date?: string | null; end_date?: string | null; is_active: boolean; is_deleted?: boolean; academic_year?: { id: number; name: string; start_year: number }; academicYear?: { id: number; name: string; start_year: number } };
-type ClassRoom = { id: number; name: string; grade_level?: number };
+type ClassRoom = { id: number; name: string; grade_level?: number; academic_year_id?: number | null };
 type Subject = { id: number; name: string; code?: string };
+type TeachingAssignment = {
+  id: number;
+  teacher_id?: number | null;
+  subject_id?: number | null;
+  academic_year_id?: number | null;
+  grade_level?: number | null;
+  class_room_id?: number | null;
+  class_room_ids?: number[];
+  is_deleted?: boolean;
+  subject?: { id: number; name: string; code?: string } | null;
+};
 
 const text = (value?: string | number | null) => value === null || value === undefined || value === "" ? "—" : String(value);
 const formatNumber = (value?: number | null) => typeof value === "number" ? value.toFixed(1) : "—";
@@ -50,6 +61,7 @@ export default function LaporanNilaiPage() {
   const semesters = useAdminResource<Semester[]>("semesters");
   const classes = useAdminResource<ClassRoom[]>("classes");
   const subjectsResource = useAdminResource<Subject[]>("subjects");
+  const assignmentsResource = useAdminResource<TeachingAssignment[]>("teaching-assignments");
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -98,19 +110,139 @@ export default function LaporanNilaiPage() {
     [semesters.data, activeYears],
   );
   const allRows = useMemo(() => report?.submissions ?? [], [report]);
+  const allSubjectsMap = useMemo(() => {
+    const map = new Map<number, Subject>();
+    for (const item of subjectsResource.data ?? []) {
+      map.set(item.id, item);
+    }
+    return map;
+  }, [subjectsResource.data]);
+
+  const getAvailableClasses = (yearFilter: string, levelFilter: string) => {
+    const [yearId] = yearFilter === "all" ? ["all"] : yearFilter.split(":");
+    return (classes.data ?? []).filter((item) => {
+      const yearMatch = yearId === "all" || item.academic_year_id == null || String(item.academic_year_id) === yearId;
+      const levelMatch = levelFilter === "all" || String(item.grade_level ?? "") === levelFilter;
+      return yearMatch && levelMatch;
+    });
+  };
+
+  const getAvailableSubjects = (yearFilter: string, levelFilter: string, rombelFilter: string) => {
+    const [yearId] = yearFilter === "all" ? ["all"] : yearFilter.split(":");
+    if (yearId === "all" && levelFilter === "all" && rombelFilter === "all") {
+      return [...allSubjectsMap.values()].sort((a, b) => a.name.localeCompare(b.name, "id"));
+    }
+
+    const matched = new Map<number, Subject>();
+    const addSubject = (subjectId?: number | null, fallbackName?: string | null, fallbackSubject?: Subject | null) => {
+      if (subjectId == null) return;
+      const existing = allSubjectsMap.get(subjectId);
+      if (existing) {
+        matched.set(subjectId, existing);
+      } else if (fallbackSubject) {
+        matched.set(subjectId, fallbackSubject);
+      } else if (fallbackName) {
+        matched.set(subjectId, { id: subjectId, name: fallbackName });
+      }
+    };
+
+    for (const ta of assignmentsResource.data ?? []) {
+      if (ta.is_deleted) continue;
+      const yearMatch = yearId === "all" || String(ta.academic_year_id ?? "") === yearId;
+      const levelMatch = levelFilter === "all" || String(ta.grade_level ?? "") === levelFilter;
+      const classIds = ta.class_room_ids?.length
+        ? ta.class_room_ids
+        : ta.class_room_id != null
+          ? [ta.class_room_id]
+          : [];
+      const rombelMatch = rombelFilter === "all" || classIds.some((id) => String(id) === rombelFilter);
+      if (yearMatch && levelMatch && rombelMatch) {
+        addSubject(ta.subject_id, ta.subject?.name, ta.subject ?? null);
+      }
+    }
+
+    for (const cs of report?.course_summaries ?? []) {
+      const yearMatch = yearId === "all" || String(cs.academic_year_id ?? "") === yearId;
+      const levelMatch = levelFilter === "all" || String(cs.grade_level ?? "") === levelFilter;
+      const rombelMatch = rombelFilter === "all" || String(cs.class_room_id ?? "") === rombelFilter;
+      if (yearMatch && levelMatch && rombelMatch) {
+        addSubject(cs.subject_id, cs.subject_name);
+      }
+    }
+
+    for (const row of allRows) {
+      const yearMatch = yearId === "all" || String(row.academic_year_id ?? "") === yearId;
+      const levelMatch = levelFilter === "all" || String(row.grade_level ?? "") === levelFilter;
+      const rombelMatch = rombelFilter === "all" || String(row.class_room_id ?? "") === rombelFilter;
+      if (yearMatch && levelMatch && rombelMatch) {
+        addSubject(row.subject_id, row.subject_name);
+      }
+    }
+
+    return [...matched.values()].sort((a, b) => a.name.localeCompare(b.name, "id"));
+  };
+
+  const availableClasses = useMemo(
+    () => getAvailableClasses(year, level),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [classes.data, year, level],
+  );
+
+  const availableSubjects = useMemo(
+    () => getAvailableSubjects(year, level, rombel),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allSubjectsMap, assignmentsResource.data, report?.course_summaries, allRows, year, level, rombel],
+  );
+
+  const appliedAvailableSubjects = useMemo(
+    () => getAvailableSubjects(applied.year, applied.level, applied.rombel),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allSubjectsMap, assignmentsResource.data, report?.course_summaries, allRows, applied],
+  );
+
+  const handleYearChange = (nextYear: string) => {
+    setYear(nextYear);
+    const nextClasses = getAvailableClasses(nextYear, level);
+    const nextRombel = rombel !== "all" && !nextClasses.some((c) => String(c.id) === rombel) ? "all" : rombel;
+    if (nextRombel !== rombel) setRombel(nextRombel);
+    const nextSubjects = getAvailableSubjects(nextYear, level, nextRombel);
+    if (subject !== "all" && !nextSubjects.some((item) => String(item.id) === subject)) {
+      setSubject("all");
+    }
+  };
+
+  const handleLevelChange = (nextLevel: string) => {
+    setLevel(nextLevel);
+    const nextClasses = getAvailableClasses(year, nextLevel);
+    const nextRombel = rombel !== "all" && !nextClasses.some((c) => String(c.id) === rombel) ? "all" : rombel;
+    if (nextRombel !== rombel) setRombel(nextRombel);
+    const nextSubjects = getAvailableSubjects(year, nextLevel, nextRombel);
+    if (subject !== "all" && !nextSubjects.some((item) => String(item.id) === subject)) {
+      setSubject("all");
+    }
+  };
+
+  const handleRombelChange = (nextRombel: string) => {
+    setRombel(nextRombel);
+    const nextSubjects = getAvailableSubjects(year, level, nextRombel);
+    if (subject !== "all" && !nextSubjects.some((item) => String(item.id) === subject)) {
+      setSubject("all");
+    }
+  };
+
   const filtered = useMemo(() => allRows.filter((row) => {
     const [yearId, semesterId] = applied.year === "all" ? ["all", "all"] : applied.year.split(":");
     const yearMatch = yearId === "all" || String(row.academic_year_id ?? "") === yearId;
-    const semesterMatch = !semesterId || semesterId === "all" || String(row.semester_id ?? "") === semesterId;
+    const semesterMatch = !semesterId || semesterId === "all" || row.semester_id == null || String(row.semester_id) === semesterId;
     const levelMatch = applied.level === "all" || String(row.grade_level ?? "") === applied.level;
     const classMatch = applied.rombel === "all" || String(row.class_room_id ?? "") === applied.rombel;
     const subjectMatch = applied.subject === "all" || String(row.subject_id ?? "") === applied.subject;
     return yearMatch && semesterMatch && levelMatch && classMatch && subjectMatch;
   }), [allRows, applied]);
   const pageSize = 10;
-  const hasPreviewFilter = applied.rombel !== "all" && applied.subject !== "all";
+  const isSubjectLedgerMode = applied.subject !== "all";
   const assessmentColumns = useMemo(() => {
-    if (!hasPreviewFilter) return [];
+    if (!isSubjectLedgerMode) return [];
     const map = new Map<string, { key: string; title: string; order: number }>();
     for (const row of filtered) {
       const key = row.assessment_id !== null && row.assessment_id !== undefined
@@ -125,43 +257,57 @@ export default function LaporanNilaiPage() {
       }
     }
     return [...map.values()].sort((a, b) => a.order - b.order);
-  }, [filtered, hasPreviewFilter]);
+  }, [filtered, isSubjectLedgerMode]);
 
   const studentLedgerRows = useMemo(() => {
-    if (!hasPreviewFilter) return [];
-    const grouped = new Map<number, {
+    const grouped = new Map<string, {
+      rowKey: string;
       studentId: number;
       studentName: string;
       nisn: string;
       className: string;
+      subjectName: string;
       scoresByKey: Record<string, number | null>;
+      allScores: number[];
+      assessmentKeys: Set<string>;
       kktpStatuses: string[];
     }>();
     for (const row of filtered) {
-      const existing = grouped.get(row.student_id) ?? {
+      const groupKey = isSubjectLedgerMode
+        ? `student:${row.student_id}`
+        : `student:${row.student_id}:subject:${row.subject_id ?? (row.subject_name || "—").trim().toLowerCase()}`;
+      const existing = grouped.get(groupKey) ?? {
+        rowKey: groupKey,
         studentId: row.student_id,
         studentName: row.student_name || "—",
         nisn: row.nisn || "—",
         className: row.class_room_name || "—",
+        subjectName: row.subject_name || "—",
         scoresByKey: {},
+        allScores: [],
+        assessmentKeys: new Set<string>(),
         kktpStatuses: [],
       };
-      const key = row.assessment_id !== null && row.assessment_id !== undefined
+      const assessmentKey = row.assessment_id !== null && row.assessment_id !== undefined
         ? `id:${row.assessment_id}`
         : `title:${(row.assessment_title || "Asesmen").trim().toLowerCase()}`;
+      existing.assessmentKeys.add(assessmentKey);
       if (typeof row.score === "number") {
-        existing.scoresByKey[key] = row.score;
-      } else if (!(key in existing.scoresByKey)) {
-        existing.scoresByKey[key] = null;
+        existing.scoresByKey[assessmentKey] = row.score;
+        existing.allScores.push(row.score);
+      } else if (!(assessmentKey in existing.scoresByKey)) {
+        existing.scoresByKey[assessmentKey] = null;
       }
       if (row.kktp_status) existing.kktpStatuses.push(row.kktp_status);
-      grouped.set(row.student_id, existing);
+      grouped.set(groupKey, existing);
     }
     return [...grouped.values()]
       .map((entry) => {
-        const numericScores = assessmentColumns
-          .map((col) => entry.scoresByKey[col.key])
-          .filter((val): val is number => typeof val === "number");
+        const numericScores = isSubjectLedgerMode
+          ? assessmentColumns
+            .map((col) => entry.scoresByKey[col.key])
+            .filter((val): val is number => typeof val === "number")
+          : entry.allScores;
         const finalScore = numericScores.length
           ? numericScores.reduce((sum, n) => sum + n, 0) / numericScores.length
           : null;
@@ -172,15 +318,22 @@ export default function LaporanNilaiPage() {
             : finalScore !== null
               ? "Tidak Ada KKTP"
               : "Belum Dinilai";
-        return { ...entry, finalScore, kktpResult };
+        return {
+          ...entry,
+          assessmentsCount: entry.assessmentKeys.size,
+          finalScore,
+          kktpResult,
+        };
       })
-      .sort((a, b) => a.studentName.localeCompare(b.studentName, "id"));
-  }, [assessmentColumns, filtered, hasPreviewFilter]);
+      .sort((a, b) =>
+        a.className.localeCompare(b.className, "id")
+        || a.studentName.localeCompare(b.studentName, "id")
+        || a.subjectName.localeCompare(b.subjectName, "id"));
+  }, [assessmentColumns, filtered, isSubjectLedgerMode]);
 
   const pageCount = Math.max(1, Math.ceil(studentLedgerRows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const currentStudentRows = studentLedgerRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const failed = filtered.filter((row) => row.kktp_status === "belum_tuntas").length;
   const distinctAssessmentsCount = useMemo(() => {
     const ids = new Set<string>();
     for (const row of filtered) {
@@ -320,33 +473,28 @@ export default function LaporanNilaiPage() {
     setSummaryPage(1);
     void loadReport(next);
   };
-  const dataLoading = loading || years.loading || semesters.loading || classes.loading || subjectsResource.loading;
+  const dataLoading = loading || years.loading || semesters.loading || classes.loading || subjectsResource.loading || assignmentsResource.loading;
   const dataError = error || years.error || semesters.error || classes.error || subjectsResource.error;
 
   return <>
     <PageHeading className={styles.pageHeader} breadcrumbs={["LMS", "Laporan", "Laporan Nilai"]} title="Laporan Nilai & Ketercapaian Hasil Belajar" description="Rekapitulasi nilai formatif, UTS, UAS, dan hasil belajar. Data terhubung otomatis dengan data kelas dan siswa." variant="card" actions={<Button className={styles.exportButton} icon="table-linear" onClick={() => void exportReport()}>Ekspor Laporan (XLSX)</Button>} />
     {exportError && <InfoBanner tone="danger">{exportError}</InfoBanner>}
     <Panel className={styles.filterPanel}><div className={styles.filterGrid}>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={13} /> Tahun Ajaran</span><span className={styles.selectWrap}><select value={year} onChange={(event) => setYear(event.target.value)}><option value="all">Semua Tahun Ajaran</option>{activeSemesters.map((semester) => { const yearName = semester.academic_year?.name || semester.academicYear?.name || activeYears.find((item) => item.id === semester.academic_year_id)?.name || "—"; return <option key={semester.id} value={`${semester.academic_year_id}:${semester.id}`}>{yearName} – {semester.name}</option>; })}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="buildings-2-linear" size={13} /> Tingkat</span><span className={styles.selectWrap}><select value={level} onChange={(event) => { const nextLevel = event.target.value; setLevel(nextLevel); if (nextLevel !== "all" && rombel !== "all") { const selectedClass = (classes.data ?? []).find((c) => String(c.id) === rombel); if (selectedClass && String(selectedClass.grade_level) !== nextLevel) setRombel("all"); } }}><option value="all">Semua Tingkat</option>{[7, 8, 9].map((value) => <option key={value} value={value}>Kelas {value === 7 ? "VII" : value === 8 ? "VIII" : "IX"}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="users-group-rounded-linear" size={13} /> Rombongan Belajar</span><span className={styles.selectWrap}><select value={rombel} onChange={(event) => setRombel(event.target.value)}><option value="all">Semua Rombel</option>{(classes.data ?? []).filter((item) => level === "all" || String(item.grade_level) === level).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
-      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="widget-2-linear" size={13} /> Mata Pelajaran</span><span className={styles.selectWrap}><select value={subject} onChange={(event) => setSubject(event.target.value)}><option value="all">Semua Mapel</option>{(subjectsResource.data ?? []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="calendar-linear" size={13} /> Tahun Ajaran</span><span className={styles.selectWrap}><select value={year} onChange={(event) => handleYearChange(event.target.value)}><option value="all">Semua Tahun Ajaran</option>{activeSemesters.map((semester) => { const yearName = semester.academic_year?.name || semester.academicYear?.name || activeYears.find((item) => item.id === semester.academic_year_id)?.name || "—"; return <option key={semester.id} value={`${semester.academic_year_id}:${semester.id}`}>{yearName} – {semester.name}</option>; })}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="buildings-2-linear" size={13} /> Tingkat</span><span className={styles.selectWrap}><select value={level} onChange={(event) => handleLevelChange(event.target.value)}><option value="all">Semua Tingkat</option>{[7, 8, 9].map((value) => <option key={value} value={value}>Kelas {value === 7 ? "VII" : value === 8 ? "VIII" : "IX"}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="users-group-rounded-linear" size={13} /> Rombongan Belajar</span><span className={styles.selectWrap}><select value={rombel} onChange={(event) => handleRombelChange(event.target.value)}><option value="all">Semua Rombel</option>{availableClasses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
+      <label className={styles.filterItem}><span className={styles.filterLabel}><AdminIcon name="widget-2-linear" size={13} /> Mata Pelajaran</span><span className={styles.selectWrap}><select value={subject} onChange={(event) => setSubject(event.target.value)}><option value="all">Semua Mapel</option>{availableSubjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><AdminIcon name="alt-arrow-down-linear" size={16} /></span></label>
       <div className={styles.filterActions}><Button className={styles.applyFilterButton} icon="slider-horizontal-linear" onClick={applyFilters}>Terapkan Filter</Button><Button className={styles.resetButton} variant="ghost" icon="refresh-linear" onClick={resetFilters}>Reset</Button></div>
     </div></Panel>
-    {dataLoading ? <LoadingState title="Memuat laporan nilai..." /> : dataError ? <ErrorState title={dataError} action={<Button variant="outline" onClick={() => { void loadReport(); void years.reload(); void semesters.reload(); void classes.reload(); void subjectsResource.reload(); }}>Coba Lagi</Button>} /> : <>
+    {dataLoading ? <LoadingState title="Memuat laporan nilai..." /> : dataError ? <ErrorState title={dataError} action={<Button variant="outline" onClick={() => { void loadReport(); void years.reload(); void semesters.reload(); void classes.reload(); void subjectsResource.reload(); void assignmentsResource.reload(); }}>Coba Lagi</Button>} /> : <>
       <div className={`${s.reportStats} ${styles.reportStatsTwo}`}>
-        <StatCard variant="report" label="Total Mata Pelajaran" value={`${subjectsResource.data?.length ?? 0} Mata Pelajaran`} valueFullWidth icon="book-2-linear" tone="primary" hideEmptyDetail />
+        <StatCard variant="report" label="Total Mata Pelajaran" value={`${appliedAvailableSubjects.length} Mata Pelajaran`} valueFullWidth icon="book-2-linear" tone="primary" hideEmptyDetail />
         <StatCard variant="report" label="Asesmen Tercatat" value={String(distinctAssessmentsCount)} footer="Sesuai filter aktif" footerTone="warning" icon="clipboard-check-linear" tone="warning" />
       </div>
       <Panel className={styles.reportPanel}><div className={styles.panelTitle}><h2>Hasil Penilaian Siswa (Pratinjau Ledger Nilai)</h2></div><div className={styles.tableWrap}>
-        {!hasPreviewFilter ? (
-          <EmptyState
-            title="Pilih filter terlebih dahulu untuk melihat pratinjau nilai"
-            description="Pilih Rombongan Belajar dan Mata Pelajaran pada filter di atas, lalu klik Terapkan Filter untuk menampilkan kolom asesmen dan ledger nilai siswa."
-          />
-        ) : studentLedgerRows.length === 0 ? (
-          <EmptyState title="Belum ada hasil penilaian" description="Tidak ada pengumpulan nilai untuk rombel dan mata pelajaran yang dipilih." />
-        ) : (
+        {studentLedgerRows.length === 0 ? (
+          <EmptyState title="Belum ada hasil penilaian" description="Tidak ada pengumpulan nilai untuk filter yang dipilih." />
+        ) : isSubjectLedgerMode ? (
           <table className={`${s.dataTable} ${styles.ledgerTable}`}>
             <thead>
               <tr>
@@ -361,25 +509,64 @@ export default function LaporanNilaiPage() {
             </thead>
             <tbody>
               {currentStudentRows.map((studentRow) => (
-                  <tr key={studentRow.studentId}>
-                    <td>
-                      <div className={styles.studentIdentity}>
-                        <AvatarInitials initials={(studentRow.studentName || "—").split(/\s+/).slice(0, 2).map((part) => part[0]).join("")} tone="primary" />
-                        <span><strong>{text(studentRow.studentName)}</strong><small>NISN: {text(studentRow.nisn)}</small></span>
-                      </div>
-                    </td>
-                    <td>{text(studentRow.nisn)}</td>
-                    <td>{text(studentRow.className)}</td>
-                    {assessmentColumns.map((col) => (
-                      <td key={col.key} className={styles.numericCell}>{formatNumber(studentRow.scoresByKey[col.key])}</td>
-                    ))}
-                    <td className={styles.numericCell}><strong>{formatNumber(studentRow.finalScore)}</strong></td>
-                  </tr>
+                <tr key={studentRow.rowKey}>
+                  <td>
+                    <div className={styles.studentIdentity}>
+                      <AvatarInitials initials={(studentRow.studentName || "—").split(/\s+/).slice(0, 2).map((part) => part[0]).join("")} tone="primary" />
+                      <span><strong>{text(studentRow.studentName)}</strong><small>NISN: {text(studentRow.nisn)}</small></span>
+                    </div>
+                  </td>
+                  <td>{text(studentRow.nisn)}</td>
+                  <td>{text(studentRow.className)}</td>
+                  {assessmentColumns.map((col) => (
+                    <td key={col.key} className={styles.numericCell}>{formatNumber(studentRow.scoresByKey[col.key])}</td>
+                  ))}
+                  <td className={styles.numericCell}><strong>{formatNumber(studentRow.finalScore)}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table className={`${s.dataTable} ${styles.ledgerTable}`}>
+            <thead>
+              <tr>
+                <th><span className={styles.sortHeading}>Nama Siswa <AdminIcon name="sort-linear" size={12} /></span></th>
+                <th><span className={styles.sortHeading}>NISN <AdminIcon name="sort-linear" size={12} /></span></th>
+                <th>Kelas</th>
+                <th>Mata Pelajaran</th>
+                <th className={styles.numericHeading}>Asesmen</th>
+                <th className={styles.numericHeading}>Nilai Akhir</th>
+                <th>Status KKTP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {currentStudentRows.map((studentRow) => (
+                <tr key={studentRow.rowKey}>
+                  <td>
+                    <div className={styles.studentIdentity}>
+                      <AvatarInitials initials={(studentRow.studentName || "—").split(/\s+/).slice(0, 2).map((part) => part[0]).join("")} tone="primary" />
+                      <span><strong>{text(studentRow.studentName)}</strong><small>NISN: {text(studentRow.nisn)}</small></span>
+                    </div>
+                  </td>
+                  <td>{text(studentRow.nisn)}</td>
+                  <td>{text(studentRow.className)}</td>
+                  <td>{text(studentRow.subjectName)}</td>
+                  <td className={styles.numericCell}>{studentRow.assessmentsCount} Asesmen</td>
+                  <td className={styles.numericCell}><strong>{formatNumber(studentRow.finalScore)}</strong></td>
+                  <td>
+                    <StatusBadge
+                      className={styles.statusPill}
+                      tone={studentRow.kktpResult === "Tuntas" ? "success" : studentRow.kktpResult === "Belum Tuntas" ? "danger" : "neutral"}
+                    >
+                      {studentRow.kktpResult}
+                    </StatusBadge>
+                  </td>
+                </tr>
               ))}
             </tbody>
           </table>
         )}
-      </div>{hasPreviewFilter && studentLedgerRows.length > 0 && <Pagination className={styles.pagination} controlsClassName={styles.pageControls} currentPageClassName={styles.currentPage} current={currentPage} total={pageCount} variant="directory" onChange={setPage} label={`Menampilkan ${currentStudentRows.length} dari ${studentLedgerRows.length} siswa`} emphasizeLabelNumbers />}</Panel>
+      </div>{studentLedgerRows.length > 0 && <Pagination className={styles.pagination} controlsClassName={styles.pageControls} currentPageClassName={styles.currentPage} current={currentPage} total={pageCount} variant="directory" onChange={setPage} label={`Menampilkan ${currentStudentRows.length} dari ${studentLedgerRows.length} ${isSubjectLedgerMode ? "siswa" : "baris nilai"}`} emphasizeLabelNumbers />}</Panel>
       <Panel className={styles.reportPanel}><div className={styles.panelTitle}><h2>Ringkasan Pembelajaran per Mata Pelajaran</h2></div><div className={styles.tableWrap}>
         {subjectRows.length === 0 ? <EmptyState title="Belum ada ringkasan pembelajaran" description="Data ringkasan akan tampil setelah ada pembelajaran atau pengumpulan nilai." /> : <table className={`${s.dataTable} ${styles.subjectTable}`}><colgroup><col /><col /><col /><col /><col /><col /></colgroup>
           <thead><tr><th>Mata Pelajaran / Rombel</th><th>Guru Pengampu</th><th>Modul</th><th>Asesmen Aktif</th><th>Rata-rata Progres</th><th className={styles.numericHeading}>Rata-rata Nilai</th></tr></thead>
