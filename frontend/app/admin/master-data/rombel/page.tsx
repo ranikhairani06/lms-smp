@@ -14,7 +14,7 @@ import {
   uploadExtensionsLabel,
 } from "@/lib/uploadLimits";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
-import { buildRombelCsvTemplate, parseRombelCsv, type ParsedRombelCsvRow } from "./rombelCsv";
+import { parseRombelCsv } from "./rombelCsv";
 import {
   AdminTableIconButton,
   Button,
@@ -117,16 +117,11 @@ export default function RombelPage() {
   const [touched, setTouched] = useState<Partial<Record<keyof RombelForm, boolean>>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
-  const [importModalOpen, setImportModalOpen] = useState(false);
-  const [importFileName, setImportFileName] = useState("");
-  const [importFileError, setImportFileError] = useState("");
-  const [importRows, setImportRows] = useState<ParsedRombelCsvRow[]>([]);
   const [importBusy, setImportBusy] = useState(false);
-  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
-  const [importResult, setImportResult] = useState<{
-    succeeded: number;
-    failed: Array<{ rowNumber: number; name: string; reason: string }>;
-  } | null>(null);
+  const [importError, setImportError] = useState("");
+  const [importSuccess, setImportSuccess] = useState("");
+  useAutoDismiss(importSuccess, () => setImportSuccess(""));
+  useAutoDismiss(importError, () => setImportError(""));
 
   const years = useMemo(
     () => (yearResource.data ?? []).filter((year) => !year.is_deleted),
@@ -310,67 +305,23 @@ export default function RombelPage() {
   const totalStudents = rows.reduce((sum, row) => sum + row.filled, 0);
   const assignedWaliCount = rows.filter((row) => row.homeroomTeacherId !== null).length;
 
-  const validImportRows = useMemo(
-    () => importRows.filter((row) => row.errors.length === 0),
-    [importRows],
-  );
-  const invalidImportRowsCount = importRows.length - validImportRows.length;
+  const importClasses = async (file: File | null) => {
+    setImportError("");
+    setImportSuccess("");
+    if (!file) return;
 
-  const resetImportState = () => {
-    setImportFileName("");
-    setImportFileError("");
-    setImportRows([]);
-    setImportProgress(null);
-    setImportResult(null);
-  };
-
-  const openImportModal = () => {
-    resetImportState();
-    setImportModalOpen(true);
-  };
-
-  const closeImportModal = () => {
-    if (importBusy) return;
-    setImportModalOpen(false);
-    resetImportState();
-  };
-
-  const handleDownloadTemplate = () => {
-    const activeYear = years.find((year) => year.is_active) ?? years[0];
-    const csvContent = `\uFEFF${buildRombelCsvTemplate(activeYear?.name)}`;
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "template-rombongan-belajar.csv";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleSelectCsvFile = async (file: File | null) => {
-    setImportFileError("");
-    setImportRows([]);
-    setImportResult(null);
-    setImportProgress(null);
-    if (!file) {
-      setImportFileName("");
-      return;
-    }
-
-    setImportFileName(file.name);
     if (!isAllowedUploadExtension(file.name, "adminClassImport")) {
-      setImportFileError(
+      setImportError(
         `Format berkas tidak didukung. Gunakan berkas ${uploadExtensionsLabel("adminClassImport")}.`,
       );
       return;
     }
     if (file.size > maxUploadBytes("adminClassImport")) {
-      setImportFileError(`Ukuran berkas melebihi batas ${maxUploadLabel("adminClassImport")}.`);
+      setImportError(`Ukuran berkas melebihi ${maxUploadLabel("adminClassImport")}.`);
       return;
     }
 
+    setImportBusy(true);
     try {
       const content = await file.text();
       const parsed = parseRombelCsv(content, {
@@ -378,81 +329,72 @@ export default function RombelPage() {
         teachers,
         existingClassNames: rows.map((row) => row.name),
       });
+
       if (parsed.fileError) {
-        setImportFileError(parsed.fileError);
+        setImportError(parsed.fileError);
         return;
       }
-      setImportRows(parsed.rows);
-    } catch {
-      setImportFileError("Berkas CSV gagal dibaca. Pastikan berkas tidak rusak.");
-    }
-  };
 
-  const handleRunImport = async () => {
-    if (importBusy || validImportRows.length === 0) return;
+      const validRows = parsed.rows.filter((row) => row.errors.length === 0);
+      const failures: Array<{ rowNumber: number; reason: string }> = parsed.rows
+        .filter((row) => row.errors.length > 0)
+        .map((row) => ({ rowNumber: row.rowNumber, reason: row.errors.join(", ") }));
 
-    setImportBusy(true);
-    setImportResult(null);
-    setImportProgress({ done: 0, total: validImportRows.length });
-
-    let succeeded = 0;
-    const failed: Array<{ rowNumber: number; name: string; reason: string }> = [];
-
-    for (let index = 0; index < validImportRows.length; index += 1) {
-      const row = validImportRows[index];
-      try {
-        await apiRequest("admin/classes", {
-          method: "POST",
-          body: JSON.stringify({
-            name: row.name,
-            grade_level: row.gradeLevel,
-            academic_year_id: row.academicYearId,
-            homeroom_teacher_id: row.homeroomTeacherId,
-            capacity: row.capacity,
-          }),
-        });
-        succeeded += 1;
-      } catch (cause) {
-        if (cause instanceof ApiError) {
-          if (cause.status === 401) {
-            router.replace("/login?role=admin&reason=session-expired");
-            setImportBusy(false);
-            return;
+      let succeeded = 0;
+      for (const row of validRows) {
+        try {
+          await apiRequest("admin/classes", {
+            method: "POST",
+            body: JSON.stringify({
+              name: row.name,
+              grade_level: row.gradeLevel,
+              academic_year_id: row.academicYearId,
+              homeroom_teacher_id: row.homeroomTeacherId,
+              capacity: row.capacity,
+            }),
+          });
+          succeeded += 1;
+        } catch (cause) {
+          if (cause instanceof ApiError) {
+            if (cause.status === 401) {
+              router.replace("/login?role=admin&reason=session-expired");
+              return;
+            }
+            const firstFieldError = Object.values(cause.fieldErrors)[0]?.[0];
+            failures.push({
+              rowNumber: row.rowNumber,
+              reason: firstFieldError || cause.message,
+            });
+          } else {
+            failures.push({
+              rowNumber: row.rowNumber,
+              reason: "Gagal menyimpan rombongan belajar.",
+            });
           }
-          const firstFieldError = Object.values(cause.fieldErrors)[0]?.[0];
-          failed.push({
-            rowNumber: row.rowNumber,
-            name: row.name,
-            reason: firstFieldError || cause.message,
-          });
-        } else {
-          failed.push({
-            rowNumber: row.rowNumber,
-            name: row.name,
-            reason: "Gagal menyimpan rombongan belajar.",
-          });
         }
       }
-      setImportProgress({ done: index + 1, total: validImportRows.length });
-    }
 
-    setImportBusy(false);
-    if (succeeded > 0) {
-      await refreshData();
-    }
+      if (succeeded > 0) {
+        setImportSuccess(`${succeeded} rombongan belajar berhasil diimpor.`);
+        await refreshData();
+      }
 
-    if (failed.length === 0 && invalidImportRowsCount === 0 && succeeded > 0) {
-      setImportModalOpen(false);
-      resetImportState();
-      setNoticeTone("success");
-      setNotice(`${succeeded} rombongan belajar berhasil diimpor.`);
-      return;
-    }
-
-    setImportResult({ succeeded, failed });
-    if (succeeded > 0) {
-      setNoticeTone("success");
-      setNotice(`${succeeded} rombongan belajar berhasil diimpor.`);
+      if (failures.length > 0) {
+        const preview = failures
+          .slice(0, 3)
+          .map((failure) => `Baris ${failure.rowNumber}: ${failure.reason}`)
+          .join("; ");
+        const suffix = failures.length > 3 ? ` (+${failures.length - 3} baris lainnya)` : "";
+        setImportError(
+          succeeded > 0
+            ? `${failures.length} baris gagal diimpor. ${preview}${suffix}`
+            : `Impor rombongan belajar gagal. ${preview}${suffix}`,
+        );
+      }
+    } catch {
+      setImportError("Impor data rombongan belajar gagal. Pastikan berkas CSV tidak rusak.");
+    } finally {
+      setImportBusy(false);
     }
   };
 
@@ -464,13 +406,28 @@ export default function RombelPage() {
         description="Struktur kelas rombel, tahun ajaran, dan penugasan wali kelas aktif."
         actions={
           <ManagementHeaderActions
-            onImport={openImportModal}
+            onImport={() => csvInputRef.current?.click()}
             onAdd={() => show("add")}
             addLabel="Tambah Data Baru"
             importing={importBusy}
           />
         }
       />
+      <input
+        ref={csvInputRef}
+        type="file"
+        accept={uploadAccept("adminClassImport")}
+        hidden
+        onChange={(event) => {
+          const input = event.currentTarget;
+          const file = input.files?.[0] ?? null;
+          input.value = "";
+          void importClasses(file);
+        }}
+        aria-label="Pilih berkas CSV rombongan belajar"
+      />
+      {importError && <InfoBanner tone="danger">{importError}</InfoBanner>}
+      {importSuccess && <InfoBanner tone="success">{importSuccess}</InfoBanner>}
       {notice && (
         <InfoBanner tone={noticeTone}>
           {notice}
@@ -768,159 +725,6 @@ export default function RombelPage() {
             Rombongan belajar <strong>{deleteSelected.name}</strong> akan dihapus.
           </p>
           {deleteClass.error && <InfoBanner tone="danger">{deleteClass.error}</InfoBanner>}
-        </Modal>
-      )}
-
-      {/* Bagian tampilan: modal impor rombongan belajar via CSV. */}
-      {importModalOpen && (
-        <Modal
-          title="Impor Rombongan Belajar (CSV)"
-          subtitle="Unggah berkas CSV untuk menambahkan beberapa kelas sekaligus."
-          onClose={closeImportModal}
-          footer={
-            <>
-              <Button variant="outline" disabled={importBusy} onClick={handleDownloadTemplate}>
-                Unduh Template CSV
-              </Button>
-              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", marginLeft: "auto" }}>
-                <Button variant="outline" disabled={importBusy} onClick={closeImportModal}>
-                  {importResult ? "Tutup" : "Batal"}
-                </Button>
-                {!importResult && (
-                  <Button
-                    disabled={importBusy || validImportRows.length === 0}
-                    onClick={() => {
-                      void handleRunImport();
-                    }}
-                  >
-                    {importBusy && importProgress
-                      ? `Mengimpor (${importProgress.done}/${importProgress.total})...`
-                      : `Impor ${validImportRows.length} Rombel`}
-                  </Button>
-                )}
-              </div>
-            </>
-          }
-        >
-          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-md)" }}>
-            <p className={s.pageDescription} style={{ margin: 0 }}>
-              Kolom wajib: <strong>nama_kelas</strong> dan <strong>tingkat</strong> (7/8/9 atau VII/VIII/IX).
-              Kolom opsional: <strong>tahun_ajaran</strong> (default tahun ajaran aktif),{" "}
-              <strong>wali_kelas</strong> (NIP atau nama guru), dan <strong>kapasitas</strong> (1–100).
-            </p>
-
-            <input
-              ref={csvInputRef}
-              type="file"
-              accept={uploadAccept("adminClassImport")}
-              hidden
-              onChange={(event) => {
-                const input = event.currentTarget;
-                const file = input.files?.[0] ?? null;
-                input.value = "";
-                void handleSelectCsvFile(file);
-              }}
-              aria-label="Pilih berkas CSV rombongan belajar"
-            />
-
-            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", flexWrap: "wrap" }}>
-              <Button
-                variant="outline"
-                icon="upload-linear"
-                disabled={importBusy}
-                onClick={() => csvInputRef.current?.click()}
-              >
-                {importFileName ? "Ganti Berkas CSV" : "Pilih Berkas CSV"}
-              </Button>
-              <span style={{ fontSize: "var(--text-l12-size)", color: "var(--color-text-muted)" }}>
-                {importFileName || `Format ${uploadExtensionsLabel("adminClassImport")}, maks. ${maxUploadLabel("adminClassImport")}`}
-              </span>
-            </div>
-
-            {importFileError && <InfoBanner tone="danger">{importFileError}</InfoBanner>}
-
-            {importResult && (
-              <InfoBanner tone={importResult.failed.length === 0 ? "success" : "danger"}>
-                {importResult.succeeded} rombel berhasil diimpor
-                {importResult.failed.length > 0 ? `, ${importResult.failed.length} gagal disimpan` : ""}
-                {invalidImportRowsCount > 0 ? `, ${invalidImportRowsCount} baris dilewati karena tidak valid` : ""}.
-              </InfoBanner>
-            )}
-
-            {importResult && importResult.failed.length > 0 && (
-              <div
-                style={{
-                  border: "1px solid var(--color-border)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "var(--space-sm) var(--space-md)",
-                  maxHeight: "160px",
-                  overflowY: "auto",
-                  fontSize: "var(--text-l12-size)",
-                }}
-              >
-                {importResult.failed.map((item) => (
-                  <div key={`${item.rowNumber}-${item.name}`} style={{ color: "var(--color-error)", marginBottom: "4px" }}>
-                    Baris {item.rowNumber} ({item.name}): {item.reason}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {importRows.length > 0 && !importResult && (
-              <>
-                <InfoBanner tone={invalidImportRowsCount > 0 ? "info" : "success"}>
-                  Terbaca {importRows.length} baris: <strong>{validImportRows.length} siap diimpor</strong>
-                  {invalidImportRowsCount > 0
-                    ? `, ${invalidImportRowsCount} baris tidak valid (akan dilewati).`
-                    : "."}
-                </InfoBanner>
-
-                <div
-                  style={{
-                    border: "1px solid var(--color-border)",
-                    borderRadius: "var(--radius-md)",
-                    maxHeight: "240px",
-                    overflow: "auto",
-                  }}
-                >
-                  <table className={s.dataTable} style={{ fontSize: "var(--text-l12-size)" }}>
-                    <thead>
-                      <tr>
-                        <th>Baris</th>
-                        <th>Nama Kelas</th>
-                        <th>Tingkat</th>
-                        <th>Tahun Ajaran</th>
-                        <th>Wali Kelas</th>
-                        <th>Kapasitas</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {importRows.map((row) => (
-                        <tr key={row.rowNumber}>
-                          <td>{row.rowNumber}</td>
-                          <td>
-                            <span className={s.tableStrong}>{row.name || "—"}</span>
-                          </td>
-                          <td>{row.gradeLevel ? gradeLevelLabel(row.gradeLevel) : "—"}</td>
-                          <td>{row.academicYearLabel}</td>
-                          <td>{row.homeroomTeacherLabel}</td>
-                          <td>{row.capacity !== null ? row.capacity : "—"}</td>
-                          <td>
-                            {row.errors.length === 0 ? (
-                              <span style={{ color: "var(--color-success, #15803d)", fontWeight: 600 }}>Siap</span>
-                            ) : (
-                              <span style={{ color: "var(--color-error)" }}>{row.errors.join(" ")}</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
         </Modal>
       )}
     </>
