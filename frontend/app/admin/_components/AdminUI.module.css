@@ -803,9 +803,9 @@
 
 /* Tabel guru: tampilan putih bersih seragam dengan tabel lainnya tanpa scrollbar paksa. */
 .teacherTableWrap { min-width: 0; overflow: hidden; padding: 0; background: var(--color-surface); }
-.teacherTable { width: 100%; min-width: 780px; table-layout: auto; background: var(--color-surface); }
+.teacherTable { width: 100%; min-width: 780px; table-layout: auto; background: var(--color-surface); text-align: center; }
 .teacherTable th,
-.teacherTable td { padding: var(--space-md) var(--space-md); }
+.teacherTable td { padding: var(--space-md) var(--space-md); text-align: center; }
 .teacherTable th {
   background: var(--color-background);
   border-bottom: var(--border-width-xs) solid var(--color-border);
@@ -819,12 +819,6 @@
   background: var(--color-surface);
   overflow-wrap: break-word;
 }
-.teacherTable th:nth-child(4),
-.teacherTable td:nth-child(4),
-.teacherTable th:nth-child(5),
-.teacherTable td:nth-child(5),
-.teacherTable th:nth-child(6),
-.teacherTable td:nth-child(6) { text-align: center; }
 .teacherTable td:nth-child(5) { white-space: nowrap; }
 .teacherTable td:last-child { white-space: nowrap; overflow-wrap: normal; }
 .teacherTable td:last-child .tableActions { justify-content: center; }
@@ -833,6 +827,7 @@
 .teacherTable .teacherName {
   display: block;
   max-width: 220px;
+  margin-inline: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: var(--text-p12-size);
