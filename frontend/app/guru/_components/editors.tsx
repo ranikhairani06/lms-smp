@@ -230,7 +230,8 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   const courseState = useTeacherCourse(subject); const allCourses = useTeacherCourses(); const sections = (courseState.course?.sections || []) as TeacherSection[];
   const createMaterial = useTeacherMutation("POST", "sections/0/materials", async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
   const updateMaterial = useTeacherMutation("PUT", `materials/${editId || 0}`, async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
-  const deleteMaterial = useTeacherMutation("DELETE", `materials/${editId || 0}`, async () => { await courseState.reload(); router.push(`${subjectUrl(subject.id)}/materi`); }, async () => { await courseState.reload(); });
+  const targetListHref = `${subjectUrl(subject.id)}/materi`;
+  const deleteMaterial = useTeacherMutation("DELETE", `materials/${editId || 0}`, async () => { await courseState.reload(); router.push(targetListHref); }, async () => { await courseState.reload(); });
   const currentId = editId || "new"; const [modified, setModified] = useState<SavedMaterial | null>(null); const [selectedSectionId, setSelectedSectionId] = useState<number | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [selectedFile, setSelectedFile] = useState<File | null>(null); const [confirmDelete, setConfirmDelete] = useState(false);
   useAutoDismiss(message, () => setMessage(""));
   useAutoDismiss(error, () => setError(""));
@@ -285,6 +286,7 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
           if (!result) return;
           setMessage(publish ? "Perubahan materi berhasil diterbitkan." : "Perubahan materi berhasil disimpan sebagai draf.");
           setSelectedFile(null);
+          router.push(targetListHref);
           return;
         }
         const sectionId = (selectedSectionId && sections.some(s => s.id === selectedSectionId))
@@ -294,6 +296,7 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
         if (!result) return;
         setMessage(publish ? "Materi berhasil diterbitkan." : "Materi berhasil disimpan sebagai draf.");
         setSelectedFile(null);
+        router.push(targetListHref);
       } catch (cause) {
         if (cause instanceof ApiError && cause.status === 401) router.replace("/login?role=teacher&reason=session-expired");
         if (cause instanceof ApiError && cause.status === 404) await courseState.reload();
