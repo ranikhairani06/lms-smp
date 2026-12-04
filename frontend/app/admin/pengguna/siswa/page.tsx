@@ -47,6 +47,7 @@ type Student = {
   last_login_at?: string | null;
   last_activity_at?: string | null;
   birthdate?: string;
+  mustChangePassword?: boolean;
 };
 const emptyStudent: Student = { nisn: "", name: "\u2014", rombel: "\u2014", gender: "\u2014", status: "", activity: "\u2014" };
 type RombelData = { id?: number; code: string; filled: number; capacity: number | null; grade_level?: number };
@@ -149,6 +150,18 @@ const parseBirthdateInput = (value: string): { iso: string; defaultPassword: str
   };
 };
 
+const extractIsoBirthdate = (value?: string | null) => {
+  if (!value) return "";
+  const isoMatch = value.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = String(date.getFullYear());
+  return `${year}-${month}-${day}`;
+};
+
 const formatApiBirthdateToDisplay = (value?: string | null) => {
   if (!value) return "";
   const isoMatch = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -194,6 +207,7 @@ export default function SiswaPage() {
       last_login_at: item.last_login_at ?? null,
       last_activity_at: item.last_activity_at ?? null,
       birthdate: item.birth_date,
+      mustChangePassword: item.user?.must_change_password === true,
     };
   });
   const rombelData: RombelData[] = (classResource.data ?? []).map((item) => ({
@@ -215,9 +229,10 @@ export default function SiswaPage() {
   const [touched, setTouched] = useState<Partial<Record<FormFieldKey, boolean>>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [verified, setVerified] = useState(false);
+  const [syncingPassword, setSyncingPassword] = useState(false);
   const refreshData = async () => { await Promise.all([studentResource.reload(), classResource.reload()]); };
   const createStudent = useAdminMutation("POST", "students", async () => { setStudentsSuccess("Data siswa berhasil disimpan."); setModal(null); await refreshData(); }, refreshData);
-  const updateStudent = useAdminMutation("PUT", `students/${selected.id ?? "0"}`, async () => { setStudentsSuccess("Data siswa berhasil diperbarui."); setModal(null); await refreshData(); }, refreshData);
+  const updateStudent = useAdminMutation("PUT", `students/${selected.id ?? "0"}`, undefined, refreshData);
   const resetStudentPassword = useAdminMutation("POST", `students/${selected.id ?? "0"}/reset-password`, async () => { setStudentsSuccess("Kata sandi siswa berhasil direset."); setModal(null); await refreshData(); }, refreshData);
   const deleteStudent = useAdminMutation("DELETE", `students/${deleteSelected?.id ?? "0"}`, async () => { setStudentsSuccess("Data siswa berhasil dihapus."); setDeleteSelected(null); await refreshData(); }, refreshData);
   const { keyword, setKeyword, category, setCategory, filtered } = useAdminDirectoryFilter({
@@ -339,7 +354,27 @@ export default function SiswaPage() {
       class_room_id: selectedRombel.id ?? null,
     };
     const saved = modal === "edit" ? await updateStudent.run(payload) : await createStudent.run(payload);
-    if (saved) setStudentsError("");
+    if (!saved) return;
+    setStudentsError("");
+    if (modal === "edit") {
+      const birthdateChanged = extractIsoBirthdate(selected.birthdate) !== parsedBirthdate.iso;
+      const shouldSyncDefaultPassword = Boolean(selected.id && selected.mustChangePassword && birthdateChanged);
+      if (shouldSyncDefaultPassword) {
+        setSyncingPassword(true);
+        try {
+          await apiRequest(`admin/students/${selected.id}/reset-password`, { method: "POST" });
+          setStudentsSuccess("Data siswa dan kata sandi awal berhasil diperbarui.");
+        } catch {
+          setStudentsSuccess("Data siswa diperbarui, tetapi kata sandi awal belum tersinkron. Gunakan tombol Reset Password.");
+        } finally {
+          setSyncingPassword(false);
+        }
+      } else {
+        setStudentsSuccess("Data siswa berhasil diperbarui.");
+      }
+      setModal(null);
+      await refreshData();
+    }
   };
 
   const toggleStudentLock = async () => {
@@ -495,7 +530,7 @@ export default function SiswaPage() {
           {displayedErrorCount > 0 && <div className={s.studentErrorSummary}><AdminIcon name="danger-triangle-linear" size={16} />Perbaiki {displayedErrorCount} kolom yang tidak valid sebelum melanjutkan.</div>}
           <div className={s.studentModalActions}>
             <Button variant="outline" className={s.studentCancelButton} onClick={() => setModal(null)}>Batal</Button>
-            <Button type="submit" form="student-form" icon="diskette-linear" iconSize={14} disabled={displayedErrorCount > 0 || createStudent.loading || updateStudent.loading}>Simpan Siswa</Button>
+            <Button type="submit" form="student-form" icon="diskette-linear" iconSize={14} disabled={displayedErrorCount > 0 || createStudent.loading || updateStudent.loading || syncingPassword}>Simpan Siswa</Button>
           </div>
         </>}
       >
@@ -514,7 +549,11 @@ export default function SiswaPage() {
               true,
               false,
               "calendar-linear",
-              parsedBirthdate ? `Kata sandi awal: ${parsedBirthdate.defaultPassword} (DDMMYYYY)` : "Format: DD/MM/YYYY (contoh: 22/10/2012)",
+              parsedBirthdate
+                ? modal === "edit" && !selected.mustChangePassword
+                  ? "Siswa sudah mengganti kata sandi; mengubah tanggal lahir tidak mengubah kata sandi aktif."
+                  : `Kata sandi awal: ${parsedBirthdate.defaultPassword} (DDMMYYYY)`
+                : "Format: DD/MM/YYYY (contoh: 22/10/2012)",
             )}
             <div className={`${s.formField} ${s.studentGenderField} ${genderErrorShown ? s.formFieldInvalid : ""}`} role="radiogroup" aria-label="Jenis Kelamin" aria-invalid={genderErrorShown}>
               <span>Jenis Kelamin <b>*</b>{genderErrorShown && <AdminIcon name="danger-triangle-linear" size={14} />}</span>
