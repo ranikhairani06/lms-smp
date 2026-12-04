@@ -1557,7 +1557,8 @@
   column-gap: var(--space-lg);
 }
 
-/* Label submenu mobile Master Data dan Laporan tetap terbaca di atas konten halaman. */
+/* Label submenu mobile Pengguna, Master Data, dan Laporan tetap terbaca di atas konten halaman. */
+.adminShell [aria-label="Pengguna: submenu"] [class*="mobileActionItem"] > span:first-child,
 .adminShell [aria-label="Master: submenu"] [class*="mobileActionItem"] > span:first-child,
 .adminShell [aria-label="Laporan: submenu"] [class*="mobileActionItem"] > span:first-child {
   padding: var(--space-sm) var(--space-md);
@@ -1567,6 +1568,7 @@
   box-shadow: var(--shadow-1);
   backdrop-filter: blur(var(--space-xs));
 }
+.adminShell [aria-label="Pengguna: submenu"]::before,
 .adminShell [aria-label="Master: submenu"]::before,
 .adminShell [aria-label="Laporan: submenu"]::before {
   position: fixed;
