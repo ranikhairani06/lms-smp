@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { Solar } from "./icon";
 
 type PdfPreviewProps = {
@@ -21,17 +21,14 @@ type PdfPageProps = {
 function PdfPageCanvas({ pdf, pageNumber, containerWidth, zoom }: PdfPageProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [visible, setVisible] = useState(pageNumber <= 2);
+  const [visible, setVisible] = useState(() => pageNumber <= 2 || typeof IntersectionObserver === "undefined");
   const [aspectRatio, setAspectRatio] = useState(1.414);
   const [rendered, setRendered] = useState(false);
 
   useEffect(() => {
     if (visible) return;
     const node = hostRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") {
-      setVisible(true);
-      return;
-    }
+    if (!node || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -120,12 +117,19 @@ function PdfPageCanvas({ pdf, pageNumber, containerWidth, zoom }: PdfPageProps) 
 
 export function PdfPreview({ fileUrl, fallbackUrl, title, fileName }: PdfPreviewProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
-  const [numPages, setNumPages] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [docState, setDocState] = useState<{
+    source: string | null;
+    pdf: PDFDocumentProxy | null;
+    numPages: number;
+    error: string;
+  }>({ source: null, pdf: null, numPages: 0, error: "" });
   const [zoom, setZoom] = useState(1);
   const [containerWidth, setContainerWidth] = useState(0);
+
+  const loading = docState.source !== fileUrl;
+  const pdfDoc = docState.source === fileUrl ? docState.pdf : null;
+  const numPages = docState.source === fileUrl ? docState.numPages : 0;
+  const error = docState.source === fileUrl ? docState.error : "";
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -151,13 +155,8 @@ export function PdfPreview({ fileUrl, fallbackUrl, title, fileName }: PdfPreview
 
   useEffect(() => {
     let cancelled = false;
-    let loadedDoc: PDFDocumentProxy | null = null;
+    let loadingTask: PDFDocumentLoadingTask | null = null;
     const controller = new AbortController();
-
-    setLoading(true);
-    setError("");
-    setPdfDoc(null);
-    setNumPages(0);
 
     async function fetchBytes(targetUrl: string): Promise<Uint8Array> {
       const res = await fetch(targetUrl, {
@@ -187,30 +186,36 @@ export function PdfPreview({ fileUrl, fallbackUrl, title, fileName }: PdfPreview
       const pdfjs = await import("pdfjs-dist");
       pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
-      const loadingTask = pdfjs.getDocument({ data: bytes });
+      loadingTask = pdfjs.getDocument({ data: bytes });
       const doc = await loadingTask.promise;
       if (cancelled) {
-        void doc.destroy();
+        void loadingTask.destroy().catch(() => {});
         return;
       }
 
-      loadedDoc = doc;
-      setPdfDoc(doc);
-      setNumPages(doc.numPages);
-      setLoading(false);
+      setDocState({
+        source: fileUrl,
+        pdf: doc,
+        numPages: doc.numPages,
+        error: "",
+      });
     }
 
     loadDocument().catch((err) => {
       if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
-      setLoading(false);
-      setError("Pratinjau PDF tidak dapat ditampilkan di perangkat ini. Gunakan tombol Buka atau Unduh di bawah.");
+      setDocState({
+        source: fileUrl,
+        pdf: null,
+        numPages: 0,
+        error: "Pratinjau PDF tidak dapat ditampilkan di perangkat ini. Gunakan tombol Buka atau Unduh di bawah.",
+      });
     });
 
     return () => {
       cancelled = true;
       controller.abort();
-      if (loadedDoc) {
-        void loadedDoc.destroy();
+      if (loadingTask) {
+        void loadingTask.destroy().catch(() => {});
       }
     };
   }, [fileUrl, fallbackUrl]);
