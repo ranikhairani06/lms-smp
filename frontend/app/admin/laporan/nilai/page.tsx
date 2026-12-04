@@ -54,6 +54,12 @@ type TeachingAssignment = {
 
 const text = (value?: string | number | null) => value === null || value === undefined || value === "" ? "—" : String(value);
 const formatNumber = (value?: number | null) => typeof value === "number" ? value.toFixed(1) : "—";
+const normalizeLabel = (value?: string | null) => (value ?? "").trim().toLowerCase();
+const inferGradeLevel = (gradeLevel?: number | null, className?: string | null) => {
+  if (gradeLevel != null) return String(gradeLevel);
+  const match = (className ?? "").trim().match(/^([789])\b|^([789])[a-z]/i);
+  return match?.[1] || match?.[2] || "";
+};
 
 export default function LaporanNilaiPage() {
   const router = useRouter();
@@ -75,23 +81,28 @@ export default function LaporanNilaiPage() {
   const [summaryPage, setSummaryPage] = useState(1);
   const [applied, setApplied] = useState({ year: "all", level: "all", rombel: "all", subject: "all" });
 
-  const buildQueryString = (filters: { year: string; level: string; rombel: string; subject: string }) => {
+  const buildReportQueryString = (yearFilter: string) => {
     const params = new URLSearchParams();
-    if (filters.year !== "all") {
-      const [yearId, semesterId] = filters.year.split(":");
+    if (yearFilter !== "all") {
+      const [yearId, semesterId] = yearFilter.split(":");
       if (yearId && yearId !== "all") params.set("academic_year_id", yearId);
       if (semesterId && semesterId !== "all") params.set("semester_id", semesterId);
     }
+    return params.toString();
+  };
+
+  const buildExportQueryString = (filters: { year: string; level: string; rombel: string; subject: string }) => {
+    const params = new URLSearchParams(buildReportQueryString(filters.year));
     if (filters.level !== "all") params.set("grade_level", filters.level);
     if (filters.rombel !== "all") params.set("class_room_id", filters.rombel);
     if (filters.subject !== "all") params.set("subject_id", filters.subject);
     return params.toString();
   };
 
-  const loadReport = async (filters = applied) => {
+  const loadReport = async (yearFilter = applied.year) => {
     setLoading(true); setError(null);
     try {
-      const query = buildQueryString(filters);
+      const query = buildReportQueryString(yearFilter);
       const response = await apiRequest<{ data: Report }>(`admin/grades/report${query ? `?${query}` : ""}`);
       setReport(response.data);
     }
@@ -230,15 +241,36 @@ export default function LaporanNilaiPage() {
     }
   };
 
-  const filtered = useMemo(() => allRows.filter((row) => {
+  const allClassesById = useMemo(() => {
+    const map = new Map<string, ClassRoom>();
+    for (const item of classes.data ?? []) {
+      map.set(String(item.id), item);
+    }
+    return map;
+  }, [classes.data]);
+
+  const filtered = useMemo(() => {
     const [yearId, semesterId] = applied.year === "all" ? ["all", "all"] : applied.year.split(":");
-    const yearMatch = yearId === "all" || String(row.academic_year_id ?? "") === yearId;
-    const semesterMatch = !semesterId || semesterId === "all" || row.semester_id == null || String(row.semester_id) === semesterId;
-    const levelMatch = applied.level === "all" || String(row.grade_level ?? "") === applied.level;
-    const classMatch = applied.rombel === "all" || String(row.class_room_id ?? "") === applied.rombel;
-    const subjectMatch = applied.subject === "all" || String(row.subject_id ?? "") === applied.subject;
-    return yearMatch && semesterMatch && levelMatch && classMatch && subjectMatch;
-  }), [allRows, applied]);
+    const selectedClass = applied.rombel === "all" ? null : allClassesById.get(applied.rombel) ?? null;
+    const selectedClassName = normalizeLabel(selectedClass?.name);
+    const selectedSubject = applied.subject === "all" ? null : allSubjectsMap.get(Number(applied.subject)) ?? null;
+    const selectedSubjectName = normalizeLabel(selectedSubject?.name);
+
+    return allRows.filter((row) => {
+      const yearMatch = yearId === "all" || row.academic_year_id == null || String(row.academic_year_id) === yearId;
+      const semesterMatch = !semesterId || semesterId === "all" || row.semester_id == null || String(row.semester_id) === semesterId;
+      const rowClass = row.class_room_id != null ? allClassesById.get(String(row.class_room_id)) : undefined;
+      const resolvedLevel = inferGradeLevel(row.grade_level ?? rowClass?.grade_level, row.class_room_name ?? rowClass?.name);
+      const levelMatch = applied.level === "all" || resolvedLevel === "" || resolvedLevel === applied.level;
+      const classMatch = applied.rombel === "all"
+        || String(row.class_room_id ?? "") === applied.rombel
+        || (selectedClassName !== "" && normalizeLabel(row.class_room_name) === selectedClassName);
+      const subjectMatch = applied.subject === "all"
+        || String(row.subject_id ?? "") === applied.subject
+        || (selectedSubjectName !== "" && normalizeLabel(row.subject_name) === selectedSubjectName);
+      return yearMatch && semesterMatch && levelMatch && classMatch && subjectMatch;
+    });
+  }, [allRows, applied, allClassesById, allSubjectsMap]);
   const pageSize = 10;
   const isSubjectLedgerMode = applied.subject !== "all";
   const assessmentColumns = useMemo(() => {
@@ -344,14 +376,25 @@ export default function LaporanNilaiPage() {
   }, [filtered]);
   const filteredCourseSummaries = useMemo(() => {
     const [yearId] = applied.year === "all" ? ["all"] : applied.year.split(":");
+    const selectedClass = applied.rombel === "all" ? null : allClassesById.get(applied.rombel) ?? null;
+    const selectedClassName = normalizeLabel(selectedClass?.name);
+    const selectedSubject = applied.subject === "all" ? null : allSubjectsMap.get(Number(applied.subject)) ?? null;
+    const selectedSubjectName = normalizeLabel(selectedSubject?.name);
+
     return (report?.course_summaries ?? []).filter((item) => {
-      const yearMatch = yearId === "all" || String(item.academic_year_id ?? "") === yearId;
-      const levelMatch = applied.level === "all" || String(item.grade_level ?? "") === applied.level;
-      const classMatch = applied.rombel === "all" || String(item.class_room_id ?? "") === applied.rombel;
-      const subjectMatch = applied.subject === "all" || String(item.subject_id ?? "") === applied.subject;
+      const yearMatch = yearId === "all" || item.academic_year_id == null || String(item.academic_year_id) === yearId;
+      const itemClass = item.class_room_id != null ? allClassesById.get(String(item.class_room_id)) : undefined;
+      const resolvedLevel = inferGradeLevel(item.grade_level ?? itemClass?.grade_level, item.class_room_name ?? itemClass?.name);
+      const levelMatch = applied.level === "all" || resolvedLevel === "" || resolvedLevel === applied.level;
+      const classMatch = applied.rombel === "all"
+        || String(item.class_room_id ?? "") === applied.rombel
+        || (selectedClassName !== "" && normalizeLabel(item.class_room_name) === selectedClassName);
+      const subjectMatch = applied.subject === "all"
+        || String(item.subject_id ?? "") === applied.subject
+        || (selectedSubjectName !== "" && normalizeLabel(item.subject_name) === selectedSubjectName);
       return yearMatch && levelMatch && classMatch && subjectMatch;
     });
-  }, [report?.course_summaries, applied]);
+  }, [report?.course_summaries, applied, allClassesById, allSubjectsMap]);
 
   const subjectRows = useMemo(() => {
     type SubjectRowAgg = {
@@ -434,7 +477,7 @@ export default function LaporanNilaiPage() {
   const currentSummaryPage = Math.min(summaryPage, summaryPageCount);
   const currentSubjectRows = subjectRows.slice((currentSummaryPage - 1) * pageSize, currentSummaryPage * pageSize);
 
-  const queryString = () => buildQueryString(applied);
+  const queryString = () => buildExportQueryString(applied);
   const exportReport = async () => {
     setExportError(null);
     try {
@@ -457,13 +500,17 @@ export default function LaporanNilaiPage() {
   };
   const applyFilters = () => {
     const next = { year, level, rombel, subject };
+    const yearChanged = next.year !== applied.year;
     setApplied(next);
     setPage(1);
     setSummaryPage(1);
-    void loadReport(next);
+    if (yearChanged) {
+      void loadReport(next.year);
+    }
   };
   const resetFilters = () => {
     const next = { year: "all", level: "all", rombel: "all", subject: "all" };
+    const yearChanged = applied.year !== "all";
     setYear("all");
     setLevel("all");
     setRombel("all");
@@ -471,7 +518,9 @@ export default function LaporanNilaiPage() {
     setApplied(next);
     setPage(1);
     setSummaryPage(1);
-    void loadReport(next);
+    if (yearChanged) {
+      void loadReport("all");
+    }
   };
   const dataLoading = loading || years.loading || semesters.loading || classes.loading || subjectsResource.loading || assignmentsResource.loading;
   const dataError = error || years.error || semesters.error || classes.error || subjectsResource.error;
