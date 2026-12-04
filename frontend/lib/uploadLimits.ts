@@ -8,6 +8,7 @@ export const UPLOAD_ALLOWED_EXTENSIONS = {
   studentAssessment: ["pdf", "png", "jpg", "jpeg"],
   adminStudentImport: ["csv"],
   adminTeacherImport: ["csv"],
+  adminClassImport: ["csv"],
 } as const;
 
 export type UploadKind = keyof typeof UPLOAD_ALLOWED_EXTENSIONS;
