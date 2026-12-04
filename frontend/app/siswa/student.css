@@ -1074,7 +1074,7 @@
 }
 @media (max-width: 640px) {
   .student-app {
-    padding: var(--space-md) var(--space-md) var(--space-2xl);
+    padding: var(--space-sm) var(--space-sm) var(--space-2xl);
   }
   .student-app .es-topbar {
     padding: var(--space-sm) var(--space-md);
@@ -1093,11 +1093,34 @@
     display: none;
   }
   .student-app .es-top-actions {
-    gap: var(--space-sm);
+    gap: var(--space-xs);
     min-width: 0;
+    max-width: 100%;
+  }
+  .student-app .es-icon-button {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+  }
+  .student-app .es-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: var(--text-l12-size);
+  }
+  .student-app .es-user-chip {
+    flex-shrink: 0;
   }
   .student-app .es-user-chip > span:last-child {
     display: none;
+  }
+  .student-app .es-dropdown {
+    position: fixed;
+    top: 68px;
+    right: var(--space-sm);
+    left: var(--space-sm);
+    width: auto;
+    max-width: 340px;
+    margin-left: auto;
   }
   .student-app .es-sidebar {
     display: none;
@@ -2052,10 +2075,12 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  width: 100px;
+  min-width: 112px;
+  width: auto;
+  max-width: 100%;
   min-height: 88px;
   flex-shrink: 0;
-  padding: 12px;
+  padding: 12px 14px;
   border: 1px solid rgb(255 255 255 / 15%);
   border-radius: 10px;
   background: rgb(255 255 255 / 10%);
@@ -2070,10 +2095,11 @@
 }
 
 .student-app .es-exam-date > strong {
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 18px;
+  line-height: 24px;
   font-weight: 700;
   color: #fff;
+  overflow-wrap: break-word;
 }
 
 .student-app .es-exam-date > small {
@@ -2134,6 +2160,21 @@
 }
 
 @media (max-width: 640px) {
+  .student-app .es-exam-banner {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .student-app .es-exam-date {
+    min-width: 104px;
+    padding: 10px 12px;
+  }
+
+  .student-app .es-exam-date > strong {
+    font-size: 16px;
+    line-height: 22px;
+  }
+
   .student-app .es-exam-copy h2 {
     font-size: 20px;
     line-height: 28px;

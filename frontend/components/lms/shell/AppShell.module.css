@@ -7,6 +7,8 @@
   --shell-menu-item-height: 44px;
 
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: clip;
   display: grid;
   grid-template-columns: var(--shell-sidebar-width) minmax(0, 1fr);
   grid-template-rows: var(--shell-topbar-height) minmax(0, 1fr);
@@ -118,13 +120,14 @@
 .collapsed .logoutLabel { display: none; }
 .collapsed .logoutArea button svg { flex: 0 0 auto; }
 
-.topbar { grid-column: 1 / -1; grid-row: 1; position: sticky; top: var(--space-md); z-index: 30; display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: var(--shell-topbar-height); padding: 0 var(--space-lg); color: var(--color-text-primary); background: var(--color-surface); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-m); box-shadow: var(--shadow-1); }
-.topbarLeft, .topbarRight { display: flex; align-items: center; gap: var(--space-md); }
-.topbarLeft strong { font-size: var(--text-h5-size); line-height: var(--text-h5-line); font-weight: var(--font-weight-bold); }
+.topbar { grid-column: 1 / -1; grid-row: 1; position: sticky; top: var(--space-md); z-index: 30; display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); width: 100%; max-width: 100%; min-height: var(--shell-topbar-height); padding: 0 var(--space-lg); color: var(--color-text-primary); background: var(--color-surface); border: var(--border-width-xs) solid var(--color-border); border-radius: var(--radius-m); box-shadow: var(--shadow-1); }
+.topbarLeft, .topbarRight { display: flex; align-items: center; gap: var(--space-md); min-width: 0; }
+.topbarLeft { flex: 1 1 auto; }
+.topbarLeft strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-h5-size); line-height: var(--text-h5-line); font-weight: var(--font-weight-bold); }
 .topbarTitleWithIcon { display: flex; align-items: center; gap: var(--space-md); }
 .menuToggle { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; color: var(--color-text-primary); background: transparent; border: 0; border-radius: var(--radius-xs); cursor: pointer; }
 .menuToggle:hover { color: var(--color-primary); background: var(--color-primary-tint); }
-.topbarRight { gap: var(--space-sm); }
+.topbarRight { flex: 0 1 auto; gap: var(--space-sm); }
 
 /* Keep the admin teacher directory's original compact gutter and sidebar inset. */
 .teacherDirectoryShell:not(.collapsed) { column-gap: var(--space-md); }
@@ -233,8 +236,19 @@
 }
 
 @media (max-width: 640px) {
+  .topbar,
+  .narrowMobileNavigation .topbar,
+  .tabletMobileNavigation .topbar,
+  .teacherMobileShell .topbar {
+    gap: var(--space-xs);
+    padding: 0 var(--space-sm);
+  }
+  .topbarLeft { gap: var(--space-xs); }
+  .topbarLeft strong { font-size: var(--text-l16-size); line-height: var(--text-l16-line); }
+  .topbarRight { gap: var(--space-xs); }
   .topbarTitleWithIcon { gap: var(--space-sm); }
   .topbarTitleWithIcon svg { width: 20px; height: 20px; flex-basis: 20px; }
+  .bottomNav { max-width: 100vw; }
 }
 
 /* Compact menu labels on mobile and tablet without changing desktop typography. */
@@ -272,11 +286,13 @@
   .bottomNav a > span {
     display: flex;
     min-width: 0;
+    max-width: 100%;
     min-height: var(--space-lg);
     align-items: center;
     justify-content: center;
     line-height: inherit;
     text-align: center;
+    overflow-wrap: break-word;
   }
 }
 
