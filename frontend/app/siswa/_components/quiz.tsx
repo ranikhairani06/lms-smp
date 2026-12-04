@@ -450,6 +450,7 @@ export function QuizWork() {
   const submitting = useRef(false);
   const loggedSession = useRef<number | null>(null);
   const lastSavedDraft = useRef<Record<number, string | number>>({});
+  const pendingDraftRef = useRef<{ assessmentId: number; payload: Record<number, string | number> } | null>(null);
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
   const draftTimer = useRef<number | null>(null);
   const deadlineMsRef = useRef<number | null>(null);
@@ -679,7 +680,11 @@ export function QuizWork() {
   useEffect(() => {
     if (!loaded || !assessment || !assessmentResponse?.can_attempt || (Object.keys(answers).length === 0 && Object.keys(textAnswers).length === 0) || submitting.current) return;
     const payload = toAssessmentAnswers(questions, answers, textAnswers);
-    if (JSON.stringify(payload) === JSON.stringify(lastSavedDraft.current)) return;
+    if (JSON.stringify(payload) === JSON.stringify(lastSavedDraft.current)) {
+      pendingDraftRef.current = null;
+      return;
+    }
+    pendingDraftRef.current = { assessmentId: assessment.id, payload };
     if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
     draftTimer.current = window.setTimeout(() => {
       draftTimer.current = null;
@@ -688,6 +693,9 @@ export function QuizWork() {
         .then(async () => {
           await saveStudentAssessmentDraft(assessment.id, payload);
           lastSavedDraft.current = payload;
+          if (pendingDraftRef.current?.payload === payload) {
+            pendingDraftRef.current = null;
+          }
           setSavedAt(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(new Date()));
           setSubmitError("");
         })
@@ -699,6 +707,31 @@ export function QuizWork() {
       if (draftTimer.current !== null) window.clearTimeout(draftTimer.current);
     };
   }, [answers, assessment, assessmentResponse?.can_attempt, loaded, questions, textAnswers]);
+
+  useEffect(() => {
+    const flushPendingDraft = () => {
+      if (submitting.current) return;
+      const pending = pendingDraftRef.current;
+      if (!pending || JSON.stringify(pending.payload) === JSON.stringify(lastSavedDraft.current)) return;
+      if (draftTimer.current !== null) {
+        window.clearTimeout(draftTimer.current);
+        draftTimer.current = null;
+      }
+      pendingDraftRef.current = null;
+      lastSavedDraft.current = pending.payload;
+      void saveStudentAssessmentDraft(pending.assessmentId, pending.payload, { keepalive: true }).catch(() => undefined);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushPendingDraft();
+    };
+    window.addEventListener("pagehide", flushPendingDraft);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", flushPendingDraft);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      flushPendingDraft();
+    };
+  }, []);
 
   useEffect(() => {
     if (!loaded || durationSeconds === null || deadlineMsRef.current === null) return;

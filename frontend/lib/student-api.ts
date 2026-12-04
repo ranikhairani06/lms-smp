@@ -584,10 +584,15 @@ export async function getStudentAcademicYears(): Promise<StudentAcademicYearsDat
   return response.data as StudentAcademicYearsData;
 }
 
-export async function saveStudentAssessmentDraft(assessmentId: number, answers: Record<number, string | number>): Promise<void> {
+export async function saveStudentAssessmentDraft(
+  assessmentId: number,
+  answers: Record<number, string | number>,
+  options?: { keepalive?: boolean },
+): Promise<void> {
   await apiRequest(`student/assessments/${assessmentId}/draft`, {
     method: "PUT",
     body: JSON.stringify({ answers }),
+    keepalive: options?.keepalive,
   });
 }
 
