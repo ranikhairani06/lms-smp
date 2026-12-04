@@ -23,7 +23,7 @@ export function PageHeading({
       <div className={styles.breadcrumb}>
         {breadcrumbs.map((item, index) => (
           <span key={`${item}-${index}`} className={index === breadcrumbs.length - 1 ? styles.breadcrumbActive : ""}>
-            {index > 0 && <AdminIcon name="alt-arrow-right-linear" size={13} />}
+            {index > 0 && <AdminIcon name="alt-arrow-right-linear" size={12} />}
             {item}
           </span>
         ))}

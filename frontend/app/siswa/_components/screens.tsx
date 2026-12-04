@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Solar } from "./icon";
+import { PdfPreview } from "./PdfPreview";
 import {
   AssessmentInstructions,
   ButtonLink,
@@ -80,6 +81,22 @@ function assessmentHref(courseSlug: string, assessment: { id: number; assessment
   return assessment.assessment_type === "practice" && !assessment.is_exam
     ? `${base}/${courseSlug}/tugas/${assessment.id}`
     : `${base}/${courseSlug}/kuis/${assessment.id}`;
+}
+
+function hasOngoingLocalQuiz(courseSlug: string, assessmentId: number | string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const deadlineRaw = window.localStorage.getItem(`eduspace-student:${courseSlug}:${assessmentId}:deadline`);
+    if (deadlineRaw) {
+      const deadlineMs = Number(deadlineRaw);
+      if (Number.isFinite(deadlineMs) && deadlineMs > Date.now()) return true;
+    }
+    const draftRaw = window.localStorage.getItem(`eduspace-student:${courseSlug}:${assessmentId}:draft`);
+    if (draftRaw && draftRaw.trim().length > 2) return true;
+  } catch {
+    // Abaikan error storage
+  }
+  return false;
 }
 
 function calculateLearningProgress(
@@ -1473,7 +1490,9 @@ export function SubjectDetail() {
                                       : (upcomingSub.grade_visible === false || upcomingSub.kktp_status === "menunggu_publikasi")
                                         ? "Nilai Belum Dipublikasikan"
                                         : "Sudah Dikumpulkan"
-                                    : "Belum Dikumpulkan"}
+                                    : (upcomingAssessment && hasOngoingLocalQuiz(subject.id, upcomingAssessment.id))
+                                      ? "Sedang Dikerjakan"
+                                      : "Belum Dikumpulkan"}
                                 </p>
                               </div>
                             </div>
@@ -1483,7 +1502,9 @@ export function SubjectDetail() {
                             href={upcomingAssessment ? assessmentHref(subject.id, upcomingAssessment) : `${b}?tab=asesmen`}
                             className="es-task-primary-button"
                           >
-                            {upcomingAssessment?.assessment_type === "practice" && !upcomingAssessment?.is_exam ? "Buka Tugas" : "Buka Asesmen"}
+                            {upcomingAssessment?.assessment_type === "practice" && !upcomingAssessment?.is_exam
+                              ? (!upcomingSub && hasOngoingLocalQuiz(subject.id, upcomingAssessment.id) ? "Lanjutkan Tugas" : "Buka Tugas")
+                              : (!upcomingSub && upcomingAssessment && hasOngoingLocalQuiz(subject.id, upcomingAssessment.id) ? "Lanjutkan Asesmen" : "Buka Asesmen")}
                             <Solar name="arrow-right" />
                           </ButtonLink>
                         </div>
@@ -1530,6 +1551,7 @@ export function SubjectDetail() {
               {filteredAssessments.map((assessment) => {
                 const sub = subMap.get(assessment.id);
                 const isTask = assessment.assessment_type === "practice" && !assessment.is_exam;
+                const inProgress = !sub && hasOngoingLocalQuiz(subject.id, assessment.id);
                 const status = sub ? "done" : "pending";
                 const badge = sub
                   ? typeof sub.score === "number"
@@ -1537,7 +1559,9 @@ export function SubjectDetail() {
                     : (sub.grade_visible === false || sub.kktp_status === "menunggu_publikasi")
                       ? "Nilai Belum Dipublikasikan"
                       : "Sudah Dikumpulkan"
-                  : "Belum Dikumpulkan";
+                  : inProgress
+                    ? "Sedang Dikerjakan"
+                    : "Belum Dikumpulkan";
                 return {
                   id: assessment.id,
                   status,
@@ -1546,7 +1570,11 @@ export function SubjectDetail() {
                   metaValue: sub?.submitted_at ? formatDateTime(sub.submitted_at) : formatDateTime(assessment.end_at),
                   title: assessment.title,
                   topic: `${assessmentLabel(assessment.assessment_type, assessment.is_exam)} · ${assessment.sectionTitle}`,
-                  button: sub && !isTask ? "Lihat Hasil" : isTask ? "Buka Tugas" : "Buka Asesmen",
+                  button: sub && !isTask
+                    ? "Lihat Hasil"
+                    : isTask
+                      ? (inProgress ? "Lanjutkan Tugas" : "Buka Tugas")
+                      : (inProgress ? "Lanjutkan Asesmen" : "Buka Asesmen"),
                   href: sub && !isTask ? `${b}/kuis/${assessment.id}/hasil?submission=${sub.submission_id}` : assessmentHref(subject.id, assessment),
                   icon: "arrow-right",
                 };
@@ -1635,7 +1663,7 @@ export function Material() {
   const loadedIsImage = Boolean(
     loadedMaterial && loadedProtectedUrl && !loadedIsVideo && !loadedIsAudio && !loadedIsPdf && (loadedMaterial.type === "image" || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(loadedFileName)),
   );
-  const loadedPreviewKind = loadedIsPdf ? "pdf" : loadedIsImage ? "image" : null;
+  const loadedPreviewKind = loadedIsImage ? "image" : null;
   const loadedFallbackUrl = loadedMaterial?.file_url && loadedMaterial.file_url !== loadedProtectedUrl ? loadedMaterial.file_url : null;
 
   useEffect(() => {
@@ -1647,11 +1675,7 @@ export function Material() {
     async function loadPreview(targetUrl: string): Promise<Blob> {
       const res = await fetch(targetUrl, { credentials: "same-origin", signal: controller.signal });
       if (!res.ok) throw new Error("Gagal memuat pratinjau berkas.");
-      const rawBlob = await res.blob();
-      if (loadedPreviewKind === "pdf" && rawBlob.type !== "application/pdf") {
-        return new Blob([rawBlob], { type: "application/pdf" });
-      }
-      return rawBlob;
+      return res.blob();
     }
 
     loadPreview(loadedProtectedUrl)
@@ -1670,9 +1694,7 @@ export function Material() {
         setMediaState({
           source: loadedProtectedUrl,
           url: null,
-          error: loadedPreviewKind === "pdf"
-            ? "Pratinjau PDF tidak dapat dimuat. Gunakan tombol unduh untuk membuka berkas."
-            : "Pratinjau gambar tidak dapat dimuat. Gunakan tombol unduh untuk membuka berkas.",
+          error: "Pratinjau gambar tidak dapat dimuat. Gunakan tombol unduh untuk membuka berkas.",
         });
       });
 
@@ -1807,17 +1829,12 @@ export function Material() {
               <div className="es-md-section-heading">
                 <h2>Pratinjau Dokumen PDF</h2>
               </div>
-              {previewLoading && <p className="es-small es-md-preview-status">Memuat dokumen PDF...</p>}
-              {previewError && <p className="es-small es-md-preview-status" role="alert">{previewError}</p>}
-              {previewBlobUrl && (
-                <div className="es-md-preview-body">
-                  <iframe
-                    src={previewBlobUrl}
-                    title={material.title}
-                    className="es-md-pdf-frame"
-                  />
-                </div>
-              )}
+              <PdfPreview
+                fileUrl={protectedFileUrl}
+                fallbackUrl={loadedFallbackUrl}
+                title={material.title}
+                fileName={fileName}
+              />
             </Card>
           )}
 

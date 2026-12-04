@@ -60,6 +60,22 @@ function orderAssessmentQuestions(assessment: StudentAssessment, seed: number | 
   ));
 }
 
+function hasOngoingLocalAttempt(subjectSlug: string, quizId: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const deadlineRaw = window.localStorage.getItem(`eduspace-student:${subjectSlug}:${quizId}:deadline`);
+    if (deadlineRaw) {
+      const deadlineMs = Number(deadlineRaw);
+      if (Number.isFinite(deadlineMs) && deadlineMs > Date.now()) return true;
+    }
+    const draftRaw = window.localStorage.getItem(`eduspace-student:${subjectSlug}:${quizId}:draft`);
+    if (draftRaw && draftRaw.trim().length > 2) return true;
+  } catch {
+    // Abaikan error storage
+  }
+  return false;
+}
+
 export function QuizIntro() {
   const params = useParams();
   const router = useRouter();
@@ -79,7 +95,12 @@ export function QuizIntro() {
   if (resource.status === "loading") return <StudentLoading title="Memuat asesmen..." />;
   if (resource.status === "error") return <StudentError resource={resource} />;
   if (resource.status === "empty") return <StudentEmpty title="Asesmen belum tersedia." />;
-  const { assessment, can_attempt: canAttempt, exam_session: activeSession, remaining_seconds: remainingSeconds, submissions } = resource.data;
+  const { assessment, can_attempt: canAttempt, exam_session: activeSession, remaining_seconds: remainingSeconds, draft_answers: draftAnswers, submissions } = resource.data;
+  const hasOngoingAttempt = Boolean(
+    activeSession
+    || (draftAnswers && Object.keys(draftAnswers).length > 0)
+    || hasOngoingLocalAttempt(subjectSlug, quizId),
+  );
   const title = assessment.title;
   const notStartedYet = Boolean(assessment.start_at && nowMs < new Date(assessment.start_at).getTime());
   const deadlinePassed = Boolean(assessment.end_at && nowMs >= new Date(assessment.end_at).getTime());
@@ -211,9 +232,15 @@ export function QuizIntro() {
       <div className="es-qi-access-grid">
         <Card className="es-qi-token-card">
           <div className="es-qi-section-heading">
-            <h2>Siap Mengerjakan {assessmentTypeLabel(assessment.assessment_type, assessment.is_exam)}?</h2>
+            <h2>
+              {hasOngoingAttempt
+                ? `Lanjutkan Pengerjaan ${assessmentTypeLabel(assessment.assessment_type, assessment.is_exam)}`
+                : `Siap Mengerjakan ${assessmentTypeLabel(assessment.assessment_type, assessment.is_exam)}?`}
+            </h2>
             <p>
-              Pastikan koneksi internet stabil dan baca seluruh petunjuk sebelum memulai.
+              {hasOngoingAttempt
+                ? "Sesi pengerjaan sebelumnya masih aktif. Klik tombol di bawah untuk melanjutkan asesmen."
+                : "Pastikan koneksi internet stabil dan baca seluruh petunjuk sebelum memulai."}
             </p>
           </div>
 
@@ -241,7 +268,7 @@ export function QuizIntro() {
                   router.push(`${b}/kerjakan`);
                 }}
               >
-                {activeSession ? "Lanjutkan Pengerjaan" : "Mulai Pengerjaan Sekarang"}
+                {hasOngoingAttempt ? "Lanjutkan Pengerjaan Asesmen" : "Mulai Pengerjaan Sekarang"}
                 <Solar name="alt-arrow-right" />
               </Link>
             ) : (

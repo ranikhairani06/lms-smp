@@ -365,9 +365,10 @@
 }
  
 .parent-breadcrumb svg {
-  width: 20px;
-  height: 20px;
-  flex-basis: 20px;
+  width: 12px;
+  height: 12px;
+  flex-basis: 12px;
+  flex-shrink: 0;
 }
  
 .parent-breadcrumb > :last-child {

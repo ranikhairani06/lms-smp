@@ -234,7 +234,7 @@ export default function Shell({ children, user }: { children: ReactNode; user: A
       <a className="es-skip" href="#student-content">Lewati navigasi</a>
       <nav className="es-breadcrumb" aria-label="Breadcrumb">
         {breadcrumbs.map((crumb, index) => (
-          <span key={`${crumb.label}-${index}`} style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-sm)" }}>
+          <span key={`${crumb.label}-${index}`} style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-xs)" }}>
             {index > 0 && <Solar name="alt-arrow-right" />}
             {crumb.href && index < breadcrumbs.length - 1 ? (
               <Link href={crumb.href}>{crumb.label}</Link>

@@ -228,12 +228,17 @@
 .student-app .es-breadcrumb {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: var(--space-xs);
   font-size: var(--text-l12-size);
   line-height: var(--text-l12-line);
   margin-bottom: var(--space-lg);
   flex-wrap: wrap;
   color: var(--es-muted);
+}
+.student-app .es-breadcrumb svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
 }
 .student-app .es-page {
   display: flex;
@@ -9470,6 +9475,169 @@
   border: var(--border-width-xs) solid var(--es-border);
   border-radius: var(--radius-m);
   background: var(--es-surface);
+}
+
+.student-app .es-md-pdf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width-xs) solid var(--es-border);
+  border-radius: var(--radius-m);
+  background: var(--es-bg);
+}
+
+.student-app .es-md-pdf-meta,
+.student-app .es-md-pdf-actions,
+.student-app .es-md-pdf-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
+
+.student-app .es-md-pdf-pages {
+  font-size: var(--text-l12-size);
+  font-weight: var(--font-weight-semibold);
+  color: var(--es-muted);
+  margin-right: var(--space-xs);
+}
+
+.student-app .es-md-pdf-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: var(--border-width-xs) solid var(--es-border);
+  border-radius: var(--radius-s);
+  background: var(--es-surface);
+  color: var(--es-text);
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.student-app .es-md-pdf-tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.student-app .es-md-pdf-zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-size: var(--text-l12-size);
+  font-weight: var(--font-weight-semibold);
+  color: var(--es-text);
+}
+
+.student-app .es-md-pdf-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: var(--border-width-xs) solid var(--es-border);
+  border-radius: var(--radius-s);
+  background: var(--es-surface);
+  color: var(--es-text);
+  font-size: var(--text-l12-size);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.student-app .es-md-pdf-action-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.student-app .es-md-pdf-action-primary {
+  border-color: var(--es-primary);
+  background: var(--es-primary);
+  color: #ffffff;
+}
+
+.student-app .es-md-pdf-viewer {
+  width: 100%;
+  max-height: 70vh;
+  min-height: 260px;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--space-md);
+  border: var(--border-width-xs) solid var(--es-border);
+  border-radius: var(--radius-m);
+  background: #f3f4f8;
+}
+
+.student-app .es-md-pdf-pages-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  width: max-content;
+  min-width: 100%;
+}
+
+.student-app .es-md-pdf-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.student-app .es-md-pdf-page-sheet {
+  background: #ffffff;
+  border-radius: var(--radius-s);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+  line-height: 0;
+}
+
+.student-app .es-md-pdf-canvas {
+  display: block;
+  max-width: none;
+}
+
+.student-app .es-md-pdf-page-num {
+  font-size: 11px;
+  color: var(--es-muted);
+}
+
+.student-app .es-md-pdf-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  min-height: 220px;
+  text-align: center;
+  padding: var(--space-md);
+}
+
+.student-app .es-md-pdf-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+
+@media (max-width: 640px) {
+  .student-app .es-md-preview-body {
+    padding: 0 var(--space-sm);
+  }
+
+  .student-app .es-md-pdf-toolbar {
+    padding: var(--space-xs) var(--space-sm);
+  }
+
+  .student-app .es-md-pdf-viewer {
+    padding: var(--space-sm);
+    max-height: 68vh;
+  }
 }
 
 .student-app .es-md-image-preview {

@@ -593,7 +593,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
       grades_published: form.gradesPublished ?? false,
       shuffle_questions: form.shuffleQuestions ?? false,
       ...(formKind === "kuis" ? {
-        is_exam: form.isExam ?? false,
+        is_exam: Boolean(form.isExam || form.requireFullscreen || form.antiCopyPaste),
         require_fullscreen: form.requireFullscreen ?? false,
         anti_copy_paste: form.antiCopyPaste ?? false,
         show_explanation_after_submission: form.showExplanationAfterSubmission ?? false,
