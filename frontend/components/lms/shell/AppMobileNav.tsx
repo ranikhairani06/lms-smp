@@ -24,6 +24,7 @@ export default function AppMobileNav({ items, label = "Navigasi mobile", columns
               href={child.href}
               className={`${styles.mobileActionItem} ${child.active ? styles.mobileActionItemActive : ""}`}
               aria-current={child.active ? "page" : undefined}
+              onClick={() => setOpenMenu(null)}
             >
               <span>{child.label}</span>
               <span className={styles.mobileActionIcon}>{child.icon}</span>

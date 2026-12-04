@@ -70,7 +70,17 @@ export default function AdminShell({ children, user }: { children: ReactNode; us
 
   const mobileNavigation: AppNavigationItem[] = [
     { label: "Beranda", href: "/admin", icon: <AdminIcon name="home-2-linear" size={18} />, active: pathname === "/admin" },
-    { label: "Pengguna", href: "/admin/pengguna/siswa", icon: <AdminIcon name="users-group-rounded-linear" size={18} />, active: inUsers },
+    {
+      label: "Pengguna",
+      href: "/admin/pengguna/siswa",
+      icon: <AdminIcon name="users-group-rounded-linear" size={18} />,
+      active: inUsers,
+      children: userLinks.map((item, index) => ({
+        ...item,
+        active: pathname === item.href || pathname.startsWith(`${item.href}/`),
+        icon: <AdminIcon name={["square-academic-cap-linear", "user-check-linear", "users-group-rounded-linear"][index]} size={19} />,
+      })),
+    },
     {
       label: "Master",
       href: "/admin/master-data/tahun-ajaran",
