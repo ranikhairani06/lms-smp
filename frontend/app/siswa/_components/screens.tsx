@@ -1617,6 +1617,7 @@ export function Material() {
   const [finished, setFinished] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
+  useAutoDismiss(actionError, () => setActionError(""));
   const [mediaState, setMediaState] = useState<{ source: string | null; url: string | null; error: string }>({
     source: null,
     url: null,
@@ -1955,6 +1956,7 @@ export function Assignment() {
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [message, setMessage] = useState("");
+  useAutoDismiss(error, () => setError(""));
   useAutoDismiss(message, () => setMessage(""));
 
   if (resource.status === "loading") return <StudentLoading title="Memuat tugas..." />;

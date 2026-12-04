@@ -7,6 +7,7 @@ import { AvatarInitials, Button, InfoBanner, PageHeading, Pagination, Panel, Pro
 import { adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { useAdminResource } from "@/app/admin/_components/useAdminApi";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { EmptyState, ErrorState, LoadingState } from "@/components/lms/state";
 import styles from "./page.module.css";
 
@@ -53,6 +54,7 @@ export default function LaporanNilaiPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  useAutoDismiss(exportError, () => setExportError(null));
   const [year, setYear] = useState("all");
   const [level, setLevel] = useState("all");
   const [rombel, setRombel] = useState("all");

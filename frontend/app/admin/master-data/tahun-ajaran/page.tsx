@@ -144,7 +144,7 @@ export default function TahunAjaranPage() {
   const apiSemesters = (semesterResource.data ?? []).filter((semester) => !semester.is_deleted);
   const [notice, setNotice] = useState("");
   const [noticeTone, setNoticeTone] = useState<"success" | "danger" | "warning">("success");
-  useAutoDismiss(noticeTone === "success" ? notice : "", () => setNotice(""));
+  useAutoDismiss(notice, () => setNotice(""));
   const [keyword, setKeyword] = useState("");
   const [tab, setTab] = useState("Semua Status");
   const [modal, setModal] = useState<"add-year" | "add-semester" | "edit-semester" | "activate" | "promote" | null>(null);
@@ -159,6 +159,7 @@ export default function TahunAjaranPage() {
   const [promoteError, setPromoteError] = useState("");
   const [promoteMessage, setPromoteMessage] = useState("");
   const [promoteData, setPromoteData] = useState<PromotionResponse | null>(null);
+  useAutoDismiss(promoteData ? promoteError : "", () => setPromoteError(""));
 
   const rows: YearRow[] = apiSemesters.map((semester) => {
     const academicYear = academicYearForSemester(apiYears, semester);

@@ -103,12 +103,17 @@ export default function GuruPage() {
   const [importFailures, setImportFailures] = useState<ImportFailure[]>([]);
   const [importSuccess, setImportSuccess] = useState("");
   useAutoDismiss(importSuccess, () => setImportSuccess(""));
+  useAutoDismiss(importError, () => {
+    setImportError("");
+    setImportFailures([]);
+  });
   const [editingTeacher, setEditingTeacher] = useState<ApiTeacher | null>(null);
   const [resetTarget, setResetTarget] = useState<{ id: number; name: string; nip: string } | null>(null);
   const [deleteTeacher, setDeleteTeacher] = useState<ApiTeacher | null>(null);
   const [lockTarget, setLockTarget] = useState<{ userId: number; name: string; nip: string; isLocked: boolean } | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
   const [lockError, setLockError] = useState("");
+  useAutoDismiss(lockError, () => setLockError(""));
   const [subjectsByTeacherId, setSubjectsByTeacherId] = useState<Record<number, string[]>>({});
 
   useEffect(() => {

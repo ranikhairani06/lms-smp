@@ -80,6 +80,10 @@ export default function useCsvImport({ endpoint, entityLabel, onSuccess }: CsvIm
     setSuccess("");
     setRowErrorSummary("");
   });
+  useAutoDismiss(error, () => {
+    setError("");
+    setRowErrorSummary("");
+  });
 
   const importFile = async (file: File | null) => {
     setError("");

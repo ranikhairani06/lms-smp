@@ -115,6 +115,7 @@ export function Grading({ subject, assessment, studentId, fromAnalysis = false }
   const prevSubmission = currentIndex > 0 ? assessmentSubmissions[currentIndex - 1] : undefined;
   const nextSiblingSubmission = currentIndex >= 0 && currentIndex < assessmentSubmissions.length - 1 ? assessmentSubmissions[currentIndex + 1] : undefined;
   const [gradeError, setGradeError] = useState("");
+  useAutoDismiss(gradeError, () => setGradeError(""));
   const gradeMutation = useTeacherMutation(
     "POST",
     `submissions/${studentId}/grade`,

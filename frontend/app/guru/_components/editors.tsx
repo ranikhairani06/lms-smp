@@ -233,6 +233,7 @@ export function MaterialEditor({ subject, editId }: { subject: Subject; editId?:
   const deleteMaterial = useTeacherMutation("DELETE", `materials/${editId || 0}`, async () => { await courseState.reload(); router.push(`${subjectUrl(subject.id)}/materi`); }, async () => { await courseState.reload(); });
   const currentId = editId || "new"; const [modified, setModified] = useState<SavedMaterial | null>(null); const [selectedSectionId, setSelectedSectionId] = useState<number | null>(null); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [selectedFile, setSelectedFile] = useState<File | null>(null); const [confirmDelete, setConfirmDelete] = useState(false);
   useAutoDismiss(message, () => setMessage(""));
+  useAutoDismiss(error, () => setError(""));
   const classStudentCounts = collectCourseClassStudentCounts([...(allCourses.data || []), courseState.course]);
   const eligibleClasses = courseEligibleClassNames(courseState.course, allCourses.data);
   const targetGradeLabel = gradeFromCourseOrSubject(courseState.course, subject);
@@ -350,6 +351,7 @@ export function AssessmentEditor({ subject, editId, kind = "kuis" }: { subject: 
   const [defaultStart] = useState(() => defaultStartLocalDateTime());
   const [defaultEnd] = useState(() => defaultEndLocalDateTime());
   useAutoDismiss(message, () => setMessage(""));
+  useAutoDismiss(error, () => setError(""));
   const courseState = useTeacherCourse(subject); const allCourses = useTeacherCourses(); const sections = (courseState.course?.sections || []) as TeacherSection[];
   const createAssessment = useTeacherMutation("POST", "sections/0/assessments", async () => { await courseState.reload(); }, async () => { await courseState.reload(); });
   const updateAssessment = useTeacherMutation("PUT", `assessments/${editId || 0}`, async () => { await courseState.reload(); }, async () => { await courseState.reload(); });

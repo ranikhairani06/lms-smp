@@ -20,6 +20,7 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
   const [visible, setVisible] = useState([false, false, false]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  useAutoDismiss(error, () => setError(""));
   useAutoDismiss(message, () => setMessage(""));
   const [pending, setPending] = useState(false);
   const [touched, setTouched] = useState([false, false, false]);
@@ -173,7 +174,7 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
 
         {index === 0 && (
           <p className={styles.fieldHelp} id="password-help">
-            Kata sandi default: tanggal lahir (DDMMYYYY).
+            Kata sandi default: tanggal lahir format DDMMYYYY (contoh: 22102012).
           </p>
         )}
       </div>
@@ -207,7 +208,7 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
                   <h2>Wajib ganti kata sandi saat login pertama</h2>
                   <p>
                     Akun Anda masih menggunakan kata sandi bawaan (Tanggal Lahir:
-                    DDMMYYYY). Perbarui kata sandi sebelum dapat mengakses sistem.
+                    DDMMYYYY, contoh: 22102012). Perbarui kata sandi sebelum dapat mengakses sistem.
                   </p>
                 </div>
               </aside>

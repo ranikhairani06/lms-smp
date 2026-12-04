@@ -91,7 +91,7 @@ export default function RombelPage() {
 
   const [notice, setNotice] = useState("");
   const [noticeTone, setNoticeTone] = useState<"success" | "info" | "danger">("success");
-  useAutoDismiss(noticeTone === "danger" ? "" : notice, () => setNotice(""));
+  useAutoDismiss(notice, () => setNotice(""));
   const [keyword, setKeyword] = useState("");
   const [category, setCategory] = useState("Semua Kategori");
   const [modal, setModal] = useState<"add" | "edit" | "detail" | null>(null);

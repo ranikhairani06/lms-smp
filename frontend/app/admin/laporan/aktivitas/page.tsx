@@ -6,6 +6,7 @@ import * as XLSX from "xlsx";
 import AdminIcon from "@/app/admin/_components/AdminIcons";
 import { Button, InfoBanner, PageHeading, Pagination, Panel, StatusBadge, adminStyles as s } from "@/app/admin/_components/AdminUI";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { EmptyState, ErrorState, LoadingState } from "@/components/lms/state";
 import styles from "./page.module.css";
 
@@ -216,6 +217,7 @@ export default function LaporanAktivitasPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  useAutoDismiss(exportError, () => setExportError(null));
   const [range, setRange] = useState("7 Hari Terakhir");
   const [role, setRole] = useState("Semua Peran");
   const [status, setStatus] = useState("Semua Status");

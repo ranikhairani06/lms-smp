@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import type { Role } from "@/lib/auth-types";
 import { useRouter } from "next/navigation";
 import { Icon } from "../../components/lms/Icon";
@@ -30,6 +31,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
   const [role, setRole] = useState<(typeof roles)[number]>(requestedRole);
   const [visible, setVisible] = useState(false);
   const [message, setMessage] = useState("");
+  useAutoDismiss(message, () => setMessage(""));
   const [pending, setPending] = useState(false);
   const [touched, setTouched] = useState({ username: false, password: false });
   const [submitted, setSubmitted] = useState(false);
@@ -144,10 +146,14 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
                       setMessage("");
                     }}
                     onBlur={() => setTouched((current) => ({ ...current, password: true }))}
-                    placeholder="Masukkan kata sandi"
+                    placeholder={role === "Siswa" || role === "Orang Tua" ? "Masukkan kata sandi (default: DDMMYYYY)" : "Masukkan kata sandi"}
                     autoComplete="current-password"
                     aria-invalid={passwordError}
-                    aria-describedby={passwordError ? "password-error" : undefined}
+                    aria-describedby={
+                      role === "Siswa" || role === "Orang Tua"
+                        ? passwordError ? "password-help password-error" : "password-help"
+                        : passwordError ? "password-error" : undefined
+                    }
                     className={passwordError ? styles.invalidInput : undefined}
                   />
 
@@ -167,6 +173,11 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
                   <p className={styles.fieldError} id="password-error">
                     <Icon name="info" />
                     Kata sandi wajib diisi.
+                  </p>
+                )}
+                {(role === "Siswa" || role === "Orang Tua") && (
+                  <p className={styles.help} id="password-help">
+                    Login pertama? Gunakan tanggal lahir format DDMMYYYY (contoh: 22102012).
                   </p>
                 )}
               </div>
@@ -218,7 +229,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
                 <p>
                   Username = NISN/NIP
                   <br />
-                  Password default = Tanggal Lahir (DDMMYYYY).
+                  Password default = Tanggal Lahir (DDMMYYYY, contoh: 22102012).
                   <br />
                   Orang tua memilih “Login sebagai: Orang Tua”.
                 </p>

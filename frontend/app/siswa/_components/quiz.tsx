@@ -7,6 +7,7 @@ import { Solar } from "./icon";
 import { AssessmentInstructions, ButtonLink, Card } from "./ui";
 import { StudentEmpty, StudentError, StudentLoading } from "./api-state";
 import { ApiError } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { useStudentResource } from "@/lib/useStudentResource";
 import {
   getStudentAssessment,
@@ -417,6 +418,7 @@ export function QuizWork() {
   const [storageError, setStorageError] = useState(false);
   const [savedAt, setSavedAt] = useState("");
   const [submitError, setSubmitError] = useState("");
+  useAutoDismiss(submitError, () => setSubmitError(""));
   const [shuffleSeed, setShuffleSeed] = useState<number | null>(null);
   const submitting = useRef(false);
   const loggedSession = useRef<number | null>(null);

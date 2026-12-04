@@ -126,6 +126,7 @@ export default function OrangTuaPage() {
   const studentResource = useAdminResource<ApiStudent[]>("students");
   const [apiError, setApiError] = useState("");
   const [apiSuccess, setApiSuccess] = useState("");
+  useAutoDismiss(apiError, () => setApiError(""));
   useAutoDismiss(apiSuccess, () => setApiSuccess(""));
   const [editingParent, setEditingParent] = useState<ApiParent | null>(null);
   const [resetTarget, setResetTarget] = useState<{ id: number; name: string; child: string } | null>(null);
@@ -133,6 +134,7 @@ export default function OrangTuaPage() {
   const [lockTarget, setLockTarget] = useState<{ userId: number; name: string; child: string; isLocked: boolean } | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
   const [lockError, setLockError] = useState("");
+  useAutoDismiss(lockError, () => setLockError(""));
   const [homeroomByClassId, setHomeroomByClassId] = useState<Record<number, string>>({});
 
   useEffect(() => {

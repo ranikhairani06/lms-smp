@@ -122,6 +122,45 @@ const formatLastActivity = (value?: string | null) => {
 
 const formatRombel = (rombel: Pick<RombelData, "code">) => `Kelas ${rombel.code}`;
 
+const formatBirthdateInput = (value: string) => {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+};
+
+const parseBirthdateInput = (value: string): { iso: string; defaultPassword: string } | null => {
+  const match = value.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return null;
+  const [, dayStr, monthStr, yearStr] = match;
+  const day = Number(dayStr);
+  const month = Number(monthStr);
+  const year = Number(yearStr);
+  const currentYear = new Date().getFullYear();
+  if (year < 1900 || year > currentYear || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  if (check.getTime() > todayUtc) return null;
+  return {
+    iso: `${yearStr}-${monthStr}-${dayStr}`,
+    defaultPassword: `${dayStr}${monthStr}${yearStr}`,
+  };
+};
+
+const formatApiBirthdateToDisplay = (value?: string | null) => {
+  if (!value) return "";
+  const isoMatch = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = String(date.getFullYear());
+  return `${day}/${month}/${year}`;
+};
+
 export default function SiswaPage() {
   const router = useRouter();
   const csvInputRef = useRef<HTMLInputElement>(null);
@@ -133,7 +172,9 @@ export default function SiswaPage() {
   const [importError, setImportError] = useState("");
   const [importSuccess, setImportSuccess] = useState("");
   useAutoDismiss(studentsSuccess, () => setStudentsSuccess(""));
+  useAutoDismiss(studentsError, () => setStudentsError(""));
   useAutoDismiss(importSuccess, () => setImportSuccess(""));
+  useAutoDismiss(importError, () => setImportError(""));
   const rawStudents = studentResource.data ?? [];
   const studentSummary = studentResource.raw?.summary;
   const students: Student[] = rawStudents.map((item) => {
@@ -168,6 +209,7 @@ export default function SiswaPage() {
   const [lockTarget, setLockTarget] = useState<{ userId: number; name: string; nisn: string; isLocked: boolean } | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
   const [lockError, setLockError] = useState("");
+  useAutoDismiss(lockError, () => setLockError(""));
   const [page, setPage] = useState(1);
   const [form, setForm] = useState({ name: "", nisn: "", birthdate: "", gender: "Laki-laki", rombel: "" });
   const [touched, setTouched] = useState<Partial<Record<FormFieldKey, boolean>>>({});
@@ -234,10 +276,15 @@ export default function SiswaPage() {
   const editingCurrentFullRombel = modal === "edit" && selected.rombel === selectedRombelCode;
   const selectedRombelIsFull = Boolean(selectedRombel && selectedRombel.capacity !== null && selectedRombel.filled >= selectedRombel.capacity);
   const rombelIsFull = selectedRombelIsFull && !editingCurrentFullRombel;
+  const parsedBirthdate = parseBirthdateInput(form.birthdate);
   const fieldErrors: Record<FormFieldKey, string> = {
     name: form.name.trim() ? "" : "Nama lengkap wajib diisi.",
     nisn: !form.nisn ? "NISN wajib diisi." : form.nisn.length !== 10 ? "NISN harus terdiri dari 10 digit angka." : duplicateStudent ? `NISN ${form.nisn} sudah terdaftar atas nama ${duplicateStudent.name}. Masukkan NISN yang valid.` : "",
-    birthdate: form.birthdate.trim() ? "" : "Tanggal lahir wajib diisi untuk membuat kata sandi bawaan siswa.",
+    birthdate: !form.birthdate.trim()
+      ? "Tanggal lahir wajib diisi untuk membuat kata sandi bawaan siswa."
+      : !parsedBirthdate
+        ? "Gunakan format tanggal lahir DD/MM/YYYY dengan 4 digit tahun yang valid (contoh: 22/10/2012)."
+        : "",
     gender: form.gender ? "" : "Pilih jenis kelamin.",
     rombel: !selectedRombel ? "Pilih rombongan belajar." : rombelIsFull ? "Rombongan belajar ini sudah penuh." : "",
   };
@@ -246,7 +293,7 @@ export default function SiswaPage() {
   const displayedErrorCount = (Object.keys(fieldErrors) as FormFieldKey[]).filter((field) => shouldShowError(field) && Boolean(fieldErrors[field])).length;
   const genderErrorShown = Boolean(fieldErrors.gender && shouldShowError("gender"));
   const rombelErrorShown = Boolean(fieldErrors.rombel && shouldShowError("rombel"));
-  const requiredFieldsReady = Boolean(form.name.trim() && form.nisn.length === 10 && form.birthdate.trim() && selectedRombel && !rombelIsFull);
+  const requiredFieldsReady = Boolean(form.name.trim() && form.nisn.length === 10 && parsedBirthdate && selectedRombel && !rombelIsFull);
   const canSave = requiredFieldsReady && errorCount === 0;
   const serverErrors = modal === "edit" ? updateStudent.fieldErrors : createStudent.fieldErrors;
   const serverFieldError = (field: FormFieldKey) => {
@@ -265,7 +312,7 @@ export default function SiswaPage() {
       setForm({
         name: student.name,
         nisn: student.nisn,
-        birthdate: student.birthdate ? new Date(student.birthdate).toLocaleDateString("en-GB") : "",
+        birthdate: formatApiBirthdateToDisplay(student.birthdate),
         gender: student.gender === "Laki-laki" || student.gender === "Perempuan" ? student.gender : "",
         rombel: studentRombel ? formatRombel(studentRombel) : "",
       });
@@ -282,13 +329,12 @@ export default function SiswaPage() {
   const saveStudent = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitAttempted(true);
-    if (!canSave || !selectedRombel) return;
-    const [day, month, year] = form.birthdate.split(/[/.\-]/);
+    if (!canSave || !selectedRombel || !parsedBirthdate) return;
     const payload = {
       name: form.name.trim(),
       nisn: form.nisn,
       gender: form.gender === "Perempuan" ? "P" : form.gender === "Laki-laki" ? "L" : null,
-      birth_date: year && month && day ? `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` : form.birthdate,
+      birth_date: parsedBirthdate.iso,
       cohort_year: new Date().getFullYear() - Math.max(0, (selectedRombel.grade_level ?? 7) - 7),
       class_room_id: selectedRombel.id ?? null,
     };
@@ -324,7 +370,7 @@ export default function SiswaPage() {
 
   const updateFormField = (field: FormFieldKey, value: string) => setForm((current) => ({ ...current, [field]: value }));
 
-  const renderTextField = (field: "name" | "nisn" | "birthdate", label: string, placeholder: string, required = false, fullWidth = false, trailingIcon?: string) => {
+  const renderTextField = (field: "name" | "nisn" | "birthdate", label: string, placeholder: string, required = false, fullWidth = false, trailingIcon?: string, hint?: string) => {
     const error = fieldErrors[field] || serverFieldError(field);
     const showError = Boolean(error && (shouldShowError(field) || Boolean(serverFieldError(field))));
     const isValid = Boolean(form[field].trim() && !error);
@@ -333,12 +379,20 @@ export default function SiswaPage() {
         key={field}
         label={label}
         value={form[field]}
-        onChange={(value) => updateFormField(field, field === "nisn" ? value.replace(/\D/g, "").slice(0, 10) : value)}
+        onChange={(value) => updateFormField(
+          field,
+          field === "nisn"
+            ? value.replace(/\D/g, "").slice(0, 10)
+            : field === "birthdate"
+              ? formatBirthdateInput(value)
+              : value,
+        )}
         onBlur={() => setTouched((current) => ({ ...current, [field]: true }))}
         placeholder={placeholder}
         required={required}
-        inputMode={field === "nisn" ? "numeric" : undefined}
-        maxLength={field === "nisn" ? 10 : undefined}
+        inputMode={field === "nisn" || field === "birthdate" ? "numeric" : undefined}
+        maxLength={field === "nisn" ? 10 : field === "birthdate" ? 10 : undefined}
+        hint={hint}
         error={showError ? error : undefined}
         valid={isValid}
         trailingIcon={trailingIcon}
@@ -449,11 +503,19 @@ export default function SiswaPage() {
           {(studentsError || createStudent.error || updateStudent.error) && (
             <InfoBanner tone="danger">{studentsError || createStudent.error || updateStudent.error}</InfoBanner>
           )}
-          <InfoBanner tone="primary"><strong>Kredensial Login Siswa:</strong><p>NISN dipakai sebagai username awal. Kata sandi awal = tanggal lahir siswa (DDMMYYYY). Siswa wajib memperbarui sandi saat login perdana.</p></InfoBanner>
+          <InfoBanner tone="primary"><strong>Kredensial Login Siswa:</strong><p>NISN dipakai sebagai username awal. Kata sandi awal = tanggal lahir siswa (DDMMYYYY, contoh: 22102012). Siswa wajib memperbarui sandi saat login perdana.</p></InfoBanner>
           <div className={`${s.formGrid} ${s.studentFormGrid}`}>
             {renderTextField("name", "Nama Lengkap", "Nama lengkap peserta didik", true, true)}
             {renderTextField("nisn", "NISN (Nomor Induk Siswa Nasional)", "Masukkan 10 digit NISN", true, true)}
-            {renderTextField("birthdate", "Tanggal Lahir", "DD/MM/YYYY", true, false, "calendar-linear")}
+            {renderTextField(
+              "birthdate",
+              "Tanggal Lahir",
+              "DD/MM/YYYY (contoh: 22/10/2012)",
+              true,
+              false,
+              "calendar-linear",
+              parsedBirthdate ? `Kata sandi awal: ${parsedBirthdate.defaultPassword} (DDMMYYYY)` : "Format: DD/MM/YYYY (contoh: 22/10/2012)",
+            )}
             <div className={`${s.formField} ${s.studentGenderField} ${genderErrorShown ? s.formFieldInvalid : ""}`} role="radiogroup" aria-label="Jenis Kelamin" aria-invalid={genderErrorShown}>
               <span>Jenis Kelamin <b>*</b>{genderErrorShown && <AdminIcon name="danger-triangle-linear" size={14} />}</span>
               <div className={s.studentGenderOptions}>

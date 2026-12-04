@@ -43,6 +43,7 @@ export default function ProfilAdminPage() {
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string[]>>({});
   const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState("");
+  useAutoDismiss(passwordError, () => setPasswordError(""));
   useAutoDismiss(passwordSuccess, () => setPasswordSuccess(""));
   const [passwordPending, setPasswordPending] = useState(false);
   const [showCurrent, setShowCurrent] = useState(false);

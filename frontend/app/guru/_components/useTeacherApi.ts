@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { courseForSubject, unwrapData, type TeacherAcademicYear, type TeacherAcademicYearsResponse, type TeacherCourse, type TeacherCourseProgress, type TeacherCoursesResponse, type TeacherSemester } from "./teacher-api";
 import type { Subject } from "./data";
 
@@ -111,6 +112,11 @@ export function useTeacherMutation<T = unknown>(
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [status, setStatus] = useState<number | null>(null);
+
+  useAutoDismiss(Boolean(error) || Object.keys(fieldErrors).length > 0, () => {
+    setError(null);
+    setFieldErrors({});
+  });
 
   const reset = useCallback(() => {
     setError(null);

@@ -11,6 +11,7 @@ export default function ParentPhoneCard({ initialPhone }: { initialPhone?: strin
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  useAutoDismiss(error, () => setError(""));
   useAutoDismiss(success, () => setSuccess(""));
 
   const normalized = phone.replace(/\D/g, "");

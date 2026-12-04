@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ApiError, apiRequest } from "@/lib/api";
+import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { clearSelectedSemester } from "@/lib/semester";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -10,6 +11,7 @@ export default function LogoutButton({ className, children }: { className?: stri
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  useAutoDismiss(error, () => setError(""));
   async function logout() {
     setPending(true);
     setError("");
