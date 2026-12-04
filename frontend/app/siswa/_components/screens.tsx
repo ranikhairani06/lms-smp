@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Solar } from "./icon";
 import {
@@ -1933,6 +1933,7 @@ export function Material() {
 export function Assignment() {
   const { isReadOnly: isPreviousSemester } = useSemesterState();
   const params = useParams();
+  const router = useRouter();
   const subjectSlug = typeof params.subject === "string" ? params.subject : String(params.subject?.[0] ?? "");
   const assignmentId = typeof params.assignment === "string" ? params.assignment : String(params.assignment?.[0] ?? "");
   const loadAssignment = useCallback(async () => {
@@ -2027,10 +2028,9 @@ export function Assignment() {
       await submitStudentAssessment(assessment.id, answersPayload, filesPayload);
       setMessage("Tugas berhasil dikumpulkan.");
       setFile(null);
-      resource.retry();
+      router.replace(`${b}?tab=asesmen`);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Tugas gagal dikumpulkan. Silakan coba lagi.");
-    } finally {
       setSubmitting(false);
     }
   }

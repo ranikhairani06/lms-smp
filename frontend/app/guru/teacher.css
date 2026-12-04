@@ -2812,17 +2812,17 @@
 /* Tabel pengumpulan: baris ringkas, avatar pastel, dan lampiran berbentuk chip. */
 .tg-submission-table { overflow: hidden; padding: 0; border-radius: var(--radius-m); }
 .tg-submission-table .tg-table-wrap { border-radius: 0; }
-.tg-submission-table table { min-width: 680px; table-layout: fixed; font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
+.tg-submission-table table { min-width: 900px; table-layout: fixed; font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
 .tg-submission-table th { padding: var(--space-md); background: var(--color-background); font-size: var(--text-l12-size); line-height: var(--text-l12-line); white-space: nowrap; }
 .tg-submission-table td { padding: var(--space-md); }
 .tg-submission-table th:nth-child(1) { width: 5%; }
-.tg-submission-table th:nth-child(2) { width: 12%; }
-.tg-submission-table th:nth-child(3) { width: 17%; }
+.tg-submission-table th:nth-child(2) { width: 11%; }
+.tg-submission-table th:nth-child(3) { width: 18%; }
 .tg-submission-table th:nth-child(4) { width: 7%; }
-.tg-submission-table th:nth-child(5) { width: 22%; }
-.tg-submission-table th:nth-child(6) { width: 20%; }
-.tg-submission-table th:nth-child(7) { width: 6%; }
-.tg-submission-table th:nth-child(8) { width: 11%; }
+.tg-submission-table th:nth-child(5) { width: 17%; }
+.tg-submission-table th:nth-child(6) { width: 16%; }
+.tg-submission-table th:nth-child(7) { width: 7%; }
+.tg-submission-table th:nth-child(8) { width: 19%; }
 .tg-submission-table th:last-child,
 .tg-submission-table td:last-child { text-align: center; }
 .tg-submission-table th:first-child,
@@ -2851,8 +2851,8 @@
 .tg-submission-table .tg-submission-row-missing td .tg-button-outline:hover { background: var(--color-error-tint); }
 .tg-submission-table .tg-submission-remind { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); width: max-content; max-width: 100%; flex-wrap: nowrap; white-space: nowrap; }
 .tg-submission-table .tg-submission-remind svg { display: block; flex: 0 0 var(--space-md); width: var(--space-md); height: var(--space-md); color: currentColor; }
-.tg-submission-table td .tg-button { min-width: 0; max-width: 100%; min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); white-space: normal; }
-.tg-submission-table td .tg-button svg { width: var(--space-md); height: var(--space-md); }
+.tg-submission-table td .tg-button { min-width: 0; min-height: var(--space-xl); padding: var(--space-xs) var(--space-sm); gap: var(--space-xs); white-space: nowrap; }
+.tg-submission-table td .tg-button svg { flex: 0 0 auto; width: var(--space-md); height: var(--space-md); }
 .tg-submission-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-md); border-top: var(--border-width-xs) solid var(--color-border); color: var(--color-text-secondary); font-size: var(--text-p12-size); line-height: var(--text-p12-line); }
 .tg-submission-footer strong { color: var(--color-text-primary); font-weight: var(--font-weight-bold); }
 .tg-submission-pages { display: flex; align-items: center; gap: var(--space-sm); }
