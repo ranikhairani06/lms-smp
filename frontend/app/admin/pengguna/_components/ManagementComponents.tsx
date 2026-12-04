@@ -61,7 +61,9 @@ export function ManagementTable({
 }) {
   return (
     <div className={`${styles.tableFrame} ${className} ${variant === "student" ? styles.studentTableFrame : ""}`}>
-      <table className={`${tableClassName} ${styles.managementTable} ${variant === "student" ? styles.studentDirectoryTable : ""}`}>{children}</table>
+      <div className={styles.tableScroll}>
+        <table className={`${tableClassName} ${styles.managementTable} ${variant === "student" ? styles.studentDirectoryTable : ""}`}>{children}</table>
+      </div>
       {footer}
     </div>
   );

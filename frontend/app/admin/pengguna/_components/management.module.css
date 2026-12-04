@@ -1,6 +1,13 @@
 /* Table frame shares the existing Admin table geometry without replacing its variants. */
 .tableFrame {
   composes: tableWrap from "../../_components/AdminUI.module.css";
+  overflow: hidden;
+}
+
+.tableScroll {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 /* Action groups keep one flex rhythm while each page supplies its own actions. */

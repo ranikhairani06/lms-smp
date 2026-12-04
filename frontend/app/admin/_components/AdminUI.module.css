@@ -801,34 +801,38 @@
 .teacherManagementPage .pageTitle { font-size: var(--text-h4-size); line-height: var(--text-h4-line); }
 .teacherManagementPage .pageDescription { font-size: var(--text-p16-size); line-height: var(--text-p16-line); }
 
-/* Tabel guru: pertahankan lebar baca yang nyaman dan scroll horizontal di wadahnya. */
-.teacherTableWrap { min-width: 0; overflow-x: auto; padding: var(--space-sm); }
-.teacherTable { width: 100%; min-width: 1180px; table-layout: fixed; }
+/* Tabel guru: tampilan putih bersih seragam dengan tabel lainnya tanpa scrollbar paksa. */
+.teacherTableWrap { min-width: 0; overflow: hidden; padding: 0; background: var(--color-surface); }
+.teacherTable { width: 100%; min-width: 780px; table-layout: auto; background: var(--color-surface); }
 .teacherTable th,
 .teacherTable td { padding: var(--space-md) var(--space-md); }
-.teacherTable th { padding: var(--space-md) var(--space-md); }
 .teacherTable th {
   background: var(--color-background);
   border-bottom: var(--border-width-xs) solid var(--color-border);
   font-weight: var(--font-weight-semibold);
   letter-spacing: normal;
+  white-space: nowrap;
 }
-.teacherTable td { padding-top: var(--space-md); padding-bottom: var(--space-md); overflow-wrap: anywhere; }
-.teacherTable th:nth-child(1) { width: 22%; }
-.teacherTable th:nth-child(2) { width: 16%; }
-.teacherTable th:nth-child(3) { width: 16%; }
-.teacherTable th:nth-child(4) { width: 17%; }
-.teacherTable th:nth-child(5) { width: 15%; }
-.teacherTable th:nth-child(6) { width: 14%; }
+.teacherTable td {
+  padding-top: var(--space-md);
+  padding-bottom: var(--space-md);
+  background: var(--color-surface);
+  overflow-wrap: break-word;
+}
 .teacherTable th:nth-child(4),
 .teacherTable td:nth-child(4),
 .teacherTable th:nth-child(5),
-.teacherTable td:nth-child(5) { text-align: center; }
+.teacherTable td:nth-child(5),
+.teacherTable th:nth-child(6),
+.teacherTable td:nth-child(6) { text-align: center; }
+.teacherTable td:nth-child(5) { white-space: nowrap; }
 .teacherTable td:last-child { white-space: nowrap; overflow-wrap: normal; }
-.teacherTable tbody tr:nth-child(even) { background: var(--color-primary-tint); }
+.teacherTable td:last-child .tableActions { justify-content: center; }
+.teacherTable tbody tr,
+.teacherTable tbody tr:hover { background: var(--color-surface); }
 .teacherTable .teacherName {
   display: block;
-  max-width: 100%;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: var(--text-p12-size);
@@ -850,11 +854,11 @@
 }
 .teacherSubjectBadge {
   box-sizing: border-box;
-  max-width: 100%;
+  max-width: 220px;
   justify-content: center;
   text-align: center;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .teacherHomeroomTask { color: var(--color-primary-dark); background: var(--color-primary-tint); }
 .teacherTaskTag {
@@ -946,18 +950,13 @@
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  overflow-x: scroll;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border) var(--color-background);
+  overflow: hidden;
+  background: var(--color-surface);
 }
 .teacherManagementPage .teacherTableWrap::before {
   display: table;
   margin: 0 0 var(--space-sm) auto;
 }
-.teacherManagementPage .teacherTableWrap::-webkit-scrollbar { height: var(--space-sm); }
-.teacherManagementPage .teacherTableWrap::-webkit-scrollbar-track { background: var(--color-background); border-radius: var(--radius-pill); }
-.teacherManagementPage .teacherTableWrap::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-pill); }
 
 /* Toolbar, tabel, relasi siswa, dan pagination khusus direktori orang tua. */
 .parentManagementPage { display: contents; }
@@ -1846,6 +1845,32 @@
   background: var(--color-background);
 }
 .parentPagination .pageControls button.pageCurrent {
+  color: var(--color-surface);
+  background: var(--color-primary);
+}
+.teacherManagementPage .teacherTableWrap .teacherPagination.paginationDirectory.pagination {
+  margin-top: 0;
+  padding: var(--space-md);
+  background: var(--color-surface);
+  border-top: var(--border-width-xs) solid var(--color-border);
+}
+.teacherManagementPage .teacherTableWrap .teacherPagination.paginationDirectory > span strong {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-bold);
+}
+.teacherManagementPage .teacherTableWrap .teacherPagination.paginationDirectory .pageControls {
+  gap: var(--space-xs);
+  padding: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+}
+.teacherManagementPage .teacherTableWrap .teacherPagination.paginationDirectory .pageControls button {
+  width: var(--space-xl);
+  height: var(--space-xl);
+  border-radius: var(--radius-s);
+  background: var(--color-background);
+}
+.teacherManagementPage .teacherTableWrap .teacherPagination.paginationDirectory .pageControls button.pageCurrent {
   color: var(--color-surface);
   background: var(--color-primary);
 }

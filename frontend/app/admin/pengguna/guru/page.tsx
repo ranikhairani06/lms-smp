@@ -360,7 +360,7 @@ export default function GuruPage() {
         categoryOptions={["Semua Kategori", "Aktif", "Terkunci", "Belum Ganti Password"]}
       />
       {/* Bagian tampilan: tabel guru, mata pelajaran, status, dan aktivitas terakhir. */}
-      <ManagementTable className={s.teacherTableWrap} tableClassName={`${s.dataTable} ${s.teacherTable} ${s.directoryTable}`} footer={<Pagination variant="directory" current={page} total={Math.max(1, Math.ceil(filtered.length / 7))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 7 + 1 : 0}-${Math.min(page * 7, filtered.length)} dari ${filtered.length} guru`} />}>
+      <ManagementTable className={s.teacherTableWrap} tableClassName={`${s.dataTable} ${s.teacherTable} ${s.directoryTable}`} footer={<Pagination className={s.teacherPagination} variant="directory" current={page} total={Math.max(1, Math.ceil(filtered.length / 7))} onChange={setPage} label={`Menampilkan ${filtered.length ? (page - 1) * 7 + 1 : 0}-${Math.min(page * 7, filtered.length)} dari ${filtered.length} guru`} />}>
           <thead><tr><th>Nama Guru</th><th>NIP</th><th>Mata Pelajaran</th><th>Status &amp; Kredensial</th><th>Aktivitas Terakhir</th><th>Aksi</th></tr></thead>
           <tbody>{pageRows.map((teacher) => {
             const subjectTone = subjectTones[teacher.primarySubject] ?? "primary";
