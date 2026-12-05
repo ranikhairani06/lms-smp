@@ -23,7 +23,12 @@ export function RichTextEditor({
   ariaLabel = "Konten materi",
 }: RichTextEditorProps) {
   const lastEmittedRef = useRef<string>(value);
+  const onChangeRef = useRef(onChange);
   const [, setToolbarTick] = useState(0);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -57,7 +62,7 @@ export function RichTextEditor({
       const html = instance.getHTML();
       const nextValue = extractPlainText(html) ? html : "";
       lastEmittedRef.current = nextValue;
-      onChange(nextValue);
+      onChangeRef.current(nextValue);
     },
     onSelectionUpdate: () => {
       setToolbarTick((tick) => tick + 1);
