@@ -15,6 +15,8 @@ import { useSemesterState } from "@/lib/semester";
 import { useStudentResource } from "@/lib/useStudentResource";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { isAllowedUploadExtension, MAX_UPLOAD_FILE_SIZE_BYTES, MAX_UPLOAD_FILE_SIZE_LABEL, uploadAccept, uploadExtensionsLabel } from "@/lib/uploadLimits";
+import { extractPlainText } from "@/lib/richText";
+import { RichTextContent } from "@/components/RichTextContent";
 import {
   completeStudentMaterial,
   getCurrentStudentUser,
@@ -1149,7 +1151,7 @@ export function SubjectDetail() {
                 </h3>
 
                 <p>
-                  {currentMaterial?.body ?? "Buka modul untuk melihat isi pembelajaran."}
+                  {extractPlainText(currentMaterial?.body) || "Buka modul untuk melihat isi pembelajaran."}
                 </p>
               </div>
 
@@ -1791,7 +1793,7 @@ export function Material() {
         <div className="es-material-detail-resources">
           {[
             { icon: "document-text", label: `Tipe: ${material.type.toUpperCase()}` },
-            { icon: "book-2", label: material.body ? "Konten bacaan tersedia" : "Tanpa catatan bacaan" },
+            { icon: "book-2", label: extractPlainText(material.body) ? "Konten bacaan tersedia" : "Tanpa catatan bacaan" },
             { icon: "link", label: hasFile ? "1 Berkas Lampiran" : "Tanpa berkas lampiran" },
           ].map((item) => (
             <div key={item.label}>
@@ -1865,7 +1867,10 @@ export function Material() {
 
             <div className="es-md-reading-copy">
               <h3>{material.title}</h3>
-              <p>{material.body ?? "Belum ada catatan bacaan tambahan untuk materi ini."}</p>
+              <RichTextContent
+                content={material.body}
+                fallback="Belum ada catatan bacaan tambahan untuk materi ini."
+              />
             </div>
           </Card>
 
