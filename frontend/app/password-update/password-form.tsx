@@ -5,6 +5,7 @@ import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import { useRouter } from "next/navigation";
 import type { AuthUser } from "@/lib/auth-types";
+import { AuthHero } from "../../components/lms/AuthHero";
 import { Icon } from "../../components/lms/Icon";
 import "../../styles/lms-tokens.css";
 import styles from "./password-update.module.css";
@@ -303,66 +304,7 @@ export default function PasswordForm({ user }: { user: AuthUser }) {
             </form>
           </section>
 
-          <aside className={styles.hero}>
-            <div className={styles.heroCopy}>
-              <p className={styles.heroLabel}>
-                <Icon name="cap" />
-                SMP TERPADU INDONESIA
-              </p>
-
-              <h2>Satu ruang untuk tumbuh bersama.</h2>
-              <div className={styles.heroDot} />
-            </div>
-
-            <div className={styles.illustration} aria-hidden="true">
-              <div className={styles.readyBadge}>
-                <span className={styles.badgeCheck}>
-                  <Icon name="check" />
-                </span>
-                <span className={styles.badgeText}>
-                  <strong>Siap belajar</strong>
-                  <small>Bersama EduSpace</small>
-                </span>
-              </div>
-
-              <div className={styles.capShape} />
-              <div className={styles.yellowBlock} />
-              <div className={styles.yellowDot} />
-
-              <div className={styles.laptop}>
-                <div className={styles.laptopSidebar} />
-                <div className={styles.laptopContent}>
-                  <div className={styles.book}>
-                    <svg viewBox="0 0 64 48" fill="none">
-                      <path
-                        d="M32 12C24 5 14 5 5 9v27c10-4 19-3 27 4V12Z"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        strokeLinejoin="round"
-                      />
-                      <path
-                        d="M32 12c8-7 18-7 27-3v27c-10-4-19-3-27 4V12Z"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        strokeLinejoin="round"
-                      />
-                      <path
-                        d="M12 16c5-2 10-1 14 1M12 24c5-2 10-1 14 1M52 16c-5-2-10-1-14 1M52 24c-5-2-10-1-14 1"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                  </div>
-                  <span className={styles.blueLine} />
-                  <span className={styles.grayLine} />
-                </div>
-              </div>
-
-              <div className={styles.laptopBase} />
-              <div className={styles.laptopShadow} />
-            </div>
-          </aside>
+          <AuthHero variant="password" />
         </div>
       </main>
 

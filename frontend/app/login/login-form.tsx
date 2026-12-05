@@ -5,6 +5,7 @@ import { ApiError, apiRequest } from "@/lib/api";
 import { useAutoDismiss } from "@/lib/useAutoDismiss";
 import type { Role } from "@/lib/auth-types";
 import { useRouter } from "next/navigation";
+import { AuthHero } from "../../components/lms/AuthHero";
 import { Icon } from "../../components/lms/Icon";
 import "../../styles/lms-tokens.css";
 import styles from "./login.module.css";
@@ -249,68 +250,7 @@ export default function LoginForm({ initialRole = "student", roleMismatch = fals
             </form>
           </section>
 
-          <aside className={styles.hero} aria-label="EduSpace">
-            <div className={styles.heroCopy}>
-              <p className={styles.heroLabel}>
-                <Icon name="cap" />
-                <span>SMP TERPADU INDONESIA</span>
-              </p>
-
-              <h2>Satu ruang untuk tumbuh bersama.</h2>
-            </div>
-
-            <span className={styles.heroDot} aria-hidden="true" />
-
-            <div className={styles.illustration} aria-hidden="true">
-              <div className={styles.readyBadge}>
-                <span className={styles.badgeCheck}>✓</span>
-                <span className={styles.badgeText}>
-                  <strong>Siap belajar</strong>
-                  <small>Bersama EduSpace</small>
-                </span>
-              </div>
-
-              <div className={styles.capShape} />
-
-              <span className={styles.yellowBlock} />
-              <span className={styles.yellowDot} />
-
-              <div className={styles.laptop}>
-                <div className={styles.laptopSidebar} />
-
-                <div className={styles.laptopContent}>
-                  <div className={styles.book}>
-                    <svg viewBox="0 0 64 48" fill="none">
-                      <path
-                        d="M32 13C25 7 16 7 8 10v28c8-3 17-3 24 3V13Z"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        strokeLinejoin="round"
-                      />
-                      <path
-                        d="M32 13c7-6 16-6 24-3v28c-8-3-17-3-24 3V13Z"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        strokeLinejoin="round"
-                      />
-                      <path
-                        d="M15 17c4-1 8-1 12 1M15 25c4-1 8 0 12 2m10-9c4-2 8-2 12-1m-12 9c4-2 8-3 12-2"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                  </div>
-
-                  <span className={styles.blueLine} />
-                  <span className={styles.grayLine} />
-                </div>
-              </div>
-
-              <span className={styles.laptopBase} />
-              <span className={styles.laptopShadow} />
-            </div>
-          </aside>
+          <AuthHero />
         </div>
       </main>
 
